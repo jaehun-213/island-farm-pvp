@@ -14,10 +14,9 @@ test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로
   // 섬 왼쪽 위 구석 가판대로 걸어가서 E
   await page.keyboard.down('KeyW');
   await page.keyboard.down('KeyA');
-  await page.waitForTimeout(700);
+  await expect(page.locator('#status')).toContainText('E: 상점');
   await page.keyboard.up('KeyW');
   await page.keyboard.up('KeyA');
-  await expect(page.locator('#status')).toContainText('E: 상점');
   await page.keyboard.press('KeyE');
   const shop = page.locator('#shop');
   await expect(shop).toBeVisible();
