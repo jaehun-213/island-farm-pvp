@@ -5,7 +5,9 @@ import cfg from '../../data/scene.json';
 import parts from '../../data/character.json';
 import crops from '../../data/crops.json';
 import farmCfg from '../../data/farm.json';
+import fishCfg from '../../data/fish.json';
 import { step } from '../../shared/move';
+import { rollFish, waitSeconds } from '../../shared/fish';
 import { type CropId, type Farm, harvest, newFarm, plant, plow, stageOf } from '../../shared/farm';
 
 declare const __VERSION__: string;
@@ -18,6 +20,13 @@ document.getElementById('version')!.textContent = `${ko.version} ${__VERSION__}`
 document.getElementById('help')!.textContent = ko.help;
 const fpsEl = document.getElementById('fps')!;
 const statusEl = document.getElementById('status')!;
+const barEl = document.getElementById('bar')!;
+const zoneEl = document.getElementById('zone')!;
+const markerEl = document.getElementById('marker')!;
+barEl.style.background = palette.shoe;
+barEl.style.borderColor = palette.light;
+zoneEl.style.background = palette.grass;
+markerEl.style.background = palette.light;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -115,10 +124,33 @@ const tileUnder = () => {
   return isFarm(x, z) ? (z + half) * farmCfg.size + x + half : -1;
 };
 
+const limit = n / 2 - cfg.player.radius;
+// 낚시: 대기(wait초) → 입질(막대가 오가는 동안 F로 초록 칸 맞히기)
+const names: Record<string, string> = { ...ko.crops, ...ko.fish };
+let fishing: { wait: number } | { pos: number; dir: number; zone: number } | null = null;
+let message = '', messageLeft = 0;
+const atWaterEdge = () => Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) >= limit - fishCfg.edge;
+const pressFish = () => {
+  if (!fishing) {
+    if (atWaterEdge()) fishing = { wait: waitSeconds(Math.random()) };
+    return;
+  }
+  if (!('pos' in fishing)) return;
+  if (fishing.pos >= fishing.zone && fishing.pos <= fishing.zone + fishCfg.zoneWidth) {
+    const id = rollFish(Math.random());
+    farm.inventory[id] = (farm.inventory[id] ?? 0) + 1;
+    save();
+    message = `${ko.fishCaught} ${names[id]}`;
+  } else message = ko.fishMissed;
+  messageLeft = fishCfg.messageSeconds;
+  fishing = null;
+};
+
 const keys = new Set<string>();
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
+  if (e.code === 'KeyF') return pressFish();
   const i = tileUnder();
   const digit = cropIds[+e.key - 1];
   if (digit) seed = digit;
@@ -134,11 +166,10 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-const limit = n / 2 - cfg.player.radius;
 const camTarget = new THREE.Vector3();
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-Object.assign(window, { game: { player, farm, stageOf } });
+Object.assign(window, { game: { player, farm, stageOf, fishing: () => fishing } });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
@@ -151,6 +182,7 @@ renderer.setAnimationLoop((t) => {
   player.position.x = p.x;
   player.position.z = p.z;
   if (input.x || input.z) {
+    fishing = null;
     const yaw = Math.atan2(input.x, input.z);
     const diff = Math.atan2(Math.sin(yaw - player.rotation.y), Math.cos(yaw - player.rotation.y));
     player.rotation.y += diff * Math.min(1, cfg.player.turnSpeed * dt);
@@ -171,10 +203,26 @@ renderer.setAnimationLoop((t) => {
     c.group.clear();
     if (tile) c.group.add(build(stage === 2 ? crops[tile.crop].ripe : farmCfg.stages[stage]));
   });
+  if (fishing && 'wait' in fishing && (fishing.wait -= dt) <= 0)
+    fishing = { pos: 0, dir: 1, zone: Math.random() * (1 - fishCfg.zoneWidth) };
+  if (fishing && 'pos' in fishing) {
+    fishing.pos += fishing.dir * fishCfg.barSpeed * dt;
+    if (fishing.pos > 1 || fishing.pos < 0) fishing.dir *= -1;
+    fishing.pos = Math.max(0, Math.min(1, fishing.pos));
+    zoneEl.style.left = `${fishing.zone * 100}%`;
+    zoneEl.style.width = `${fishCfg.zoneWidth * 100}%`;
+    markerEl.style.left = `${fishing.pos * 100}%`;
+  }
+  barEl.hidden = !(fishing && 'pos' in fishing);
+  messageLeft -= dt;
+
   const i = tileUnder();
   const st = stageOf(farm.tiles[i], now);
-  const hint = i < 0 ? '' : st === 2 ? ko.hintHarvest : st < 0 ? ko.hintPlant : `${ko.hintGrowing} · ${ko.hintPlow}`;
-  const bag = cropIds.map((c) => `${ko.crops[c]} ${farm.inventory[c] ?? 0}`).join(' · ');
+  const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting)
+    : messageLeft > 0 ? message
+    : i >= 0 ? (st === 2 ? ko.hintHarvest : st < 0 ? ko.hintPlant : `${ko.hintGrowing} · ${ko.hintPlow}`)
+    : atWaterEdge() ? ko.hintFish : '';
+  const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) => `${names[id]} ${c}`).join(' · ');
   statusEl.textContent = `${ko.money} ${farm.money}${ko.won} · ${ko.seed} ${ko.crops[seed]}(${crops[seed].seedPrice}${ko.won}) · ${ko.bag} ${bag}\n${hint}`;
 
   frames++;

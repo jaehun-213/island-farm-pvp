@@ -1,0 +1,16 @@
+{
+  "waitMin": 5,
+  "waitMax": 15,
+  "edge": 0.3,
+  "barSpeed": 1.2,
+  "zoneWidth": 0.2,
+  "messageSeconds": 2,
+  "table": [
+    { "id": "minnow", "chance": 50, "price": 5 },
+    { "id": "carp", "chance": 30, "price": 12 },
+    { "id": "bass", "chance": 13, "price": 30 },
+    { "id": "salmon", "chance": 6, "price": 90 },
+    { "id": "goldfish", "chance": 1, "price": 400 },
+    { "id": "equipment", "chance": 0, "price": 0 }
+  ]
+}
