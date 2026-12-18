@@ -105,7 +105,7 @@ const SAVE_KEY = 'island-farm';
 const loadFarm = (): Farm => {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return d.farm;
+    if (d.version === farmCfg.saveVersion) return { rod: 0, ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -129,15 +129,53 @@ const limit = n / 2 - cfg.player.radius;
 const names: Record<string, string> = { ...ko.crops, ...ko.fish };
 let fishing: { wait: number } | { pos: number; dir: number; zone: number } | null = null;
 let message = '', messageLeft = 0;
+// 낚시 모습: 손에 든 낚싯대, 끝에서 찌까지 줄, 물에 뜬 찌, 물보라 알갱이
+const fx = fishCfg.effects;
+const rod = mesh(geos.box, 'hair');
+rod.scale.set(0.04, fx.rodLength, 0.04);
+rod.position.y = fx.rodLength / 2;
+const rodPivot = new THREE.Group();
+rodPivot.position.set(-0.33, 0.6, 0.1); // 오른손
+rodPivot.rotation.x = Math.PI / 4;
+rodPivot.add(rod);
+const rodTip = new THREE.Object3D();
+rodTip.position.y = fx.rodLength;
+rodPivot.add(rodTip);
+player.add(rodPivot);
+const bobber = mesh(geos.ball, 'shirt');
+bobber.scale.setScalar(fx.bobberSize);
+scene.add(bobber);
+const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: palette.light }));
+scene.add(line);
+const drops = Array.from({ length: fx.splashCount }, () => {
+  const d = mesh(geos.ball, 'light');
+  d.scale.setScalar(fx.splashSize);
+  d.visible = false;
+  scene.add(d);
+  return { mesh: d, vel: new THREE.Vector3() };
+});
+const splash = (at: THREE.Vector3) => drops.forEach((d, k) => {
+  const a = (k / drops.length) * Math.PI * 2;
+  d.mesh.position.copy(at);
+  d.vel.set(Math.cos(a), 2, Math.sin(a)).multiplyScalar(fx.splashSpeed / 2);
+  d.mesh.visible = true;
+});
 const atWaterEdge = () => Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) >= limit - fishCfg.edge;
 const pressFish = () => {
   if (!fishing) {
-    if (atWaterEdge()) fishing = { wait: waitSeconds(Math.random()) };
+    if (!atWaterEdge()) return;
+    // 가까운 물 쪽을 보고 찌를 던진다
+    const { x, z } = player.position;
+    const out = Math.abs(x) > Math.abs(z) ? new THREE.Vector3(Math.sign(x), 0, 0) : new THREE.Vector3(0, 0, Math.sign(z));
+    player.rotation.y = Math.atan2(out.x, out.z);
+    bobber.position.copy(player.position).addScaledVector(out, fx.castDistance).setY(cfg.waterLevel);
+    fishing = { wait: waitSeconds(Math.random(), farm.rod) };
     return;
   }
   if (!('pos' in fishing)) return;
   if (fishing.pos >= fishing.zone && fishing.pos <= fishing.zone + fishCfg.zoneWidth) {
-    const id = rollFish(Math.random());
+    splash(bobber.position);
+    const id = rollFish(Math.random(), farm.rod);
     farm.inventory[id] = (farm.inventory[id] ?? 0) + 1;
     save();
     message = `${ko.fishCaught} ${names[id]}`;
@@ -204,7 +242,10 @@ renderer.setAnimationLoop((t) => {
     if (tile) c.group.add(build(stage === 2 ? crops[tile.crop].ripe : farmCfg.stages[stage]));
   });
   if (fishing && 'wait' in fishing && (fishing.wait -= dt) <= 0)
+  {
     fishing = { pos: 0, dir: 1, zone: Math.random() * (1 - fishCfg.zoneWidth) };
+    splash(bobber.position);
+  }
   if (fishing && 'pos' in fishing) {
     fishing.pos += fishing.dir * fishCfg.barSpeed * dt;
     if (fishing.pos > 1 || fishing.pos < 0) fishing.dir *= -1;
@@ -214,6 +255,19 @@ renderer.setAnimationLoop((t) => {
     markerEl.style.left = `${fishing.pos * 100}%`;
   }
   barEl.hidden = !(fishing && 'pos' in fishing);
+  rodPivot.visible = bobber.visible = line.visible = !!fishing;
+  if (fishing) {
+    // 입질 중엔 찌가 위아래로 빠르게 까딱인다
+    bobber.position.y = cfg.waterLevel - ('pos' in fishing ? Math.abs(Math.sin(now / 1000 * fx.bobSpeed)) * fx.bobDepth : 0);
+    player.updateMatrixWorld();
+    line.geometry.setFromPoints([rodTip.getWorldPosition(new THREE.Vector3()), bobber.position]);
+  }
+  for (const d of drops) {
+    if (!d.mesh.visible) continue;
+    d.vel.y -= fx.gravity * dt;
+    d.mesh.position.addScaledVector(d.vel, dt);
+    d.mesh.visible = d.mesh.position.y > cfg.waterLevel;
+  }
   messageLeft -= dt;
 
   const i = tileUnder();

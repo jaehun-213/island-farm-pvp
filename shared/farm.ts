@@ -3,10 +3,11 @@ import farm from '../data/farm.json';
 
 export type CropId = keyof typeof crops;
 export type Tile = { crop: CropId; plantedAt: number } | null;
-export type Farm = { money: number; inventory: Record<string, number>; tiles: Tile[] };
+export type Farm = { money: number; rod: number; inventory: Record<string, number>; tiles: Tile[] };
 
 export const newFarm = (now: number): Farm => ({
   money: farm.startMoney,
+  rod: 0,
   inventory: {},
   tiles: Array.from({ length: farm.size * farm.size }, () => ({ crop: farm.startCrop as CropId, plantedAt: now })),
 });

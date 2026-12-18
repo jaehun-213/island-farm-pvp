@@ -6,11 +6,69 @@
   "zoneWidth": 0.2,
   "messageSeconds": 2,
   "table": [
-    { "id": "minnow", "chance": 50, "price": 5 },
-    { "id": "carp", "chance": 30, "price": 12 },
-    { "id": "bass", "chance": 13, "price": 30 },
-    { "id": "salmon", "chance": 6, "price": 90 },
-    { "id": "goldfish", "chance": 1, "price": 400 },
-    { "id": "equipment", "chance": 0, "price": 0 }
-  ]
+    {
+      "id": "minnow",
+      "chance": 50,
+      "price": 5,
+      "rare": false
+    },
+    {
+      "id": "carp",
+      "chance": 30,
+      "price": 12,
+      "rare": false
+    },
+    {
+      "id": "bass",
+      "chance": 13,
+      "price": 30,
+      "rare": true
+    },
+    {
+      "id": "salmon",
+      "chance": 6,
+      "price": 90,
+      "rare": true
+    },
+    {
+      "id": "goldfish",
+      "chance": 1,
+      "price": 400,
+      "rare": true
+    },
+    {
+      "id": "equipment",
+      "chance": 0,
+      "price": 0,
+      "rare": false
+    }
+  ],
+  "rods": [
+    {
+      "price": 0,
+      "waitMul": 1,
+      "rareMul": 1
+    },
+    {
+      "price": 2000,
+      "waitMul": 0.8,
+      "rareMul": 1.3
+    },
+    {
+      "price": 10000,
+      "waitMul": 0.6,
+      "rareMul": 1.6
+    }
+  ],
+  "effects": {
+    "castDistance": 1.6,
+    "rodLength": 1.2,
+    "bobberSize": 0.08,
+    "bobSpeed": 12,
+    "bobDepth": 0.06,
+    "splashCount": 8,
+    "splashSpeed": 2.5,
+    "gravity": 9.8,
+    "splashSize": 0.06
+  }
 }
