@@ -5,10 +5,10 @@ test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await expect(page.locator('#status')).not.toContainText('F: 낚시'); // 밭 가운데는 물가가 아님
+  // 느린 PC에선 프레임당 이동이 줄어드니 안내가 뜰 때까지 걷는다
   await page.keyboard.down('KeyS');
-  await page.waitForTimeout(1500);
-  await page.keyboard.up('KeyS');
   await expect(page.locator('#status')).toContainText('F: 낚시');
+  await page.keyboard.up('KeyS');
 
   await page.keyboard.press('KeyF');
   await expect(page.locator('#status')).toContainText('입질을 기다리는 중');
@@ -39,8 +39,9 @@ test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아
 
 test('초록 칸 밖에서 누르면 놓친다', async ({ page }) => {
   await page.goto('/');
+  // 느린 PC에선 프레임당 이동이 줄어드니 안내가 뜰 때까지 걷는다
   await page.keyboard.down('KeyS');
-  await page.waitForTimeout(1500);
+  await expect(page.locator('#status')).toContainText('F: 낚시');
   await page.keyboard.up('KeyS');
   await page.keyboard.press('KeyF');
   await page.evaluate(() => ((window as any).game.fishing().wait = 0));

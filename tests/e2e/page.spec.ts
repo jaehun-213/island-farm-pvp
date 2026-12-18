@@ -9,9 +9,8 @@ test('섬 장면이 뜨고 W를 누르면 캐릭터가 앞으로 걷는다', asy
   const z = () => page.evaluate(() => (window as any).game.player.position.z as number);
   const before = await z();
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(500);
+  await expect.poll(z).toBeLessThan(before - 0.3);
   await page.keyboard.up('KeyW');
-  expect(await z()).toBeLessThan(before - 0.3);
   await expect(page.locator('#fps')).toContainText('FPS');
   expect(errors).toEqual([]);
 });
