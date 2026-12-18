@@ -1,4 +1,6 @@
 {
   "title": "Island Stakes",
-  "version": "버전"
+  "version": "버전",
+  "fps": "FPS",
+  "help": "WASD 이동"
 }
