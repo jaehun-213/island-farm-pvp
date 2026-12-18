@@ -3,16 +3,21 @@ import ko from '../../lang/ko.json';
 import palette from '../../data/palette.json';
 import cfg from '../../data/scene.json';
 import parts from '../../data/character.json';
+import crops from '../../data/crops.json';
+import farmCfg from '../../data/farm.json';
 import { step } from '../../shared/move';
+import { type CropId, type Farm, harvest, newFarm, plant, plow, stageOf } from '../../shared/farm';
 
 declare const __VERSION__: string;
 type Color = keyof typeof palette;
+type Part = { shape: string; color: string; size: number[]; pos: number[] };
 
 document.title = ko.title;
 document.getElementById('title')!.textContent = ko.title;
 document.getElementById('version')!.textContent = `${ko.version} ${__VERSION__}`;
 document.getElementById('help')!.textContent = ko.help;
 const fpsEl = document.getElementById('fps')!;
+const statusEl = document.getElementById('status')!;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -52,31 +57,75 @@ scene.add(sun);
 
 // 섬: 모래 받침 위에 1m 잔디 칸 islandSize x islandSize, 주변은 물
 const n = cfg.islandSize;
+const half = (farmCfg.size - 1) / 2;
+const isFarm = (x: number, z: number) => Math.abs(x) <= half && Math.abs(z) <= half;
 const base = n + cfg.sandMargin * 2;
 scene.add(mesh(new THREE.BoxGeometry(base, cfg.islandDepth, base), 'sand', 0, -cfg.islandDepth / 2 - 0.1, 0));
 const tileGeo = new THREE.BoxGeometry(0.96, 0.2, 0.96);
 for (let i = 0; i < n; i++)
-  for (let j = 0; j < n; j++)
-    scene.add(mesh(tileGeo, (i + j) % 2 ? 'grass' : 'grassDark', i - (n - 1) / 2, -0.1, j - (n - 1) / 2));
+  for (let j = 0; j < n; j++) {
+    const [x, z] = [i - (n - 1) / 2, j - (n - 1) / 2];
+    scene.add(mesh(tileGeo, isFarm(x, z) ? 'dirt' : (i + j) % 2 ? 'grass' : 'grassDark', x, -0.1, z));
+  }
 const water = mesh(new THREE.PlaneGeometry(cfg.waterSize, cfg.waterSize), 'water', 0, cfg.waterLevel, 0);
 water.rotation.x = -Math.PI / 2;
 water.castShadow = false;
 scene.add(water);
 
-// 캐릭터: data/character.json의 상자·공 조각을 모은 것 (키 1.8m)
-const player = new THREE.Group();
-const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-const ballGeo = new THREE.IcosahedronGeometry(1, 1);
-for (const p of parts) {
-  const m = mesh(p.shape === 'box' ? boxGeo : ballGeo, p.color as Color, ...(p.pos as [number, number, number]));
-  m.scale.fromArray(p.size);
-  player.add(m);
-}
+// 캐릭터·작물 모양: data/*.json의 상자·공·원뿔 조각을 모은 것
+const geos: Record<string, THREE.BufferGeometry> = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  ball: new THREE.IcosahedronGeometry(1, 1),
+  cone: new THREE.ConeGeometry(1, 1, 6),
+};
+const build = (list: Part[]) => {
+  const g = new THREE.Group();
+  for (const p of list) {
+    const m = mesh(geos[p.shape], p.color as Color, ...(p.pos as [number, number, number]));
+    m.scale.fromArray(p.size);
+    g.add(m);
+  }
+  return g;
+};
+const player = build(parts); // 키 1.8m
 player.rotation.y = Math.PI; // 처음엔 카메라 반대쪽(앞)을 본다
 scene.add(player);
 
+// 밭: 브라우저에 저장. 심은 시각을 저장하므로 닫아 둔 동안에도 자란다
+const SAVE_KEY = 'island-farm';
+const loadFarm = (): Farm => {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
+    if (d.version === farmCfg.saveVersion) return d.farm;
+  } catch {}
+  return newFarm(Date.now());
+};
+const farm = loadFarm();
+const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify({ version: farmCfg.saveVersion, farm }));
+save();
+const cropIds = Object.keys(crops) as CropId[];
+let seed: CropId = cropIds[0];
+const cropModels = farm.tiles.map(() => ({ key: '', group: new THREE.Group() }));
+cropModels.forEach((c, i) => {
+  c.group.position.set((i % farmCfg.size) - half, 0, Math.floor(i / farmCfg.size) - half);
+  scene.add(c.group);
+});
+const tileUnder = () => {
+  const [x, z] = [Math.round(player.position.x), Math.round(player.position.z)];
+  return isFarm(x, z) ? (z + half) * farmCfg.size + x + half : -1;
+};
+
 const keys = new Set<string>();
-addEventListener('keydown', (e) => keys.add(e.code));
+addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (e.repeat) return;
+  const i = tileUnder();
+  const digit = cropIds[+e.key - 1];
+  if (digit) seed = digit;
+  else if (i < 0) return;
+  else if (e.code === 'KeyE' && (harvest(farm, i, Date.now()) || plant(farm, i, seed, Date.now()))) save();
+  else if (e.code === 'KeyR' && plow(farm, i)) save();
+});
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 addEventListener('resize', () => {
@@ -89,7 +138,7 @@ const limit = n / 2 - cfg.player.radius;
 const camTarget = new THREE.Vector3();
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-Object.assign(window, { game: { player } });
+Object.assign(window, { game: { player, farm, stageOf } });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
@@ -111,6 +160,22 @@ renderer.setAnimationLoop((t) => {
   camTarget.set(player.position.x + cfg.camera.shoulder, cfg.camera.height, player.position.z + cfg.camera.distance);
   camera.position.lerp(camTarget, Math.min(1, cfg.camera.follow * dt));
   camera.lookAt(camera.position.x, cfg.camera.lookHeight, camera.position.z - cfg.camera.distance);
+
+  const now = Date.now();
+  farm.tiles.forEach((tile, i) => {
+    const stage = stageOf(tile, now);
+    const key = tile ? `${tile.crop}${stage}` : '';
+    const c = cropModels[i];
+    if (c.key === key) return;
+    c.key = key;
+    c.group.clear();
+    if (tile) c.group.add(build(stage === 2 ? crops[tile.crop].ripe : farmCfg.stages[stage]));
+  });
+  const i = tileUnder();
+  const st = stageOf(farm.tiles[i], now);
+  const hint = i < 0 ? '' : st === 2 ? ko.hintHarvest : st < 0 ? ko.hintPlant : `${ko.hintGrowing} · ${ko.hintPlow}`;
+  const bag = cropIds.map((c) => `${ko.crops[c]} ${farm.inventory[c] ?? 0}`).join(' · ');
+  statusEl.textContent = `${ko.money} ${farm.money}${ko.won} · ${ko.seed} ${ko.crops[seed]}(${crops[seed].seedPrice}${ko.won}) · ${ko.bag} ${bag}\n${hint}`;
 
   frames++;
   fpsTime += dt;

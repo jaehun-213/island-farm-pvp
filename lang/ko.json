@@ -2,5 +2,14 @@
   "title": "Island Stakes",
   "version": "버전",
   "fps": "FPS",
-  "help": "WASD 이동"
+  "help": "WASD 이동 · E 심기/수확 · R 갈아엎기 · 1·2·3 씨앗 고르기",
+  "money": "돈",
+  "won": "원",
+  "seed": "씨앗",
+  "bag": "가방",
+  "crops": { "wheat": "밀", "carrot": "당근", "pumpkin": "호박" },
+  "hintHarvest": "E: 수확",
+  "hintGrowing": "자라는 중",
+  "hintPlant": "E: 심기",
+  "hintPlow": "R: 갈아엎기"
 }
