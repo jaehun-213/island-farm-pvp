@@ -1,0 +1,11 @@
+{
+  "islandSize": 5,
+  "islandDepth": 1.2,
+  "sandMargin": 0.6,
+  "waterSize": 120,
+  "waterLevel": -0.25,
+  "player": { "height": 1.8, "speed": 3, "turnSpeed": 12, "radius": 0.3 },
+  "camera": { "fov": 60, "distance": 4, "height": 2.6, "shoulder": 0.5, "lookHeight": 1, "follow": 10 },
+  "light": { "hemi": 1.2, "sun": 2.5, "sunPos": [6, 10, 4], "shadowMap": 1024, "shadowExtent": 8, "normalBias": 0.03 },
+  "toonSteps": 3
+}

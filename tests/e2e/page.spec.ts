@@ -1,10 +1,17 @@
 import { expect, test } from '@playwright/test';
 
-test('빌드한 페이지가 열리고 버전이 보인다', async ({ page }) => {
+test('섬 장면이 뜨고 W를 누르면 캐릭터가 앞으로 걷는다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await expect(page.locator('#title')).toHaveText('Island Stakes');
-  await expect(page.locator('#version')).toContainText('버전');
+  await expect(page.locator('canvas')).toBeVisible();
+  const z = () => page.evaluate(() => (window as any).game.player.position.z as number);
+  const before = await z();
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(500);
+  await page.keyboard.up('KeyW');
+  expect(await z()).toBeLessThan(before - 0.3);
+  await expect(page.locator('#fps')).toContainText('FPS');
   expect(errors).toEqual([]);
 });
