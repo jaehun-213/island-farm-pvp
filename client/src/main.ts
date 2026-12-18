@@ -6,8 +6,10 @@ import parts from '../../data/character.json';
 import crops from '../../data/crops.json';
 import farmCfg from '../../data/farm.json';
 import fishCfg from '../../data/fish.json';
+import shopCfg from '../../data/shop.json';
 import { step } from '../../shared/move';
 import { rollFish, waitSeconds } from '../../shared/fish';
+import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type CropId, type Farm, harvest, newFarm, plant, plow, stageOf } from '../../shared/farm';
 
 declare const __VERSION__: string;
@@ -23,6 +25,9 @@ const statusEl = document.getElementById('status')!;
 const barEl = document.getElementById('bar')!;
 const zoneEl = document.getElementById('zone')!;
 const markerEl = document.getElementById('marker')!;
+const shopEl = document.getElementById('shop')!;
+shopEl.style.background = palette.light;
+shopEl.style.color = palette.eye;
 barEl.style.background = palette.shoe;
 barEl.style.borderColor = palette.light;
 zoneEl.style.background = palette.grass;
@@ -105,7 +110,7 @@ const SAVE_KEY = 'island-farm';
 const loadFarm = (): Farm => {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, seeds: {}, ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -184,10 +189,58 @@ const pressFish = () => {
   fishing = null;
 };
 
+// 상점: 섬 구석 가판대 앞에서 E. 팔기·사기 결과는 shared/shop.ts가 계산한다
+const stall = build(shopCfg.stall);
+stall.position.set(shopCfg.pos[0], 0, shopCfg.pos[1]);
+scene.add(stall);
+const nearStall = () => Math.hypot(player.position.x - shopCfg.pos[0], player.position.z - shopCfg.pos[1]) < shopCfg.range;
+const won = (n: number) => `${n.toLocaleString()}${ko.won}`;
+const row = (label: string, button: string, ok: boolean, act: () => unknown) => {
+  const div = document.createElement('div');
+  div.className = 'row';
+  div.textContent = label;
+  const b = document.createElement('button');
+  b.textContent = button;
+  b.disabled = !ok;
+  b.onclick = () => {
+    act();
+    save();
+    renderShop();
+  };
+  div.append(b);
+  return div;
+};
+const renderShop = () => {
+  const title = document.createElement('h3');
+  title.textContent = `${ko.shopTitle} · ${ko.money} ${won(farm.money)}`;
+  const sellTitle = document.createElement('h4');
+  sellTitle.textContent = ko.sell;
+  const buyTitle = document.createElement('h4');
+  buyTitle.textContent = ko.buy;
+  const next = fishCfg.rods[farm.rod + 1];
+  shopEl.replaceChildren(
+    title,
+    sellTitle,
+    ...Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) =>
+      row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}`, ko.sellAll, true, () => sellAll(farm, id))),
+    buyTitle,
+    ...cropIds.map((c) => row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c))),
+    next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
+      : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
+    row('', ko.close, true, () => (shopEl.hidden = true)),
+  );
+};
+
 const keys = new Set<string>();
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
+  if (e.code === 'KeyE' && (!shopEl.hidden || nearStall())) {
+    shopEl.hidden = !shopEl.hidden;
+    fishing = null;
+    return renderShop();
+  }
+  if (!shopEl.hidden) return;
   if (e.code === 'KeyF') return pressFish();
   const i = tileUnder();
   const digit = cropIds[+e.key - 1];
@@ -212,9 +265,10 @@ Object.assign(window, { game: { player, farm, stageOf, fishing: () => fishing } 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
   const dt = Math.min(timer.getDelta(), 0.1);
+  const move = shopEl.hidden ? 1 : 0;
   const input = {
-    x: +keys.has('KeyD') - +keys.has('KeyA'),
-    z: +keys.has('KeyS') - +keys.has('KeyW'),
+    x: (+keys.has('KeyD') - +keys.has('KeyA')) * move,
+    z: (+keys.has('KeyS') - +keys.has('KeyW')) * move,
   };
   const p = step(player.position, input, dt, cfg.player.speed, limit);
   player.position.x = p.x;
@@ -274,10 +328,11 @@ renderer.setAnimationLoop((t) => {
   const st = stageOf(farm.tiles[i], now);
   const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting)
     : messageLeft > 0 ? message
-    : i >= 0 ? (st === 2 ? ko.hintHarvest : st < 0 ? ko.hintPlant : `${ko.hintGrowing} · ${ko.hintPlow}`)
+    : nearStall() ? ko.hintShop
+    : i >= 0 ? (st === 2 ? ko.hintHarvest : st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : `${ko.hintGrowing} · ${ko.hintPlow}`)
     : atWaterEdge() ? ko.hintFish : '';
   const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) => `${names[id]} ${c}`).join(' · ');
-  statusEl.textContent = `${ko.money} ${farm.money}${ko.won} · ${ko.seed} ${ko.crops[seed]}(${crops[seed].seedPrice}${ko.won}) · ${ko.bag} ${bag}\n${hint}`;
+  statusEl.textContent = `${ko.money} ${farm.money}${ko.won} · ${ko.seed} ${ko.crops[seed]} ${farm.seeds[seed] ?? 0}${ko.count} · ${ko.bag} ${bag}\n${hint}`;
 
   frames++;
   fpsTime += dt;

@@ -12,9 +12,9 @@ test.each(Object.keys(crops) as CropId[])('%s: 심기→3단계 성장→수확�
   const f = newFarm(0);
   const grow = crops[crop].growSeconds * 1000;
   plow(f, 0);
-  const money = f.money;
+  f.seeds[crop] = 1;
   expect(plant(f, 0, crop, 0)).toBe(true);
-  expect(f.money).toBe(money - crops[crop].seedPrice);
+  expect(f.seeds[crop]).toBe(0);
   expect(stageOf(f.tiles[0], 0)).toBe(0);
   expect(stageOf(f.tiles[0], grow * 0.6)).toBe(1);
   expect(harvest(f, 0, grow * 0.9)).toBe(false);
@@ -23,11 +23,12 @@ test.each(Object.keys(crops) as CropId[])('%s: 심기→3단계 성장→수확�
   expect(f.inventory[crop]).toBe(1);
   expect(f.tiles[0]?.crop).toBe(crop);
   expect(stageOf(f.tiles[0], grow)).toBe(0);
-  expect(f.money).toBe(money - crops[crop].seedPrice);
+  expect(f.seeds[crop]).toBe(0); // 수확해도 씨앗은 안 나온다
 });
 
 test('심어진 칸에는 못 심고, 갈아엎으면 비고 환불은 없다', () => {
   const f = newFarm(0);
+  f.seeds.carrot = 1;
   expect(plant(f, 0, 'carrot', 0)).toBe(false);
   const money = f.money;
   expect(plow(f, 0)).toBe(true);
@@ -35,9 +36,8 @@ test('심어진 칸에는 못 심고, 갈아엎으면 비고 환불은 없다', 
   expect(f.money).toBe(money);
 });
 
-test('돈이 모자라면 못 심는다', () => {
+test('씨앗이 없으면 못 심는다', () => {
   const f = newFarm(0);
-  f.money = 100;
   plow(f, 0);
   expect(plant(f, 0, 'pumpkin', 0)).toBe(false);
   expect(f.tiles[0]).toBeNull();

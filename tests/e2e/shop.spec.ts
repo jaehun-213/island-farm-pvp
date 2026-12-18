@@ -1,0 +1,44 @@
+import { expect, test } from '@playwright/test';
+
+test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로 되고 저장된다', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('island-farm')!);
+    Object.assign(d.farm, { money: 0, inventory: { wheat: 3, goldfish: 5 } });
+    localStorage.setItem('island-farm', JSON.stringify(d));
+  });
+  await page.reload();
+
+  // 섬 왼쪽 위 구석 가판대로 걸어가서 E
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('KeyA');
+  await page.waitForTimeout(700);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('KeyA');
+  await expect(page.locator('#status')).toContainText('E: 상점');
+  await page.keyboard.press('KeyE');
+  const shop = page.locator('#shop');
+  await expect(shop).toBeVisible();
+  await expect(shop.getByRole('button', { name: '사기' }).first()).toBeDisabled(); // 0원
+
+  await shop.locator('.row', { hasText: '밀 3개' }).getByRole('button').click();
+  await expect(shop).toContainText('21원');
+  await shop.locator('.row', { hasText: '황금물고기' }).getByRole('button').click();
+  await expect(shop).toContainText('2,021원');
+
+  await shop.locator('.row', { hasText: '당근 씨앗' }).getByRole('button').click();
+  await expect(shop).toContainText('1,971원');
+  await expect(shop.locator('.row', { hasText: '낚싯대 2단계' }).getByRole('button')).toBeDisabled(); // 1,971 < 2,000
+
+  await page.keyboard.press('KeyE');
+  await expect(shop).toBeHidden();
+  await page.reload();
+  const farm = await page.evaluate(() => (window as any).game.farm);
+  expect(farm.money).toBe(1971);
+  expect(farm.seeds.carrot).toBe(1);
+  expect(farm.inventory.wheat).toBe(0);
+  expect(farm.rod).toBe(0);
+  expect(errors).toEqual([]);
+});

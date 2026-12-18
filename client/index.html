@@ -9,11 +9,15 @@
     #bar{position:fixed;bottom:15%;left:50%;width:320px;height:24px;margin-left:-160px;border:3px solid;border-radius:6px}
     #zone{position:absolute;top:0;bottom:0}
     #marker{position:absolute;top:-6px;bottom:-6px;width:6px;margin-left:-3px}
+    #shop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);min-width:340px;padding:16px;border-radius:10px;font-size:15px}
+    #shop button{margin:2px 0 2px 8px}
+    #shop .row{display:flex;justify-content:space-between;align-items:center}
     #hud{position:fixed;top:8px;left:8px;color:#fff;text-shadow:0 1px 2px #000;font-size:14px;line-height:1.5;white-space:pre-line}
   </style>
 </head>
 <body>
   <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><br><span id="help"></span><br><span id="status"></span></div>
+  <div id="shop" hidden></div>
   <div id="bar" hidden><div id="zone"></div><div id="marker"></div></div>
   <script type="module" src="./src/main.ts"></script>
 </body>
