@@ -2,7 +2,7 @@
   "title": "Island Stakes",
   "version": "버전",
   "fps": "FPS",
-  "help": "WASD 이동 · E 심기/수확 · R 갈아엎기 · 1·2·3 씨앗 고르기 · F 낚시(물가)",
+  "help": "WASD 이동 · E 심기/수확/상점 · R 갈아엎기 · 1·2·3 씨앗 고르기 · F 낚시(물가)",
   "money": "돈",
   "won": "원",
   "seed": "씨앗",
@@ -28,5 +28,16 @@
   "fishWaiting": "입질을 기다리는 중... (움직이면 취소)",
   "fishBite": "입질! 막대가 초록 칸에 있을 때 F",
   "fishCaught": "잡았다:",
-  "fishMissed": "놓쳤다..."
+  "fishMissed": "놓쳤다...",
+  "count": "개",
+  "hintShop": "E: 상점",
+  "shopTitle": "로비 · 상점",
+  "sell": "팔기",
+  "buy": "사기",
+  "sellAll": "모두 팔기",
+  "rod": "낚싯대",
+  "rodLevel": "단계",
+  "maxRod": "최고 단계",
+  "close": "닫기 (E)",
+  "noSeed": "씨앗 없음: 상점에서 사세요"
 }

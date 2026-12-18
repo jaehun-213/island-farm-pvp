@@ -5,7 +5,7 @@ const game = (page: Page) => page.evaluate(() => {
   return { farm: g.farm, stage: g.stageOf(g.farm.tiles[4], Date.now()) };
 });
 
-test('닫아 둔 시간만큼 자라 있고, 수확→새싹→갈아엎기→당근 심기가 저장된다', async ({ page }) => {
+test('닫아 둔 시간만큼 자라 있고, 수확→새싹→갈아엎기→씨앗으로 당근 심기가 저장된다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
@@ -28,9 +28,12 @@ test('닫아 둔 시간만큼 자라 있고, 수확→새싹→갈아엎기→�
   await page.keyboard.press('KeyR');
   await page.keyboard.press('Digit2');
   await page.keyboard.press('KeyE');
+  expect((await game(page)).farm.tiles[4]).toBeNull(); // 씨앗이 없으면 못 심는다
+  await page.evaluate(() => ((window as any).game.farm.seeds.carrot = 1));
+  await page.keyboard.press('KeyE');
   g = await game(page);
   expect(g.farm.tiles[4].crop).toBe('carrot');
-  expect(g.farm.money).toBe(450);
+  expect(g.farm.seeds.carrot).toBe(0);
 
   await page.reload();
   g = await game(page);

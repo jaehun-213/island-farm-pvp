@@ -3,11 +3,12 @@ import farm from '../data/farm.json';
 
 export type CropId = keyof typeof crops;
 export type Tile = { crop: CropId; plantedAt: number } | null;
-export type Farm = { money: number; rod: number; inventory: Record<string, number>; tiles: Tile[] };
+export type Farm = { money: number; rod: number; seeds: Record<string, number>; inventory: Record<string, number>; tiles: Tile[] };
 
 export const newFarm = (now: number): Farm => ({
   money: farm.startMoney,
   rod: 0,
+  seeds: {},
   inventory: {},
   tiles: Array.from({ length: farm.size * farm.size }, () => ({ crop: farm.startCrop as CropId, plantedAt: now })),
 });
@@ -19,10 +20,10 @@ export function stageOf(tile: Tile, now: number) {
   return t >= 1 ? 2 : t >= 0.5 ? 1 : 0;
 }
 
-// 빈 칸에만 심고, 그때 씨앗값을 낸다
+// 빈 칸에만 심고, 상점에서 산 씨앗 1개를 쓴다
 export function plant(f: Farm, i: number, crop: CropId, now: number) {
-  if (f.tiles[i] || f.money < crops[crop].seedPrice) return false;
-  f.money -= crops[crop].seedPrice;
+  if (f.tiles[i] || !f.seeds[crop]) return false;
+  f.seeds[crop]--;
   f.tiles[i] = { crop, plantedAt: now };
   return true;
 }
