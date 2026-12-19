@@ -3,11 +3,12 @@ import farm from '../data/farm.json';
 
 export type CropId = keyof typeof crops;
 export type Tile = { crop: CropId; plantedAt: number } | null;
-export type Farm = { money: number; rod: number; seeds: Record<string, number>; inventory: Record<string, number>; tiles: Tile[] };
+export type Farm = { money: number; rod: number; land: number; seeds: Record<string, number>; inventory: Record<string, number>; tiles: Tile[] };
 
 export const newFarm = (now: number): Farm => ({
   money: farm.startMoney,
   rod: 0,
+  land: 0,
   seeds: {},
   inventory: {},
   tiles: Array.from({ length: farm.size * farm.size }, () => ({ crop: farm.startCrop as CropId, plantedAt: now })),
@@ -41,5 +42,30 @@ export function harvest(f: Farm, i: number, now: number) {
 export function plow(f: Farm, i: number) {
   if (!f.tiles[i]) return false;
   f.tiles[i] = null;
+  return true;
+}
+
+// 칸 번호 → [x, z]. 처음은 가운데 정사각형(줄 순서), 그 뒤는 바깥 테두리를
+// 왼쪽 위 모서리부터 시계 방향으로 한 바퀴씩 돈다
+export function tileCoords(count: number) {
+  const half = (farm.size - 1) / 2;
+  const out: [number, number][] = [];
+  for (let z = -half; z <= half; z++) for (let x = -half; x <= half; x++) out.push([x, z]);
+  const turn = (x: number, z: number) => (Math.atan2(x, -z) + Math.PI / 4 + 2 * Math.PI) % (2 * Math.PI);
+  for (let r = half + 1; out.length < count; r++) {
+    const ring: [number, number][] = [];
+    for (let z = -r; z <= r; z++) for (let x = -r; x <= r; x++) if (Math.max(Math.abs(x), Math.abs(z)) === r) ring.push([x, z]);
+    out.push(...ring.sort((a, b) => turn(...a) - turn(...b)));
+  }
+  return out.slice(0, count);
+}
+
+// 땅 확장: 단계별 가격을 내고 빈 칸 8개가 늘어난다
+export function expand(f: Farm) {
+  const cost = farm.expandCosts[f.land];
+  if (cost === undefined || f.money < cost) return false;
+  f.money -= cost;
+  f.land++;
+  f.tiles.push(...Array<Tile>(farm.expandTiles).fill(null));
   return true;
 }

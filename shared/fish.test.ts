@@ -21,11 +21,20 @@ test('2단계 낚싯대 표: 희귀 이상 ×1.3, 합계 100%', () => {
   expect(c.equipment).toBe(0);
 });
 
-test.each([0, 1, 2])('낚싯대 %i단계: 10,000번 모의 실행이 표와 ±1%%p 이내', (rod) => {
+// 고정 씨앗 난수(mulberry32): 매번 같은 결과라 테스트가 운에 따라 깨지지 않는다
+const seeded = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+test.each([0, 1, 2])('낚싯대 %i단계: 10,000번 모의 실행이 표와 ±1퍼센트포인트 이내', (rod) => {
   const N = 10_000;
+  const random = seeded(rod + 1);
   const count: Record<string, number> = {};
   for (let i = 0; i < N; i++) {
-    const id = rollFish(Math.random(), rod);
+    const id = rollFish(random(), rod);
     count[id] = (count[id] ?? 0) + 1;
   }
   const table = chances(rod);
