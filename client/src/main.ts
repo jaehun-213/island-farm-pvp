@@ -10,7 +10,7 @@ import shopCfg from '../../data/shop.json';
 import { step } from '../../shared/move';
 import { rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
-import { type CropId, type Farm, harvest, newFarm, plant, plow, stageOf } from '../../shared/farm';
+import { type CropId, type Farm, expand, harvest, newFarm, plant, plow, stageOf, tileCoords } from '../../shared/farm';
 
 declare const __VERSION__: string;
 type Color = keyof typeof palette;
@@ -69,18 +69,9 @@ sun.shadow.normalBias = cfg.light.normalBias;
 Object.assign(sun.shadow.camera, { left: -cfg.light.shadowExtent, right: cfg.light.shadowExtent, top: cfg.light.shadowExtent, bottom: -cfg.light.shadowExtent });
 scene.add(sun);
 
-// 섬: 모래 받침 위에 1m 잔디 칸 islandSize x islandSize, 주변은 물
-const n = cfg.islandSize;
-const half = (farmCfg.size - 1) / 2;
-const isFarm = (x: number, z: number) => Math.abs(x) <= half && Math.abs(z) <= half;
-const base = n + cfg.sandMargin * 2;
-scene.add(mesh(new THREE.BoxGeometry(base, cfg.islandDepth, base), 'sand', 0, -cfg.islandDepth / 2 - 0.1, 0));
 const tileGeo = new THREE.BoxGeometry(0.96, 0.2, 0.96);
-for (let i = 0; i < n; i++)
-  for (let j = 0; j < n; j++) {
-    const [x, z] = [i - (n - 1) / 2, j - (n - 1) / 2];
-    scene.add(mesh(tileGeo, isFarm(x, z) ? 'dirt' : (i + j) % 2 ? 'grass' : 'grassDark', x, -0.1, z));
-  }
+const island = new THREE.Group();
+scene.add(island);
 const water = mesh(new THREE.PlaneGeometry(cfg.waterSize, cfg.waterSize), 'water', 0, cfg.waterLevel, 0);
 water.rotation.x = -Math.PI / 2;
 water.castShadow = false;
@@ -110,7 +101,7 @@ const SAVE_KEY = 'island-farm';
 const loadFarm = (): Farm => {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, seeds: {}, ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -119,17 +110,41 @@ const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify({ version: farm
 save();
 const cropIds = Object.keys(crops) as CropId[];
 let seed: CropId = cropIds[0];
-const cropModels = farm.tiles.map(() => ({ key: '', group: new THREE.Group() }));
-cropModels.forEach((c, i) => {
-  c.group.position.set((i % farmCfg.size) - half, 0, Math.floor(i / farmCfg.size) - half);
-  scene.add(c.group);
-});
+const cropModels: { key: string; group: THREE.Group }[] = [];
+const stall = build(shopCfg.stall);
+scene.add(stall);
+
+// 섬: 모래 받침 위 1m 잔디 칸 n x n, 주변은 물. 밭이 넓어지면 섬도 커진다(밭 둘레 + 1칸)
+let coords: [number, number][] = [], n = 0, limit = 0;
+const layout = () => {
+  coords = tileCoords(farm.tiles.length);
+  const ring = Math.max(...coords.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
+  n = Math.max(cfg.islandSize, ring * 2 + 3);
+  limit = n / 2 - cfg.player.radius;
+  const farmSet = new Set(coords.map(String));
+  const base = n + cfg.sandMargin * 2;
+  island.clear();
+  island.add(mesh(new THREE.BoxGeometry(base, cfg.islandDepth, base), 'sand', 0, -cfg.islandDepth / 2 - 0.1, 0));
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      const [x, z] = [i - (n - 1) / 2, j - (n - 1) / 2];
+      island.add(mesh(tileGeo, farmSet.has(`${x},${z}`) ? 'dirt' : (i + j) % 2 ? 'grass' : 'grassDark', x, -0.1, z));
+    }
+  stall.position.set(-(n - 1) / 2, 0, -(n - 1) / 2); // 섬 왼쪽 위 모서리
+  while (cropModels.length < coords.length) {
+    const group = new THREE.Group();
+    const [x, z] = coords[cropModels.length];
+    group.position.set(x, 0, z);
+    scene.add(group);
+    cropModels.push({ key: '', group });
+  }
+};
+layout();
 const tileUnder = () => {
   const [x, z] = [Math.round(player.position.x), Math.round(player.position.z)];
-  return isFarm(x, z) ? (z + half) * farmCfg.size + x + half : -1;
+  return coords.findIndex((c) => c[0] === x && c[1] === z);
 };
 
-const limit = n / 2 - cfg.player.radius;
 // 낚시: 대기(wait초) → 입질(막대가 오가는 동안 F로 초록 칸 맞히기)
 const names: Record<string, string> = { ...ko.crops, ...ko.fish };
 let fishing: { wait: number } | { pos: number; dir: number; zone: number } | null = null;
@@ -190,10 +205,7 @@ const pressFish = () => {
 };
 
 // 상점: 섬 구석 가판대 앞에서 E. 팔기·사기 결과는 shared/shop.ts가 계산한다
-const stall = build(shopCfg.stall);
-stall.position.set(shopCfg.pos[0], 0, shopCfg.pos[1]);
-scene.add(stall);
-const nearStall = () => Math.hypot(player.position.x - shopCfg.pos[0], player.position.z - shopCfg.pos[1]) < shopCfg.range;
+const nearStall = () => Math.hypot(player.position.x - stall.position.x, player.position.z - stall.position.z) < shopCfg.range;
 const won = (n: number) => `${n.toLocaleString()}${ko.won}`;
 const row = (label: string, button: string, ok: boolean, act: () => unknown) => {
   const div = document.createElement('div');
@@ -218,6 +230,7 @@ const renderShop = () => {
   const buyTitle = document.createElement('h4');
   buyTitle.textContent = ko.buy;
   const next = fishCfg.rods[farm.rod + 1];
+  const landCost = farmCfg.expandCosts[farm.land];
   shopEl.replaceChildren(
     title,
     sellTitle,
@@ -227,6 +240,9 @@ const renderShop = () => {
     ...cropIds.map((c) => row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c))),
     next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
       : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
+    landCost !== undefined
+      ? row(`${ko.land} ${farm.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost, () => expand(farm) && layout())
+      : row(`${ko.land} ${ko.maxRod}`, ko.buy, false, () => 0),
     row('', ko.close, true, () => (shopEl.hidden = true)),
   );
 };

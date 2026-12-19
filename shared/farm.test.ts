@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import crops from '../data/crops.json';
-import { type CropId, harvest, newFarm, plant, plow, stageOf } from './farm';
+import { type CropId, expand, harvest, newFarm, plant, plow, stageOf, tileCoords } from './farm';
 
 test('시작하면 9칸 모두 밀이 심어져 있다', () => {
   const f = newFarm(0);
@@ -46,4 +46,37 @@ test('씨앗이 없으면 못 심는다', () => {
 test('시간이 지난 만큼 자라 있다(닫았다 다시 연 경우)', () => {
   const f = newFarm(0);
   expect(stageOf(f.tiles[0], 3 * 60 * 1000)).toBe(2);
+});
+
+test('땅 확장 1~3단계: 500 / 1,500 / 4,000원, 1회 8칸, 새 칸에 심을 수 있다', () => {
+  const f = newFarm(0);
+  f.money = 6000;
+  expect(expand(f)).toBe(true);
+  expect(f.money).toBe(5500);
+  expect(f.tiles).toHaveLength(17);
+  expect(expand(f)).toBe(true);
+  expect(f.money).toBe(4000);
+  expect(expand(f)).toBe(true);
+  expect(f.money).toBe(0);
+  expect(f.tiles).toHaveLength(33);
+  expect(f.land).toBe(3);
+  f.money = 1e9;
+  expect(expand(f)).toBe(false); // 4단계부터는 7단계 작업
+  f.seeds.pumpkin = 1;
+  expect(plant(f, 32, 'pumpkin', 0)).toBe(true);
+});
+
+test('돈이 모자라면 확장되지 않는다', () => {
+  const f = newFarm(0);
+  f.money = 499;
+  expect(expand(f)).toBe(false);
+  expect(f.tiles).toHaveLength(9);
+});
+
+test('칸 좌표: 겹치지 않고, 처음 9칸은 가운데 3x3, 1단계 확장은 위쪽 줄부터', () => {
+  const c = tileCoords(33);
+  expect(new Set(c.map(String)).size).toBe(33);
+  expect(c.slice(0, 9).every(([x, z]) => Math.abs(x) <= 1 && Math.abs(z) <= 1)).toBe(true);
+  expect(c.slice(9, 14)).toEqual([[-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2]]);
+  expect(c.slice(9, 25).every(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) === 2)).toBe(true);
 });
