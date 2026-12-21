@@ -278,6 +278,7 @@ const padMove = (e: PointerEvent) => {
   const rect = padEl.getBoundingClientRect();
   const r = rect.width / 2;
   let [dx, dz] = [e.clientX - rect.left - r, e.clientY - rect.top - r];
+  if (document.documentElement.classList.contains('turn')) [dx, dz] = [dz, -dx]; // 돌린 화면 기준으로
   const len = Math.hypot(dx, dz);
   if (len > r) [dx, dz] = [(dx / len) * r, (dz / len) * r];
   knobEl.style.transform = `translate(${dx}px, ${dz}px)`;
@@ -304,31 +305,27 @@ document.querySelectorAll<HTMLButtonElement>('#buttons button').forEach((b) => {
 const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
 document.getElementById('touch')!.hidden = !isTouch;
 
-// 핸드폰은 가로로만: 세로면 안내 화면이 게임을 덮는다. 버튼을 누르면 되는 기기는 전체 화면 + 가로 고정
-const rotateEl = document.getElementById('rotate')!;
+// 핸드폰은 가로로만: 세로로 들고 있으면 화면 전체를 90도 돌려 가로로 보여 준다. 첫 터치에 되는 기기는 전체 화면 + 가로 고정
 const portrait = matchMedia('(orientation: portrait)');
-rotateEl.style.background = palette.sky;
-rotateEl.style.color = palette.eye;
-document.getElementById('rotateText')!.textContent = ko.rotate;
-const startBtn = document.getElementById('rotateStart')!;
-startBtn.textContent = ko.rotateStart;
-startBtn.style.background = palette.light;
-startBtn.onclick = async () => {
+const turnScreen = () => document.documentElement.classList.toggle('turn', isTouch && portrait.matches);
+turnScreen();
+addEventListener('pointerdown', async () => {
   try {
     await document.documentElement.requestFullscreen();
     await (screen.orientation as ScreenOrientation & { lock(o: string): Promise<void> }).lock('landscape');
-  } catch {} // 아이폰 등 고정을 못 하는 기기는 직접 돌리면 된다
-};
-const checkRotate = () => (rotateEl.hidden = !(isTouch && portrait.matches));
-portrait.addEventListener('change', checkRotate);
-checkRotate();
+  } catch {} // 아이폰 등 고정을 못 하는 기기는 돌린 화면 그대로
+}, { once: true });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
+const fit = () => {
+  turnScreen();
+  const [w, h] = [document.body.clientWidth, document.body.clientHeight];
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
+  renderer.setSize(w, h);
+};
+addEventListener('resize', fit);
+fit();
 
 const camTarget = new THREE.Vector3();
 const timer = new THREE.Timer();
