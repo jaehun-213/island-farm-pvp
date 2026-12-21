@@ -248,23 +248,60 @@ const renderShop = () => {
 };
 
 const keys = new Set<string>();
-addEventListener('keydown', (e) => {
-  keys.add(e.code);
-  if (e.repeat) return;
-  if (e.code === 'KeyE' && (!shopEl.hidden || nearStall())) {
+// 키보드와 화면 버튼이 같은 함수를 부른다
+const press = (code: string) => {
+  if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
     shopEl.hidden = !shopEl.hidden;
     fishing = null;
     return renderShop();
   }
   if (!shopEl.hidden) return;
-  if (e.code === 'KeyF') return pressFish();
+  if (code === 'KeyF') return pressFish();
   const i = tileUnder();
-  const digit = cropIds[+e.key - 1];
+  const digit = cropIds[+code.replace('Digit', '') - 1];
   if (digit) seed = digit;
   else if (i < 0) return;
-  else if (e.code === 'KeyE' && (harvest(farm, i, Date.now()) || plant(farm, i, seed, Date.now()))) save();
-  else if (e.code === 'KeyR' && plow(farm, i)) save();
+  else if (code === 'KeyE' && (harvest(farm, i, Date.now()) || plant(farm, i, seed, Date.now()))) save();
+  else if (code === 'KeyR' && plow(farm, i)) save();
+};
+addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (!e.repeat) press(e.code);
 });
+
+// 핸드폰: 왼쪽 아래 조이스틱(누른 곳에서 끄는 방향으로 이동), 오른쪽 아래 버튼
+const stick = { x: 0, z: 0 };
+const padEl = document.getElementById('pad')!;
+const knobEl = document.getElementById('knob')!;
+padEl.style.borderColor = knobEl.style.background = palette.light;
+const padMove = (e: PointerEvent) => {
+  const rect = padEl.getBoundingClientRect();
+  const r = rect.width / 2;
+  let [dx, dz] = [e.clientX - rect.left - r, e.clientY - rect.top - r];
+  const len = Math.hypot(dx, dz);
+  if (len > r) [dx, dz] = [(dx / len) * r, (dz / len) * r];
+  knobEl.style.transform = `translate(${dx}px, ${dz}px)`;
+  [stick.x, stick.z] = len < r * cfg.touch.deadZone ? [0, 0] : [dx / r, dz / r];
+};
+const padEnd = () => {
+  stick.x = stick.z = 0;
+  knobEl.style.transform = '';
+};
+padEl.addEventListener('pointerdown', (e) => {
+  padEl.setPointerCapture(e.pointerId);
+  padMove(e);
+});
+padEl.addEventListener('pointermove', (e) => padEl.hasPointerCapture(e.pointerId) && padMove(e));
+padEl.addEventListener('pointerup', padEnd);
+padEl.addEventListener('pointercancel', padEnd);
+document.querySelectorAll<HTMLButtonElement>('#buttons button').forEach((b) => {
+  b.style.background = palette.light;
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    press(b.dataset.code!);
+  });
+});
+document.getElementById('touch')!.hidden = !(navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches);
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 addEventListener('resize', () => {
@@ -283,8 +320,8 @@ renderer.setAnimationLoop((t) => {
   const dt = Math.min(timer.getDelta(), 0.1);
   const move = shopEl.hidden ? 1 : 0;
   const input = {
-    x: (+keys.has('KeyD') - +keys.has('KeyA')) * move,
-    z: (+keys.has('KeyS') - +keys.has('KeyW')) * move,
+    x: (+keys.has('KeyD') - +keys.has('KeyA') || stick.x) * move,
+    z: (+keys.has('KeyS') - +keys.has('KeyW') || stick.z) * move,
   };
   const p = step(player.position, input, dt, cfg.player.speed, limit);
   player.position.x = p.x;
@@ -297,9 +334,11 @@ renderer.setAnimationLoop((t) => {
   }
 
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
-  camTarget.set(player.position.x + cfg.camera.shoulder, cfg.camera.height, player.position.z + cfg.camera.distance);
+  // 세로 화면(핸드폰)은 좌우가 좁아서 카메라를 조금 더 뒤로 뺀다
+  const zoom = camera.aspect < 1 ? cfg.camera.portraitZoom : 1;
+  camTarget.set(player.position.x + cfg.camera.shoulder, cfg.camera.height * zoom, player.position.z + cfg.camera.distance * zoom);
   camera.position.lerp(camTarget, Math.min(1, cfg.camera.follow * dt));
-  camera.lookAt(camera.position.x, cfg.camera.lookHeight, camera.position.z - cfg.camera.distance);
+  camera.lookAt(camera.position.x, cfg.camera.lookHeight, camera.position.z - cfg.camera.distance * zoom);
 
   const now = Date.now();
   farm.tiles.forEach((tile, i) => {
