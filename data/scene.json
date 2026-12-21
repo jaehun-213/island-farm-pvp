@@ -16,8 +16,7 @@
     "height": 2.6,
     "shoulder": 0.5,
     "lookHeight": 1,
-    "follow": 10,
-    "portraitZoom": 1.7
+    "follow": 10
   },
   "light": {
     "hemi": 1.2,
