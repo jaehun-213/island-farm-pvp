@@ -5,7 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Island Stakes</title>
   <style>
-    html,body{margin:0;height:100%;overflow:hidden;font-family:sans-serif}
+    html,body{margin:0;height:100%;overflow:hidden;font-family:sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+    #pad{position:fixed;left:24px;bottom:24px;width:130px;height:130px;border:3px solid;border-radius:50%;opacity:.7}
+    #knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%}
+    #buttons{position:fixed;right:16px;bottom:24px;display:grid;grid-template-columns:repeat(3,56px);gap:10px}
+    #buttons button{height:56px;border:none;border-radius:50%;font-size:18px;font-weight:bold;opacity:.85}
+    #touch[hidden]{display:none}
     #bar{position:fixed;bottom:15%;left:50%;width:320px;height:24px;margin-left:-160px;border:3px solid;border-radius:6px}
     #zone{position:absolute;top:0;bottom:0}
     #marker{position:absolute;top:-6px;bottom:-6px;width:6px;margin-left:-3px}
@@ -18,6 +23,13 @@
 <body>
   <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><br><span id="help"></span><br><span id="status"></span></div>
   <div id="shop" hidden></div>
+  <div id="touch" hidden>
+    <div id="pad"><div id="knob"></div></div>
+    <div id="buttons">
+      <button data-code="Digit1">1</button><button data-code="Digit2">2</button><button data-code="Digit3">3</button>
+      <button data-code="KeyR">R</button><button data-code="KeyF">F</button><button data-code="KeyE">E</button>
+    </div>
+  </div>
   <div id="bar" hidden><div id="zone"></div><div id="marker"></div></div>
   <script type="module" src="./src/main.ts"></script>
 </body>
