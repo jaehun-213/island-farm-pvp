@@ -10,7 +10,9 @@
     #knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%}
     #buttons{position:fixed;right:16px;bottom:24px;display:grid;grid-template-columns:repeat(3,56px);gap:10px}
     #buttons button{height:56px;border:none;border-radius:50%;font-size:18px;font-weight:bold;opacity:.85}
-    #touch[hidden]{display:none}
+    #touch[hidden],#rotate[hidden]{display:none}
+    #rotate{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;font-size:20px;font-weight:bold}
+    #rotate button{padding:14px 24px;border:none;border-radius:12px;font-size:18px}
     #bar{position:fixed;bottom:15%;left:50%;width:320px;height:24px;margin-left:-160px;border:3px solid;border-radius:6px}
     #zone{position:absolute;top:0;bottom:0}
     #marker{position:absolute;top:-6px;bottom:-6px;width:6px;margin-left:-3px}
@@ -23,6 +25,7 @@
 <body>
   <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><br><span id="help"></span><br><span id="status"></span></div>
   <div id="shop" hidden></div>
+  <div id="rotate" hidden><div style="font-size:56px">⟳</div><div id="rotateText"></div><button id="rotateStart"></button></div>
   <div id="touch" hidden>
     <div id="pad"><div id="knob"></div></div>
     <div id="buttons">

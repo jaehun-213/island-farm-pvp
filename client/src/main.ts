@@ -301,7 +301,27 @@ document.querySelectorAll<HTMLButtonElement>('#buttons button').forEach((b) => {
     press(b.dataset.code!);
   });
 });
-document.getElementById('touch')!.hidden = !(navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches);
+const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
+document.getElementById('touch')!.hidden = !isTouch;
+
+// 핸드폰은 가로로만: 세로면 안내 화면이 게임을 덮는다. 버튼을 누르면 되는 기기는 전체 화면 + 가로 고정
+const rotateEl = document.getElementById('rotate')!;
+const portrait = matchMedia('(orientation: portrait)');
+rotateEl.style.background = palette.sky;
+rotateEl.style.color = palette.eye;
+document.getElementById('rotateText')!.textContent = ko.rotate;
+const startBtn = document.getElementById('rotateStart')!;
+startBtn.textContent = ko.rotateStart;
+startBtn.style.background = palette.light;
+startBtn.onclick = async () => {
+  try {
+    await document.documentElement.requestFullscreen();
+    await (screen.orientation as ScreenOrientation & { lock(o: string): Promise<void> }).lock('landscape');
+  } catch {} // 아이폰 등 고정을 못 하는 기기는 직접 돌리면 된다
+};
+const checkRotate = () => (rotateEl.hidden = !(isTouch && portrait.matches));
+portrait.addEventListener('change', checkRotate);
+checkRotate();
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 addEventListener('resize', () => {
@@ -334,11 +354,9 @@ renderer.setAnimationLoop((t) => {
   }
 
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
-  // 세로 화면(핸드폰)은 좌우가 좁아서 카메라를 조금 더 뒤로 뺀다
-  const zoom = camera.aspect < 1 ? cfg.camera.portraitZoom : 1;
-  camTarget.set(player.position.x + cfg.camera.shoulder, cfg.camera.height * zoom, player.position.z + cfg.camera.distance * zoom);
+  camTarget.set(player.position.x + cfg.camera.shoulder, cfg.camera.height, player.position.z + cfg.camera.distance);
   camera.position.lerp(camTarget, Math.min(1, cfg.camera.follow * dt));
-  camera.lookAt(camera.position.x, cfg.camera.lookHeight, camera.position.z - cfg.camera.distance * zoom);
+  camera.lookAt(camera.position.x, cfg.camera.lookHeight, camera.position.z - cfg.camera.distance);
 
   const now = Date.now();
   farm.tiles.forEach((tile, i) => {
