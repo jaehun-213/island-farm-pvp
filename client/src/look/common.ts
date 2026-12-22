@@ -9,6 +9,8 @@ export const shared = {
   uSun: { value: sunDir },
   uSunColor: { value: new THREE.Color().fromArray(look.sunColor) },
   uPlayer: { value: new THREE.Vector3() },
+  uTint: { value: new THREE.Color(1, 1, 1) }, // 장소 분위기: PvP 섬은 하늘과 바다를 어둡고 붉게
+  uDry: { value: 0 }, // 풀이 마른 정도(하드로 갈수록)
 };
 
 // 하늘색: 해와의 각도, 높이로 계산한다. 물 반사와 먼 안개도 같은 식을 쓴다

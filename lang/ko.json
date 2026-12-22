@@ -2,7 +2,7 @@
   "title": "Island Stakes",
   "version": "버전",
   "fps": "FPS",
-  "help": "WASD 이동 · E 심기/수확/상점 · R 갈아엎기 · 1·2·3 씨앗 고르기 · F 낚시(물가) · 화면 클릭 후 마우스로 시점 회전(Esc 풀기) · 휠 거리",
+  "help": "WASD 이동 · E 심기/수확/상점/배 타기 · R 갈아엎기 · 1·2·3 씨앗 고르기 · F 낚시(물가) · 화면 클릭 후 마우스로 시점 회전(Esc 풀기) · 휠 거리",
   "money": "돈",
   "won": "원",
   "seed": "씨앗",
@@ -33,7 +33,7 @@
   "fishMissed": "놓쳤다...",
   "count": "개",
   "hintShop": "E: 상점",
-  "shopTitle": "로비 · 상점",
+  "shopTitle": "상점",
   "sell": "팔기",
   "buy": "사기",
   "sellAll": "모두 팔기",
@@ -57,5 +57,21 @@
   "full": "전체 화면",
   "fullOff": "전체 화면 끄기",
   "fullBlocked": "여기서는 전체 화면이 막혀 있어요. 크롬에서 열어 주세요",
-  "nothingToSell": "팔 물건이 없어요"
+  "nothingToSell": "팔 물건이 없어요",
+  "places": {
+    "home": "내 섬",
+    "lobby": "로비 섬",
+    "easy": "PvP 이지",
+    "normal": "PvP 노멀",
+    "hard": "PvP 하드"
+  },
+  "buildings": {
+    "shop": "상점",
+    "smith": "대장간",
+    "bank": "은행",
+    "skin": "스킨샵"
+  },
+  "sail": "E: 배 타기 →",
+  "sailing": "항해 중…",
+  "soon": "준비 중"
 }

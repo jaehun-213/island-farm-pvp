@@ -112,7 +112,7 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
     uniforms, side: THREE.BackSide, defines: LITE ? { LITE: 1 } : {}, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
-      uniform sampler2D uClouds; uniform float uSpin; uniform vec3 uSun; varying vec3 vD;
+      uniform sampler2D uClouds; uniform float uSpin; uniform vec3 uSun, uTint; varying vec3 vD;
       ${skyGLSL}
       void main(){
         vec3 d = normalize(vD);
@@ -126,7 +126,7 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
           + 0.06 * (textureLod(uClouds, cu + e, 0.0) + textureLod(uClouds, cu - e, 0.0) + textureLod(uClouds, cu + vec2(e.x, -e.y), 0.0) + textureLod(uClouds, cu + vec2(-e.x, e.y), 0.0));
         #endif
         c += vec3(1.0, 0.86, 0.62) * smoothstep(0.99935, 0.9998, s) * 22.0;
-        c = c * (1.0 - cl.a) + cl.rgb;
+        c = (c * (1.0 - cl.a) + cl.rgb) * uTint;
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -136,6 +136,17 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
   dome.frustumCulled = false;
   scene.add(dome);
 
+  // 하늘빛으로 물체를 비추는 주변광. 장소 분위기가 바뀌면 다시 만든다
+  const relight = () => {
+    if (tile < nx * ny) return;
+    const env = new THREE.Scene();
+    env.add(new THREE.Mesh(dome.geometry, dome.material));
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment?.dispose();
+    scene.environment = pm.fromScene(env, 0.02, 1, 1000).texture;
+    scene.environmentIntensity = look.envPower;
+    pm.dispose();
+  };
   const [nx, ny] = [8, 4];
   let tile = 0;
   const bakeStep = () => {
@@ -151,16 +162,10 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
     renderer.setRenderTarget(null);
     renderer.autoClear = keep;
     if (++tile === nx * ny) {
-      // 하늘빛으로 물체를 비추는 주변광
-      const env = new THREE.Scene();
-      env.add(new THREE.Mesh(dome.geometry, dome.material));
-      const pm = new THREE.PMREMGenerator(renderer);
-      scene.environment = pm.fromScene(env, 0.02, 1, 1000).texture;
-      scene.environmentIntensity = look.envPower;
-      pm.dispose();
+      relight();
       quad.geometry.dispose();
     }
     return tile / (nx * ny);
   };
-  return { dome, uniforms, bakeStep };
+  return { dome, uniforms, bakeStep, relight };
 };

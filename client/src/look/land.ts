@@ -13,16 +13,16 @@ const smin = (a: number, b: number, k: number) => {
 };
 
 // 섬 모양: 걷는 땅(n x n)은 평평하고, 바깥은 굴곡진 모래사장이 물속으로 내려간다
-export const islandShape = (n: number) => {
+export const islandShape = (n: number, lobes?: number[][]) => {
   const h = n / 2;
   const box = (x: number, z: number) => {
     const [dx, dz] = [Math.abs(x) - h + 0.8, Math.abs(z) - h + 0.8];
     return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0) - 0.8;
   };
-  const lobes = [[-h - 1.0, -h - 0.7, 1.9], [h + 2.3, -h - 1.9, 3.1], [h + 1.3, h * 0.35, 0.9]];
+  lobes ??= [[-h - 1.0, -h - 0.7, 1.9], [h + 2.3, -h - 1.9, 3.1], [h + 1.3, h * 0.35, 0.9]];
   const edge = (x: number, z: number) => {
     let d = box(x, z);
-    for (const [a, b, r] of lobes) d = smin(d, Math.hypot(x - a, z - b) - r, 1.6);
+    for (const [a, b, r] of lobes!) d = smin(d, Math.hypot(x - a, z - b) - r, 1.6);
     return d + (fbm(x * 0.35 + 40, z * 0.35 + 11, 3) - 0.45) * 1.5 * Math.min(1, Math.max(0, d) / 1.2);
   };
   const height = (x: number, z: number, d = edge(x, z)) => {
@@ -32,6 +32,15 @@ export const islandShape = (n: number) => {
   return { edge, height, lobes };
 };
 export type Shape = ReturnType<typeof islandShape>;
+// 섬 위 소품을 놓는 도구: 장소마다(내 섬, 로비, PvP) 다른 소품 함수가 이것으로 섬을 꾸민다
+export type Kit = {
+  shape: Shape; h: number; level: number; group: THREE.Group;
+  put: (o: THREE.Object3D, x: number, z: number, ry?: number, s?: number, y?: number) => THREE.Object3D;
+  rock: (x: number, z: number, s: number, tall?: number) => THREE.Object3D;
+  palm: (x: number, z: number, kind: number, ry: number) => THREE.Object3D;
+  bush: (x: number, z: number, s: number, kind?: number) => THREE.Object3D;
+};
+export type Decor = (k: Kit) => { blockers?: THREE.Object3D[]; boats?: THREE.Object3D[]; smoke?: THREE.Vector3[]; flames?: THREE.Object3D[] } | void;
 
 export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: number, detail: number) => {
   const group = new THREE.Group();
@@ -44,13 +53,14 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime; float wet;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry; float wet;')
       .replace('#include <color_fragment>', `
         vec2 q = vWP.xz; float dEdge = texture2D(uLand, q / uLandSize + 0.5).g;
         vec4 n1 = texture2D(uPattern, q * 0.11), n2 = texture2D(uPattern, q * 0.53), n3 = texture2D(uPattern, q * 1.9);
         vec3 sand = mix(vec3(0.78, 0.53, 0.25), vec3(0.98, 0.75, 0.42), n1.a * 0.6 + n2.a * 0.5);
         sand *= 0.88 + 0.24 * n3.a;
         vec3 soilG = mix(vec3(0.07, 0.17, 0.025), vec3(0.17, 0.30, 0.05), n2.a);
+        soilG = mix(soilG, vec3(0.16, 0.12, 0.05) * (0.8 + 0.4 * n1.a), uDry);
         float gm = 1.0 - smoothstep(0.35, 0.72, dEdge + (n2.a - 0.5) * 0.7);
         vec3 c = mix(sand, soilG, gm);
         wet = 1.0 - smoothstep(0.02, 0.11, vWP.y - uLevel + (n1.a - 0.5) * 0.08);
@@ -93,9 +103,9 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = wp;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vH; uniform vec3 uSun; uniform vec3 uSunColor;')
+      .replace('#include <common>', '#include <common>\nvarying float vH; uniform vec3 uSun; uniform vec3 uSunColor; uniform float uDry;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.30, 1.15, vH);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.30, 1.15, vH);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.42, 0.2) * (diffuseColor.g + 0.1), uDry);')
       .replace('#include <opaque_fragment>', `
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 1.5);
@@ -124,8 +134,9 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   // 섬이 커지는 장면: 새 섬을 예전 크기만큼 줄였다가 편다
   const stretch = (k: number) => group.scale.set(k, 1, k);
 
-  const rebuild = (n: number, isFarm: (x: number, z: number) => boolean, stall: { x: number; z: number }) => {
-    const shape = islandShape(n);
+  // n: 걷는 땅 한 변, clear: 풀을 심지 않을 곳, decor: 소품 놓기
+  const rebuild = (n: number, clear: (x: number, z: number) => boolean, decor: Decor, lobes?: number[][]) => {
+    const shape = islandShape(n, lobes);
     const size = n + B.margin * 2;
     group.clear();
     terrain?.geometry.dispose();
@@ -162,8 +173,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     const tries = Math.floor(half * half * 4 * want);
     for (let i = 0; i < tries && spots.length < look.grass.max; i++) {
       const [x, z] = [(r() * 2 - 1) * half, (r() * 2 - 1) * half];
-      if (isFarm(x, z)) continue;
-      if (Math.abs(x - stall.x) < 0.5 && Math.abs(z - stall.z - 0.05) < 0.34) continue;
+      if (clear(x, z)) continue;
       const d = shape.edge(x, z);
       const lush = noise2(x * 1.7 + 3, z * 1.7);
       if (d > 0.7 - 0.6 * r() + (lush - 0.5) * 0.5) continue;
@@ -201,38 +211,31 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     flowers.castShadow = flowers.receiveShadow = true;
     group.add(flowers);
 
-    // 야자수·바위: 걷는 땅 바깥에만 둔다
     const h = n / 2;
-    ([[-h - 1.35, -h - 1.1, 0, 0.4], [h + 0.35, -h - 2.7, 2, 2.6], [h + 4.4, -h - 1.0, 1, 0.9], [h + 3.9, -h - 3.6, 0, 2.2]] as const).forEach(([x, z, k, ry]) => {
-      const palm = solid(palmGeos[k], leafMat);
-      palm.position.set(x, shape.height(x, z) - 0.05, z);
-      palm.rotation.y = ry;
-      group.add(palm);
-    });
-    const rr = rng(33);
-    const rocks = [[h + 0.3, -h - 2.0, 0.3], [h + 4.9, -h - 2.2, 0.55], [h + 5.4, -h - 1.4, 0.32], [-h - 2.6, -h - 1.6, 0.55], [-h - 3.2, -h - 0.9, 0.3], [-h - 1.5, h * 0.3, 0.3], [-h - 1.9, h * 0.3 + 0.4, 0.17], [h + 1.9, h * 0.4, 0.4], [h + 7.6, -h - 6.4, 1.1], [h + 1.0, -h - 7.2, 0.75], [h + 9.0, -h - 5.6, 0.6], [-h - 6, -h - 5.5, 1.3], [-h - 7.3, -h - 4.7, 0.7], [h * 0.3, -h - 2.3, 0.16], [-h * 0.5, -h - 1.35, 0.1]];
-    for (const [x, z, s] of rocks) {
-      const o = solid(rockGeo, paintMat);
-      o.position.set(x, Math.max(shape.height(x, z), level - s * 0.35) + s * 0.12, z);
-      o.scale.set(s * (0.9 + rr() * 0.4), s * (0.6 + rr() * 0.35), s * (0.9 + rr() * 0.3));
-      o.rotation.y = rr() * 6;
-      group.add(o);
-    }
-    // 오두막, 덤불, 해변 소품. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
-    const put = (o: THREE.Object3D, x: number, z: number, ry = 0, s = 1, y = shape.height(x, z)) => {
+    const put = (o: THREE.Object3D, x: number, z: number, ry = 0, sc = 1, y = shape.height(x, z)) => {
       o.position.set(x, y, z);
       o.rotation.y = ry;
-      o.scale.setScalar(s);
+      o.scale.setScalar(sc);
       group.add(o);
+      return o;
     };
-    const hut = hutModel();
-    put(hut, h + 2.35, -h - 1.75, -0.32);
-    [[h + 0.95, -h - 1.5, 0.9], [h + 3.7, -h - 0.75, 0.8], [h + 3.95, -h - 1.6, 1.05], [-h - 0.75, -h - 1.55, 0.85], [-h - 1.95, -h - 0.55, 0.7], [h + 1.0, h * 0.2, 0.6], [h + 0.9, -h - 3.3, 0.8]].forEach(([x, z, s], i) => put(bushModel(i % 3), x, z, i * 1.9, s));
-    const boat = boatModel();
-    put(boat, -h - 1.75, h * 0.02 - 0.3, 0.5, 1, shape.height(-h - 1.75, h * 0.02 - 0.3) + 0.12);
-    boat.rotation.z = 0.12;
+    const rr = rng(33);
+    const rocks: [number, number, number][] = [];
+    const kit: Kit = {
+      shape, h, level, group, put,
+      rock: (x, z, sz, tall = 1) => {
+        rocks.push([x, z, sz]);
+        const o = put(solid(rockGeo, paintMat), x, z, rr() * 6, 1, Math.max(shape.height(x, z), level - sz * 0.35) + sz * 0.12);
+        o.scale.set(sz * (0.9 + rr() * 0.4), sz * (0.6 + rr() * 0.35) * tall, sz * (0.9 + rr() * 0.3));
+        return o;
+      },
+      palm: (x, z, k, ry) => put(solid(palmGeos[k], leafMat), x, z, ry, 1, shape.height(x, z) - 0.05),
+      bush: (x, z, sz, k = 0) => put(bushModel(k % 3), x, z, k * 1.9, sz),
+    };
+    const made = decor(kit) || {};
     const br = rng(71);
-    for (let i = 0, k = 0; i < 900 && k < (LITE ? 12 : 46); i++) {
+    const many = Math.max(1, n / 7);
+    for (let i = 0, k = 0; i < 900 * many && k < (LITE ? 12 : 46) * many; i++) {
       const [x, z] = [(br() * 2 - 1) * (h + 3), (br() * 2 - 1) * (h + 3)];
       const d = shape.edge(x, z);
       if (d < 0.72 || d > 1.22) continue;
@@ -243,7 +246,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     group.traverse((o) => { if (o !== terrain && o !== grass && o !== flowers && o instanceof THREE.Mesh) o.layers.enable(1); });
     // 파도가 부딪히는 바위: 물보라가 튀는 자리
     const wetRocks = rocks.filter(([x, z]) => shape.height(x, z) < level - 0.1).map(([x, z, s]) => new THREE.Vector3(x, level + s * 0.3, z));
-    return { shape, tex: landTex, size, wetRocks, blockers: [hut] as THREE.Object3D[] };
+    return { shape, tex: landTex, size, wetRocks, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], flames: made.flames ?? [] };
   };
   return { rebuild, setGrass, stretch };
 };
@@ -375,4 +378,16 @@ export const createFarIslands = (scene: THREE.Scene, detail: number) => {
   make(20, -560, 80, 34, 8.1);
   make(-300, -420, 100, 40, 5.7);
   make(-420, 60, 110, 60, 1.9);
+};
+
+// 내 섬 소품: 야자수·바위·오두막·덤불·나무배. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
+export const homeDecor: Decor = ({ h, put, rock, palm, bush, shape }) => {
+  ([[-h - 1.35, -h - 1.1, 0, 0.4], [h + 0.35, -h - 2.7, 2, 2.6], [h + 4.4, -h - 1.0, 1, 0.9], [h + 3.9, -h - 3.6, 0, 2.2]] as const).forEach(([x, z, k, ry]) => palm(x, z, k, ry));
+  for (const [x, z, s] of [[h + 0.3, -h - 2.0, 0.3], [h + 4.9, -h - 2.2, 0.55], [h + 5.4, -h - 1.4, 0.32], [-h - 2.6, -h - 1.6, 0.55], [-h - 3.2, -h - 0.9, 0.3], [-h - 1.5, h * 0.3, 0.3], [-h - 1.9, h * 0.3 + 0.4, 0.17], [h + 1.9, h * 0.4, 0.4], [h + 7.6, -h - 6.4, 1.1], [h + 1.0, -h - 7.2, 0.75], [h + 9.0, -h - 5.6, 0.6], [-h - 6, -h - 5.5, 1.3], [-h - 7.3, -h - 4.7, 0.7], [h * 0.3, -h - 2.3, 0.16], [-h * 0.5, -h - 1.35, 0.1]]) rock(x, z, s);
+  const hut = put(hutModel(), h + 2.35, -h - 1.75, -0.32);
+  [[h + 0.95, -h - 1.5, 0.9], [h + 3.7, -h - 0.75, 0.8], [h + 3.95, -h - 1.6, 1.05], [-h - 0.75, -h - 1.55, 0.85], [-h - 1.95, -h - 0.55, 0.7], [h + 1.0, h * 0.2, 0.6], [h + 0.9, -h - 3.3, 0.8]].forEach(([x, z, s], i) => bush(x, z, s, i));
+  const [bx, bz] = [-h - 1.75, h * 0.02 - 0.3];
+  const boat = put(boatModel(), bx, bz, 0.5, 1, shape.height(bx, bz) + 0.12);
+  boat.rotation.z = 0.12;
+  return { blockers: [hut], boats: [boat] };
 };
