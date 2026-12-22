@@ -46,7 +46,7 @@
       "mirror": 0.6
     },
     "mid": {
-      "pixelRatio": 1,
+      "pixelRatio": 1.5,
       "msaa": 2,
       "post": true,
       "grass": 0.55,

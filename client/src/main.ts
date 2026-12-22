@@ -244,33 +244,53 @@ const row = (label: string, button: string, ok: boolean, act: () => unknown) => 
   div.append(b);
   return div;
 };
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, ...inside: (Node | string)[]) => {
+  const e = document.createElement(tag);
+  e.append(...inside);
+  return e;
+};
+// 상점을 연 손가락을 뗄 때 그 자리에 나타난 물건이 사지지 않게, 상점 안에서 누르기 시작한 것만 받는다
+let pressedInShop = false;
+addEventListener('pointerdown', (e) => (pressedInShop = shopEl.contains(e.target as Node)), true);
+shopEl.addEventListener('click', (e) => {
+  if (e.detail > 0 && !pressedInShop) e.stopPropagation();
+}, true);
+const openShop = (open: boolean) => {
+  shopEl.hidden = !open;
+  document.body.classList.toggle('shopping', open);
+  if (open) {
+    fishing = null;
+    padEnd();
+    renderShop();
+  }
+};
 const renderShop = () => {
-  const title = document.createElement('h3');
-  title.textContent = `${ko.shopTitle} · ${ko.money} ${won(farm.money)}`;
-  const sellTitle = document.createElement('h4');
-  sellTitle.textContent = ko.sell;
-  const buyTitle = document.createElement('h4');
-  buyTitle.textContent = ko.buy;
+  const close = el('button', ko.close);
+  close.onclick = () => openShop(false);
   const next = fishCfg.rods[farm.rod + 1];
   const landCost = farmCfg.expandCosts[farm.land];
-  shopEl.replaceChildren(
-    title,
-    sellTitle,
-    ...Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) =>
-      row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}`, ko.sellAll, true, () => sellAll(farm, id))),
-    buyTitle,
-    ...cropIds.map((c) => row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c))),
-    next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
-      : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
-    landCost !== undefined
-      ? row(`${ko.land} ${farm.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost, () => {
-        if (!expand(farm)) return;
-        layout();
-        findBoxes();
-      })
-      : row(`${ko.land} ${ko.maxRod}`, ko.buy, false, () => 0),
-    row('', ko.close, true, () => (shopEl.hidden = true)),
-  );
+  const goods = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) =>
+    row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}`, ko.sellAll, true, () => sellAll(farm, id)));
+  const empty = el('div', ko.nothingToSell);
+  empty.className = 'empty';
+  const cols = el('div',
+    el('section', el('h4', ko.sell), ...(goods.length ? goods : [empty])),
+    el('section', el('h4', ko.buy),
+      ...cropIds.map((c) => row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c))),
+      next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
+        : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
+      landCost !== undefined
+        ? row(`${ko.land} ${farm.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost, () => {
+          if (!expand(farm)) return;
+          layout();
+          findBoxes();
+        })
+        : row(`${ko.land} ${ko.maxRod}`, ko.buy, false, () => 0)));
+  cols.className = 'cols';
+  // 다시 그려도 보던 자리를 지킨다
+  const at = [...shopEl.querySelectorAll('section')].map((x) => x.scrollTop);
+  shopEl.replaceChildren(el('header', el('h3', `${ko.shopTitle} · ${ko.money} ${won(farm.money)}`), close), cols);
+  shopEl.querySelectorAll('section').forEach((x, i) => (x.scrollTop = at[i] ?? 0));
 };
 
 const dust = (i: number) => {
@@ -281,9 +301,7 @@ const keys = new Set<string>();
 // 키보드와 화면 버튼이 같은 함수를 부른다
 const press = (code: string) => {
   if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
-    shopEl.hidden = !shopEl.hidden;
-    fishing = null;
-    return renderShop();
+    return openShop(!!shopEl.hidden);
   }
   if (!shopEl.hidden) return;
   if (code === 'KeyF') return pressFish();
@@ -351,12 +369,33 @@ document.getElementById('touch')!.hidden = !isTouch;
 const portrait = matchMedia('(orientation: portrait)');
 const turnScreen = () => document.documentElement.classList.toggle('turn', isTouch && portrait.matches);
 turnScreen();
-addEventListener('pointerdown', async () => {
+// 휴대폰은 손가락을 뗄 때만 전체 화면을 허락하므로 pointerup에서 요청하고, 될 때까지 다음 터치에 다시 해 본다
+const page = document.documentElement as HTMLElement & { webkitRequestFullscreen?(): Promise<void> };
+const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+const goFull = async () => {
   try {
-    await document.documentElement.requestFullscreen();
+    await (page.requestFullscreen ? page.requestFullscreen({ navigationUI: 'hide' }) : page.webkitRequestFullscreen!());
+  } catch {
+    return false;
+  }
+  try {
     await (screen.orientation as ScreenOrientation & { lock(o: string): Promise<void> }).lock('landscape');
-  } catch {} // 아이폰 등 고정을 못 하는 기기는 돌린 화면 그대로
-}, { once: true });
+  } catch {} // 가로 고정이 안 되는 기기는 돌린 화면 그대로
+  return true;
+};
+const fullEl = document.getElementById('full')!;
+fullEl.textContent = ko.full;
+fullEl.hidden = installed;
+const firstTouch = async (e: Event) => {
+  if (e.target === fullEl || document.fullscreenElement || await goFull()) removeEventListener('pointerup', firstTouch);
+};
+if (!installed) addEventListener('pointerup', firstTouch);
+fullEl.onclick = async () => {
+  fullEl.blur();
+  if (document.fullscreenElement) return void document.exitFullscreen();
+  if (!await goFull()) [message, messageLeft] = [ko.fullBlocked, 5];
+};
+document.addEventListener('fullscreenchange', () => (fullEl.textContent = document.fullscreenElement ? ko.fullOff : ko.full));
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const qualityEl = document.getElementById('quality')!;
@@ -389,6 +428,7 @@ const fit = () => {
   view.resize(w, h);
 };
 view.apply();
+new ResizeObserver(fit).observe(document.body); // 전체 화면이 되거나 주소창이 사라질 때도 꽉 채운다
 addEventListener('resize', fit);
 fit();
 
