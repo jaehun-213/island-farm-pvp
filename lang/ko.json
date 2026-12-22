@@ -14,6 +14,8 @@
   },
   "hintHarvest": "E: 수확",
   "hintGrowing": "자라는 중",
+  "stages": ["새싹", "자라는 중", "다 자람"],
+  "left": "남음",
   "hintPlant": "E: 심기",
   "hintPlow": "R: 갈아엎기",
   "fish": {

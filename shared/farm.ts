@@ -21,6 +21,10 @@ export function stageOf(tile: Tile, now: number) {
   return t >= 1 ? 2 : t >= 0.5 ? 1 : 0;
 }
 
+// 다 자랄 때까지 남은 초(다 자랐거나 빈 칸이면 0)
+export const secondsLeft = (tile: Tile, now: number) =>
+  tile ? Math.max(0, Math.ceil(crops[tile.crop].growSeconds - (now - tile.plantedAt) / 1000)) : 0;
+
 // 빈 칸에만 심고, 상점에서 산 씨앗 1개를 쓴다
 export function plant(f: Farm, i: number, crop: CropId, now: number) {
   if (f.tiles[i] || !f.seeds[crop]) return false;
