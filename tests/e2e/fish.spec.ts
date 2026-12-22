@@ -7,7 +7,7 @@ test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아
   await expect(page.locator('#status')).not.toContainText('F: 낚시'); // 밭 가운데는 물가가 아님
   // 느린 PC에선 프레임당 이동이 줄어드니 안내가 뜰 때까지 걷는다
   await page.keyboard.down('KeyS');
-  await expect(page.locator('#status')).toContainText('F: 낚시');
+  await expect(page.locator('#status')).toContainText('F: 낚시', { timeout: 20000 }); // 그래픽카드 없는 CI는 아주 느리다
   await page.keyboard.up('KeyS');
 
   await page.keyboard.press('KeyF');
@@ -41,7 +41,7 @@ test('초록 칸 밖에서 누르면 놓친다', async ({ page }) => {
   await page.goto('/');
   // 느린 PC에선 프레임당 이동이 줄어드니 안내가 뜰 때까지 걷는다
   await page.keyboard.down('KeyS');
-  await expect(page.locator('#status')).toContainText('F: 낚시');
+  await expect(page.locator('#status')).toContainText('F: 낚시', { timeout: 20000 }); // 그래픽카드 없는 CI는 아주 느리다
   await page.keyboard.up('KeyS');
   await page.keyboard.press('KeyF');
   await page.evaluate(() => ((window as any).game.fishing().wait = 0));

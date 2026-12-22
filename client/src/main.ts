@@ -259,6 +259,7 @@ const openShop = (open: boolean) => {
   shopEl.hidden = !open;
   document.body.classList.toggle('shopping', open);
   if (open) {
+    document.exitPointerLock(); // 상점 버튼을 누를 수 있게 마우스를 풀어 준다
     fishing = null;
     padEnd();
     renderShop();
@@ -464,7 +465,7 @@ const lineup = new URLSearchParams(location.search).has('lineup')
 const loadEl = document.getElementById('loading')!;
 const loadBar = document.getElementById('loadbar')!;
 let ready = 0, walked = 0, sprayIn = 1;
-// 시점 돌리기: 빈 화면을 끌거나 방향키(←→↑↓). 휠로 거리 조절
+// 시점 돌리기: PC는 화면을 한 번 누르면 마우스가 잠겨 움직이기만 해도 돈다(Esc로 풀림). 핸드폰은 빈 화면 끌기. 방향키(←→↑↓). 휠로 거리 조절
 const turn = { yaw: 0, pitch: Math.atan2(cfg.camera.height - cfg.camera.lookHeight, cfg.camera.distance), zoom: 1 };
 const rotateView = (dx: number, dy: number) => {
   turn.yaw -= dx;
@@ -472,11 +473,14 @@ const rotateView = (dx: number, dy: number) => {
 };
 const canvas = renderer.domElement;
 let drag: { id: number; x: number; y: number } | null = null;
+const locked = () => document.pointerLockElement === canvas;
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') return void (locked() || canvas.requestPointerLock()?.catch?.(() => {}));
   if (drag) return;
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
 });
+addEventListener('mousemove', (e) => locked() && rotateView(e.movementX * cfg.camera.mouseSpeed, e.movementY * cfg.camera.mouseSpeed));
 canvas.addEventListener('pointermove', (e) => {
   if (drag?.id !== e.pointerId) return;
   let [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];

@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-test('화면을 끌면 시점이 돌고, W는 보는 쪽으로 걷는다', async ({ page }) => {
+// 마우스가 고정된 동안의 움직임(테스트 브라우저는 고정 중 움직인 양을 보내지 않아 직접 만든다)
+const moveLocked = (page: import('@playwright/test').Page, x: number) =>
+  page.evaluate((x) => document.dispatchEvent(new MouseEvent('mousemove', { movementX: x, bubbles: true })), x);
+
+test('마우스를 움직이면 시점이 돌고, W는 보는 쪽으로 걷는다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
@@ -9,15 +13,27 @@ test('화면을 끌면 시점이 돌고, W는 보는 쪽으로 걷는다', async
     return { yaw: turn.yaw as number, x: player.position.x as number, z: player.position.z as number };
   });
   expect((await state()).yaw).toBeCloseTo(0);
-  // 오른쪽으로 끌면 왼쪽을 본다: 314px * 0.005 = 약 90도
-  await page.mouse.move(400, 300);
-  await page.mouse.down();
-  await page.mouse.move(714, 300);
-  await page.mouse.up();
+  // 마우스를 오른쪽으로 523px * 0.003 = 약 90도
+  await page.mouse.click(400, 300);
+  await moveLocked(page, 523);
   expect((await state()).yaw).toBeCloseTo(-1.57, 1);
   await page.keyboard.down('KeyW');
   await expect.poll(async () => Math.abs((await state()).x)).toBeGreaterThan(0.5);
   await page.keyboard.up('KeyW');
   expect(Math.abs((await state()).z)).toBeLessThan(0.1);
   expect(errors).toEqual([]);
+});
+
+test('PC: 화면을 한 번 클릭하면 마우스가 고정되어 누르지 않고 움직여도 시점이 돈다', async ({ page }) => {
+  await page.goto('/');
+  const yaw = () => page.evaluate(() => (window as any).game.turn.yaw as number);
+  const locked = () => page.evaluate(() => document.pointerLockElement === document.querySelector('canvas'));
+  await page.mouse.click(400, 300);
+  await expect.poll(locked).toBe(true);
+  await moveLocked(page, 200); // 버튼을 누르지 않고 움직이기
+  await expect.poll(yaw).toBeLessThan(-0.3);
+  await page.evaluate(() => (window as any).game.player.position.set(-1.6, 0, -1.6)); // 가판대 옆에서 상점을 열면 마우스가 풀린다
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('#shop')).toBeVisible();
+  await expect.poll(locked).toBe(false);
 });

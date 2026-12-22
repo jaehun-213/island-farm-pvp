@@ -15,6 +15,7 @@
     "lookHeight": 1.72,
     "follow": 10,
     "dragSpeed": 0.005,
+    "mouseSpeed": 0.003,
     "keySpeed": 1.8,
     "pitchMin": -0.6,
     "pitchMax": 1.2,
