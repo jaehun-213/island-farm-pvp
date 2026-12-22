@@ -32,6 +32,11 @@
     "height": 0.15
   },
   "wind": 1.0,
+  "blob": {
+    "size": 0.9,
+    "opacity": 0.4,
+    "lift": 0.03
+  },
   "haze": 0.0011,
   "quality": {
     "high": {

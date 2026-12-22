@@ -21,6 +21,9 @@
     "zoomMin": 0.6,
     "zoomMax": 1.7,
     "near": 1.2,
+    "liftStep": 0.1,
+    "radius": 0.45,
+    "liftSpeed": 6,
     "floor": 0.5
   },
   "light": {

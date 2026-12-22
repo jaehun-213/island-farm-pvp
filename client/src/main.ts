@@ -82,6 +82,23 @@ const mesh = (geo: THREE.BufferGeometry, c: Color) => {
 };
 const geos = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(1, 14, 10) };
 const { root: player, animate, play } = createPlayer(scene); // 키 1.8m
+// 그림자를 끈 화질(최저)에서도 캐릭터가 떠 보이지 않게 발밑에 둥근 그림자를 깐다
+const blob = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: look.blob.opacity }));
+  m.rotation.x = -Math.PI / 2;
+  m.scale.setScalar(look.blob.size);
+  m.renderOrder = 1;
+  scene.add(m);
+  return m;
+})();
 player.rotation.y = Math.PI; // 처음엔 카메라 반대쪽(앞)을 본다
 
 // 밭: 브라우저에 저장. 심은 시각을 저장하므로 닫아 둔 동안에도 자란다
@@ -462,6 +479,7 @@ const view = createView(renderer, scene, camera, (l) => {
   const q = look.quality[l];
   qualityEl.textContent = `${ko.graphics}: ${ko.quality[l]}`;
   sun.castShadow = q.shadow > 0;
+  blob.visible = !sun.castShadow;
   sun.shadow.mapSize.setScalar(q.shadow || 1);
   sun.shadow.map?.dispose();
   sun.shadow.map = null;
@@ -557,17 +575,17 @@ canvas.addEventListener('wheel', (e) => {
   turn.zoom = THREE.MathUtils.clamp(turn.zoom * Math.exp(e.deltaY * 0.001), cfg.camera.zoomMin, cfg.camera.zoomMax);
 }, { passive: false });
 // 카메라와 캐릭터 사이를 오두막·가판대가 가리면 카메라를 앞으로 당긴다
-const boxes: THREE.Box3[] = [];
-const findBoxes = () => {
-  boxes.length = 0;
-  for (const o of [stall, ...blockers]) boxes.push(new THREE.Box3().setFromObject(o).expandByScalar(0.15));
-};
+let blockerList: THREE.Object3D[] = [];
+const findBoxes = () => (blockerList = [stall, ...blockers]);
 findBoxes();
-const ray = new THREE.Ray(), hitAt = new THREE.Vector3();
+const hitAt = new THREE.Vector3();
+let lift = 0; // 가림 때문에 카메라를 위로 든 각도
+const caster = new THREE.Raycaster();
+const camSide = new THREE.Vector3(), camUp = new THREE.Vector3(), zero = new THREE.Vector3(), from = new THREE.Vector3();
 const pivot = new THREE.Vector3(0, cfg.camera.lookHeight, 0), pivotTo = new THREE.Vector3(), back = new THREE.Vector3();
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-Object.assign(window, { game: { player, play, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1 } });
+Object.assign(window, { game: { player, camera, play, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1 } });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
@@ -619,6 +637,7 @@ renderer.setAnimationLoop((t) => {
     const at = wetRocks[Math.floor(Math.random() * wetRocks.length)];
     puffs.burst({ at, count: 34, color: '#eef8ff', size: 0.13, speed: 1.1, up: 2.6, life: 1.0, gravity: 5.5, spread: 0.9 });
   }
+  blob.position.set(player.position.x, look.blob.lift, player.position.z);
   // 그림자는 플레이어 주변만 또렷하게
   sun.target.position.set(Math.round(player.position.x), 0, Math.round(player.position.z) - 1);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 22);
@@ -626,10 +645,25 @@ renderer.setAnimationLoop((t) => {
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
   pivotTo.set(player.position.x + cosY * cfg.camera.shoulder, cfg.camera.lookHeight, player.position.z - sinY * cfg.camera.shoulder);
   pivot.lerp(pivotTo, Math.min(1, cfg.camera.follow * dt));
-  back.set(sinY * Math.cos(turn.pitch), Math.sin(turn.pitch), cosY * Math.cos(turn.pitch));
-  let far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom;
-  ray.set(pivot, back);
-  for (const b of boxes) if (!b.containsPoint(pivot) && ray.intersectBox(b, hitAt)) far = Math.min(far, Math.max(cfg.camera.near, hitAt.distanceTo(pivot)));
+  // 뒤에 오두막·가판대가 있으면 카메라를 바짝 당기지 않고 위로 들어 넘겨 본다(바짝 당기면 화면이 캐릭터 머리로 가득 찬다)
+  const full = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom;
+  // 카메라 크기만큼 굵게 본다: 가운데와 상하좌우 5줄 중 가장 가까이 막힌 곳
+  const clearAt = (pitch: number) => {
+    back.set(sinY * Math.cos(pitch), Math.sin(pitch), cosY * Math.cos(pitch));
+    camSide.set(cosY, 0, -sinY).multiplyScalar(cfg.camera.radius);
+    camUp.crossVectors(back, camSide).setLength(cfg.camera.radius);
+    let d = full;
+    for (const o of [zero, camSide, camUp, camSide.clone().negate(), camUp.clone().negate()]) {
+      caster.set(from.copy(pivot).add(o), back);
+      caster.far = d;
+      d = caster.intersectObjects(blockerList, true)[0]?.distance ?? d;
+    }
+    return d;
+  };
+  let want = 0;
+  while (turn.pitch + want < cfg.camera.pitchMax && clearAt(turn.pitch + want) < full) want += cfg.camera.liftStep;
+  lift += (Math.min(want, cfg.camera.pitchMax - turn.pitch) - lift) * Math.min(1, cfg.camera.liftSpeed * dt);
+  const far = Math.max(cfg.camera.near, clearAt(turn.pitch + lift));
   camera.position.copy(pivot).addScaledVector(back, far);
   camera.position.y = Math.max(camera.position.y, cfg.camera.floor);
   const show = showGrow(real);
