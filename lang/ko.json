@@ -73,5 +73,23 @@
   },
   "sail": "E: 배 타기 →",
   "sailing": "항해 중…",
-  "soon": "준비 중"
+  "soon": "준비 중",
+  "nothingHere": "아직 없어요",
+  "items": {
+    "sword": "검",
+    "bow": "활",
+    "armor": "갑옷"
+  },
+  "tier": "등급",
+  "slots": "효과 칸",
+  "wearing": "착용 중",
+  "takeOff": "벗기",
+  "wear": "입기",
+  "defense": "방어",
+  "attack": "공격",
+  "myGear": "내 장비",
+  "allMoney": "전부",
+  "deposit": "맡기기",
+  "withdraw": "찾기",
+  "banked": "맡긴 돈"
 }
