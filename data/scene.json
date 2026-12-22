@@ -1,5 +1,4 @@
 {
-  "islandSize": 5,
   "waterLevel": -0.25,
   "player": {
     "height": 1.8,
@@ -32,5 +31,17 @@
     "fullRatio": 0.95,
     "fullCheckMs": 400,
     "deadZone": 0.15
+  },
+  "grow": {
+    "seconds": 3.4,
+    "pitch": 0.95,
+    "far": 1.05,
+    "around": 8,
+    "swellFrom": 0.12,
+    "swellTo": 0.52,
+    "tileFrom": 0.45,
+    "tileStep": 0.035,
+    "tileRise": 0.14,
+    "depth": 0.9
   }
 }

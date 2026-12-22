@@ -121,6 +121,9 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     if (grass) grass.count = Math.floor(grass.userData.full * k);
   };
 
+  // 섬이 커지는 장면: 새 섬을 예전 크기만큼 줄였다가 편다
+  const stretch = (k: number) => group.scale.set(k, 1, k);
+
   const rebuild = (n: number, isFarm: (x: number, z: number) => boolean, stall: { x: number; z: number }) => {
     const shape = islandShape(n);
     const size = n + B.margin * 2;
@@ -242,7 +245,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     const wetRocks = rocks.filter(([x, z]) => shape.height(x, z) < level - 0.1).map(([x, z, s]) => new THREE.Vector3(x, level + s * 0.3, z));
     return { shape, tex: landTex, size, wetRocks, blockers: [hut] as THREE.Object3D[] };
   };
-  return { rebuild, setGrass };
+  return { rebuild, setGrass, stretch };
 };
 
 const makeRock = () => {

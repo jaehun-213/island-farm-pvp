@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import crops from '../data/crops.json';
-import { type CropId, expand, harvest, newFarm, plant, plow, stageOf, tileCoords } from './farm';
+import { type CropId, expand, harvest, islandSize, newFarm, plant, plow, stageOf, tileCoords } from './farm';
 
 test('시작하면 9칸 모두 밀이 심어져 있다', () => {
   const f = newFarm(0);
@@ -79,4 +79,18 @@ test('칸 좌표: 겹치지 않고, 처음 9칸은 가운데 3x3, 1단계 확장
   expect(c.slice(0, 9).every(([x, z]) => Math.abs(x) <= 1 && Math.abs(z) <= 1)).toBe(true);
   expect(c.slice(9, 14)).toEqual([[-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2]]);
   expect(c.slice(9, 25).every(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) === 2)).toBe(true);
+});
+
+test('처음은 5m이고, 땅을 살 때마다 반드시 커진다', () => {
+  const sizes = Array.from({ length: 21 }, (_, k) => islandSize(9 + 8 * k));
+  expect(sizes.slice(0, 5).map((s) => +s.toFixed(2))).toEqual([5, 7, 8, 9, 9.67]);
+  sizes.slice(1).forEach((s, k) => expect(s).toBeGreaterThan(sizes[k]));
+});
+
+test('밭 둘레로 1칸이 남아 가판대·구조물과 겹치지 않는다', () => {
+  for (let count = 9; count <= 1009; count += 8) {
+    const far = Math.max(...tileCoords(count).flat().map(Math.abs));
+    const stall = (islandSize(count) - 1) / 2; // 가판대 중심은 섬 모서리 칸
+    expect(stall - far).toBeGreaterThanOrEqual(1);
+  }
 });

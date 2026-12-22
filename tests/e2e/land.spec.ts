@@ -19,6 +19,8 @@ test('땅 확장: 상점에서 500원에 사면 8칸이 늘고 새 칸에 심을
   const shop = page.locator('#shop');
   await shop.locator('.row', { hasText: '땅 확장 1단계' }).getByRole('button').click();
   await expect(shop).toContainText('땅 확장 2단계');
+  await expect(shop).toBeHidden(); // 섬이 커지는 장면을 보여 주고
+  await expect(shop).toBeVisible({ timeout: 10_000 }); // 상점으로 돌아온다
   await expect(shop.locator('.row', { hasText: '땅 확장 2단계' }).getByRole('button')).toBeDisabled(); // 0원
   await page.keyboard.press('KeyE');
 

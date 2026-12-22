@@ -11,7 +11,7 @@ import shopCfg from '../../data/shop.json';
 import { step } from '../../shared/move';
 import { rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
-import { type CropId, type Farm, expand, harvest, newFarm, plant, plow, stageOf, tileCoords } from '../../shared/farm';
+import { type CropId, type Farm, expand, islandSize, harvest, newFarm, plant, plow, stageOf, tileCoords } from '../../shared/farm';
 import { join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
@@ -107,17 +107,17 @@ const stall = stallModel();
 stall.layers.enable(1);
 scene.add(stall);
 
-// 섬: 걷는 땅 n x n, 주변은 모래사장과 물. 밭이 넓어지면 섬도 커진다(밭 둘레 + 1칸)
+// 섬: 걷는 땅 n x n, 주변은 모래사장과 물. 땅을 살 때마다 섬도 커지고, 구조물은 바깥으로 밀려난다
 const land = createLand(scene, pattern, cfg.waterLevel, first.detail);
 let coords: [number, number][] = [], n = 0, limit = 0;
 let shape: Shape;
 let wetRocks: THREE.Vector3[] = [], blockers: THREE.Object3D[] = [];
 let soil: THREE.InstancedMesh | null = null;
 const soilGeo = soilGeometry();
+let landSize = 1, landTex: THREE.Texture;
 const layout = () => {
   coords = tileCoords(farm.tiles.length);
-  const ring = Math.max(...coords.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z))));
-  n = Math.max(cfg.islandSize, ring * 2 + 3);
+  n = islandSize(coords.length);
   limit = n / 2 - cfg.player.radius;
   const farmSet = new Set(coords.map(String));
   stall.position.set(-(n - 1) / 2, 0, -(n - 1) / 2); // 섬 왼쪽 위 모서리
@@ -125,7 +125,9 @@ const layout = () => {
   shape = made.shape;
   wetRocks = made.wetRocks;
   blockers = made.blockers;
-  water.setLand(made.tex, made.size);
+  landSize = made.size;
+  landTex = made.tex;
+  water.setLand(landTex, landSize);
   if (soil) scene.remove(soil), soil.dispose();
   soil = new THREE.InstancedMesh(soilGeo, soilMaterial, coords.length);
   coords.forEach(([x, z], i) => soil!.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, z)));
@@ -140,6 +142,46 @@ const layout = () => {
   }
 };
 layout();
+
+// 땅을 산 순간: 카메라가 올라가고, 섬이 넓어진 뒤 새 흙칸이 하나씩 솟는다
+const g = cfg.grow;
+const smooth = THREE.MathUtils.smoothstep;
+let growing: { at: number; from: number; old: number; stall: THREE.Vector3; done: number } | null = null;
+const growIsland = () => {
+  const [from, old, at] = [n, coords.length, stall.position.clone()];
+  layout();
+  growing = { at: 0, from, old, stall: at, done: old };
+  document.body.classList.add('growing');
+  showGrow(0);
+};
+const showGrow = (dt: number) => {
+  if (!growing) return 0;
+  growing.at = Math.min(1, growing.at + dt / g.seconds);
+  const { at, from, old } = growing;
+  const swell = smooth(at, g.swellFrom, g.swellTo);
+  const k = 1 - (1 - from / n) * (1 - swell);
+  land.stretch(k);
+  water.setLand(landTex, landSize * k);
+  stall.position.lerpVectors(growing.stall, new THREE.Vector3(-(n - 1) / 2, 0, -(n - 1) / 2), swell);
+  const m = new THREE.Matrix4();
+  for (let i = old; i < coords.length; i++) {
+    const up = THREE.MathUtils.clamp((at - g.tileFrom - (i - old) * g.tileStep) / g.tileRise, 0, 1);
+    const y = up < 1 ? -g.depth * (1 - up) + Math.sin(up * Math.PI) * 0.35 : 0;
+    soil!.setMatrixAt(i, m.makeTranslation(coords[i][0], up > 0 ? y : -g.depth * 3, coords[i][1]));
+    if (up === 1 && growing.done <= i) {
+      growing.done = i + 1;
+      dust(i);
+    }
+  }
+  soil!.instanceMatrix.needsUpdate = true;
+  if (at === 1) {
+    growing = null;
+    document.body.classList.remove('growing');
+    findBoxes();
+    return 0;
+  }
+  return smooth(at, 0, 0.16) * (1 - smooth(at, 0.86, 1));
+};
 const tileUnder = () => {
   const [x, z] = [Math.round(player.position.x), Math.round(player.position.z)];
   return coords.findIndex((c) => c[0] === x && c[1] === z);
@@ -282,9 +324,7 @@ const renderShop = () => {
         : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
       landCost !== undefined
         ? row(`${ko.land} ${farm.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost, () => {
-          if (!expand(farm)) return;
-          layout();
-          findBoxes();
+          if (expand(farm)) growIsland();
         })
         : row(`${ko.land} ${ko.maxRod}`, ko.buy, false, () => 0)));
   cols.className = 'cols';
@@ -301,10 +341,11 @@ const dust = (i: number) => {
 const keys = new Set<string>();
 // 키보드와 화면 버튼이 같은 함수를 부른다
 const press = (code: string) => {
+  if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
   if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
     return openShop(!!shopEl.hidden);
   }
-  if (!shopEl.hidden) return;
+  if (!shopEl.hidden || growing) return;
   if (code === 'KeyF') return pressFish();
   const i = tileUnder();
   const digit = cropIds[+code.replace('Digit', '') - 1];
@@ -538,7 +579,7 @@ renderer.setAnimationLoop((t) => {
     loadBar.style.width = `${ready * 100}%`;
     if (ready === 1) loadEl.classList.add('done');
   }
-  const move = shopEl.hidden ? 1 : 0;
+  const move = shopEl.hidden && !growing ? 1 : 0;
   const held = (code: string) => +keys.has(code);
   if (move) rotateView((held('ArrowRight') - held('ArrowLeft')) * cfg.camera.keySpeed * dt, (held('ArrowUp') - held('ArrowDown')) * cfg.camera.keySpeed * 0.5 * dt);
   const side = (held('KeyD') - held('KeyA') || stick.x) * move;
@@ -591,7 +632,14 @@ renderer.setAnimationLoop((t) => {
   for (const b of boxes) if (!b.containsPoint(pivot) && ray.intersectBox(b, hitAt)) far = Math.min(far, Math.max(cfg.camera.near, hitAt.distanceTo(pivot)));
   camera.position.copy(pivot).addScaledVector(back, far);
   camera.position.y = Math.max(camera.position.y, cfg.camera.floor);
-  camera.lookAt(pivot);
+  const show = showGrow(real);
+  if (show) {
+    // 섬 전체가 들어오게 위에서 본다
+    const d = (n + g.around) * g.far;
+    back.set(sinY * Math.cos(g.pitch), Math.sin(g.pitch), cosY * Math.cos(g.pitch)).multiplyScalar(d);
+    camera.position.lerp(back, show);
+    camera.lookAt(hitAt.copy(pivot).multiplyScalar(1 - show));
+  } else camera.lookAt(pivot);
 
   const now = Date.now();
   farm.tiles.forEach((tile, i) => {

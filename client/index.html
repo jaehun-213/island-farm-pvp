@@ -61,6 +61,8 @@
     #loadbar{display:block;height:100%;width:0;background:#fff}
     /* 상점이 열리면 겹치는 조작 버튼과 안내를 숨긴다 */
     body.shopping :is(#touch,#dock,#hud,#money,#bag){display:none}
+    /* 섬이 커지는 장면 동안 상점과 글자를 잠깐 숨긴다 */
+    #shop{transition:opacity .25s}body.growing #shop{opacity:0;visibility:hidden}body.growing :is(#touch,#dock,#hud){display:none}
     @media(pointer:coarse){#help,#slots{display:none}#quality,#sound,#full{padding:8px 13px}}
     @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:96px}}
   </style>
