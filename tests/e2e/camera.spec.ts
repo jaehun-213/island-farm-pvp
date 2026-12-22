@@ -37,3 +37,18 @@ test('PC: 화면을 한 번 클릭하면 마우스가 고정되어 누르지 않
   await expect(page.locator('#shop')).toBeVisible();
   await expect.poll(locked).toBe(false);
 });
+
+test('오두막 옆 구석에서 뒤가 막혀도 카메라가 캐릭터 얼굴 앞까지 붙지 않는다', async ({ page }) => {
+  await page.goto('/?q=min');
+  // 오른쪽 위 구석에 서서 오두막 쪽을 등진다
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    g.turn.yaw = Math.PI * 0.75;
+    g.player.position.set(2.2, 0, -2.2);
+  });
+  const gap = () => page.evaluate(() => {
+    const { camera, player } = (window as any).game;
+    return Math.hypot(camera.position.x - player.position.x, camera.position.y - 1.7, camera.position.z - player.position.z);
+  });
+  await expect.poll(gap, { timeout: 20000 }).toBeGreaterThan(2.5);
+});
