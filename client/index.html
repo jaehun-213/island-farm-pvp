@@ -67,19 +67,51 @@
     #fade{position:fixed;inset:0;z-index:4;display:grid;place-content:center;background:radial-gradient(circle at 50% 40%,#2f7f9a,#0d3b52 75%);color:#fff;font-size:22px;font-weight:800;letter-spacing:.04em;text-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:none}
     /* 내 섬 밖에서는 밭 조작(씨앗·갈아엎기)을 숨긴다 */
     body.away :is(#seed,#slots,#buttons [data-code^=Digit],#buttons [data-code=KeyR]){display:none}
+    /* PvP: 머리 위 이름표·피해 숫자, 내 체력, 처치 소식, 조준 십자선, 맞았을 때 붉은 테두리, 쓰러졌을 때 */
+    #tags{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+    .tag{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:800;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.75)}
+    .tag p{margin:0}.tag i{margin-left:4px;padding:1px 5px;border-radius:6px;background:rgba(24,32,38,.75);font-style:normal;font-size:10px;color:#ffd76a}
+    .tag span{width:56px;height:6px;border:1px solid rgba(255,255,255,.6);border-radius:4px;background:rgba(0,0,0,.45);overflow:hidden}
+    .tag em{display:block;height:100%;background:linear-gradient(#ff9b7a,#d9503c)}
+    .tag.dead{opacity:.4}
+    .dmg{position:absolute;left:0;top:0;color:#fff3c4;font-size:20px;font-weight:900;text-shadow:0 2px 4px rgba(0,0,0,.6),0 0 2px #000}
+    .dmg.ouch{color:#ff6b5a}
+    #feed{position:fixed;top:calc(100px + var(--t));right:calc(16px + var(--r));display:flex;flex-direction:column;align-items:flex-end;gap:4px;color:#fff;font-size:13px;font-weight:700;pointer-events:none}
+    #feed div{padding:4px 11px;border-radius:99px;background:var(--glass)}
+    #hp{position:fixed;left:50%;top:calc(16px + var(--t));width:240px;height:16px;margin-left:-120px;border:2px solid var(--paper);border-radius:99px;background:rgba(30,40,50,.6);overflow:hidden;pointer-events:none}
+    #hp::before{content:'';position:absolute;inset:0;width:var(--hp,100%);background:linear-gradient(#ff9b7a,#d9503c);transition:width .15s}
+    #hpnum{position:relative;display:block;color:#fff;font-size:11px;font-weight:800;line-height:16px;text-align:center;text-shadow:0 1px 2px #000}
+    #cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-13px 0 0 -13px;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 3px rgba(0,0,0,.6);pointer-events:none}
+    #cross::after{content:'';position:absolute;left:9px;top:9px;width:4px;height:4px;border-radius:50%;background:#fff}
+    #hurt{position:fixed;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(200,30,20,.6));pointer-events:none}
+    #dead{position:fixed;inset:0;z-index:3;display:grid;place-content:center;background:radial-gradient(ellipse at center,rgba(60,10,10,.15),rgba(60,10,10,.65));color:#fff;font-size:24px;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.6);pointer-events:none}
+    /* 핸드폰 PvP 버튼: 점프·E / 구르기·공격 */
+    #buttons .fight{display:none;font-size:14px}
+    body.arena #buttons{grid-template-columns:repeat(2,62px)}
+    body.arena #buttons .fight{display:block}
+    body.arena #buttons [data-code=KeyF]{display:none}
+    body.arena #buttons [data-code=Space]{order:1}body.arena #buttons [data-code=KeyE]{order:2}body.arena #buttons [data-code^=Shift]{order:3}
+    body.arena #buttons [data-code=Attack]{order:4;width:72px;height:72px;margin:-8px 0 0 -8px;background:#e8803a}
     @media(pointer:coarse){#help,#slots{display:none}#quality,#sound,#full{padding:8px 13px}}
     @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:96px}}
   </style>
 </head>
 <body>
+  <div id="tags"></div>
+  <div id="hurt"></div>
   <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><button id="quality"></button><button id="sound"></button><button id="full"></button><br><span id="help"></span></div>
   <div id="status"><span id="money"></span><span id="bag"></span><div id="dock"><span id="hint"></span><span id="seed"></span><div id="slots"></div></div></div>
+  <div id="hp" hidden><span id="hpnum"></span></div>
+  <div id="feed"></div>
+  <div id="cross" hidden></div>
+  <div id="dead" hidden></div>
   <div id="shop" hidden></div>
   <div id="touch" hidden>
     <div id="pad"><div id="knob"></div></div>
     <div id="buttons">
       <button data-code="Digit1">1</button><button data-code="Digit2">2</button><button data-code="Digit3">3</button>
       <button data-code="KeyR">R</button><button data-code="KeyF">F</button><button data-code="KeyE">E</button>
+      <button class="fight" data-code="Space"></button><button class="fight" data-code="ShiftLeft"></button><button class="fight" data-code="Attack"></button>
     </div>
   </div>
   <div id="bar" hidden><div id="zone"></div><div id="marker"></div></div>

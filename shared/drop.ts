@@ -1,0 +1,41 @@
+import P from '../data/pvp.json';
+import type { Farm, Item } from './farm';
+import { equipItem, newId, worn } from './items';
+
+// 노멀·하드에서 쓰러지면 떨어뜨리는 것. 떨어진 꾸러미는 60초 동안 남고, 먼저 주운 한 사람만 갖는다
+export type Loot = { items: Item[]; goods: Record<string, number>; money: number };
+export type Drop = { id: string; x: number; z: number; at: number; loot: Loot; taken: string | null };
+
+export const canEnter = (f: Farm, mode: string) => mode !== 'hard' || f.money >= P.hardEntry;
+
+// 노멀: 입은 장비 + 가방의 작물·물고기. 하드: 거기에 들고 있는 돈 전부. 은행 돈과 입지 않은 장비는 안전
+export function dropOnDeath(f: Farm, mode: string, at: { x: number; z: number }, now: number, id: string): Drop | null {
+  if (mode !== 'normal' && mode !== 'hard') return null;
+  const items = (['weapon', 'armor'] as const).map((s) => worn(f, s)).filter((i): i is Item => !!i);
+  const loot: Loot = { items, goods: { ...f.inventory }, money: mode === 'hard' ? f.money : 0 };
+  f.items = f.items.filter((i) => !items.includes(i));
+  f.equip = {};
+  f.inventory = {};
+  f.money -= loot.money;
+  return { id, x: at.x, z: at.z, at: now, loot, taken: null };
+}
+
+export const alive = (d: Drop, now: number) => !d.taken && now - d.at < P.dropSeconds;
+
+// 줍기: 이미 누가 주웠거나 60초가 지났으면 아무것도 없다(동시에 눌러도 한 사람만)
+export function pickUp(d: Drop, who: string, now: number) {
+  if (!alive(d, now)) return null;
+  d.taken = who;
+  return d.loot;
+}
+
+// 주운 것을 내 것으로: 장비는 새 번호를 붙여 넣고, 빈 자리면 바로 입는다
+export function receive(f: Farm, loot: Loot) {
+  for (const it of loot.items) {
+    const mine = { ...it, id: newId(f) };
+    f.items.push(mine);
+    if (!worn(f, it.kind === 'armor' ? 'armor' : 'weapon')) equipItem(f, mine.id);
+  }
+  for (const [k, n] of Object.entries(loot.goods)) f.inventory[k] = (f.inventory[k] ?? 0) + n;
+  f.money += loot.money;
+}

@@ -7,7 +7,8 @@ import { join, paint, rng, shared, solid, type Bit } from './common';
 // 주인공: 난파해 섬에 정착한 탐험가. 명세 2-1장
 export type Armor = 0 | 1 | 2 | 3; // 없음, 표류물, 철, 바다 유물
 export type Weapon = 'none' | 'sword' | 'bow';
-export type Act = 'harvest' | 'plant' | 'plow' | 'catch' | 'miss';
+export type Act = 'harvest' | 'plant' | 'plow' | 'catch' | 'miss' | 'swing' | 'shoot' | 'hurt' | 'roll' | 'die' | 'stand';
+const FIGHT: Act[] = ['swing', 'shoot', 'hurt', 'roll', 'die'];
 type V3 = [number, number, number];
 
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
@@ -486,22 +487,28 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
   const all = [root, ...scarf.meshes];
   all.forEach((o) => o.traverse((c) => c.layers.enable(1)));
 
-  let phase = 0, walk = 0, cast = 0, tug = 0, act: Act | null = null, at = 0, blink = 2;
-  const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, catch: 1.9, miss: 1.1 };
+  let phase = 0, walk = 0, cast = 0, tug = 0, draw = 0, act: Act | null = null, at = 0, blink = 2;
+  const smooth = THREE.MathUtils.smoothstep;
+  const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, catch: 1.9, miss: 1.1, swing: 0.5, shoot: 0.45, hurt: 0.32, roll: 0.45, die: 0.7, stand: 0 };
   // 행동 동작. 규칙은 이미 끝난 뒤라 움직이면 바로 끊긴다
   const play = (a: Act, item?: THREE.Object3D) => {
-    act = a; at = 0;
+    if (act === 'die' && a !== 'stand') return; // 쓰러진 동안은 다른 동작을 하지 않는다
+    if (a === 'hurt' && act && act !== 'hurt') return; // 휘두르거나 구르는 중에는 움찔하지 않는다
+    act = a === 'stand' ? null : a; at = 0;
     // 물고기는 가슴 앞에 안아 보이고, 작물은 머리 위로 든다
     if (a === 'catch') prize.position.set(0, 0.90, 0.44); else prize.position.set(0, 1.9, 0.1);
     prize.clear();
     if (item) { item.traverse((c) => c.layers.enable(1)); prize.add(item); }
   };
-  const animate = (dt: number, t: number, moving: number, fishing: boolean, biting = false) => {
+  const animate = (dt: number, t: number, moving: number, fishing: boolean, biting = false, aiming = false) => {
     const ease = (v: number, to: number, k: number) => v + (to - v) * Math.min(1, dt * k);
     walk = ease(walk, moving, 10); cast = ease(cast, +fishing, 9); tug = ease(tug, +biting, 12);
     phase += dt * 10.5 * walk;
-    if (act && ((at += dt / span[act]) >= 1 || (moving && at > 0.15))) { act = null; prize.clear(); }
-    const on = act ? Math.min(1, at * 6, (1 - at) * 6) : 0;
+    const fight = !!act && FIGHT.includes(act);
+    if (act === 'die') at = Math.min(1, at + dt / span.die);
+    else if (act && ((at += dt / span[act]) >= 1 || (moving && at > 0.15 && !fight))) { act = null; prize.clear(); }
+    const on = act === 'die' ? 1 : act ? Math.min(1, at * (fight ? 10 : 6), (1 - at) * 6) : 0;
+    draw = ease(draw, +(aiming || act === 'shoot'), 14);
     const s = Math.sin(phase), breath = Math.sin(t * 2.0);
     let armL = -s * 0.75 * walk, armR = s * 0.75 * walk, zL = -0.17 - breath * 0.012, zR = 0.17 + breath * 0.012;
     let bend = 0.09 * walk, hop = Math.abs(Math.cos(phase)) * 0.05 * walk, squat = 0, nod = Math.sin(t * 1.0) * 0.022 - 0.05 * walk, happy = 0;
@@ -525,17 +532,42 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
       hop += Math.abs(Math.sin(at * Math.PI * 4)) * 0.13 * on * (1 - at); happy = on;
       prize.scale.setScalar(Math.max(0.01, up)); prize.rotation.set(0, 0, Math.sin(t * 16) * 0.10); prize.position.y = 0.90 + hop;
     } else if (act === 'miss') { nod += 0.38 * on; bend += 0.12 * on; armL += 0.1 * on; }
+    let twist = 0, spin = 0, fall = 0;
+    // 검: 머리 위로 들었다가 몸을 비틀며 비스듬히 내려벤다
+    if (act === 'swing') {
+      const up = smooth(at, 0, 0.28) * (1 - smooth(at, 0.28, 0.46)), cut = smooth(at, 0.28, 0.46) * (1 - smooth(at, 0.62, 1));
+      armR += (-2.7 * up - 1.0 * cut - armR) * on; zR += (0.05 * up - 0.75 * cut - zR) * on;
+      armL += (-0.5 * cut - armL) * on; twist = 0.45 * up - 0.7 * cut; bend += 0.22 * cut; squat = 0.05 * cut;
+    } else if (act === 'hurt') {
+      const k = Math.sin(at * Math.PI);
+      bend -= 0.32 * k; nod -= 0.25 * k; zL += 0.5 * k; zR -= 0.5 * k; armL -= 0.4 * k; armR -= 0.4 * k;
+    } else if (act === 'roll') {
+      // 앞구르기: 엉덩이를 축으로 한 바퀴 돈다
+      spin = Math.PI * 2 * smooth(at, 0.05, 0.95); squat = 0.18 * Math.sin(at * Math.PI);
+      armL += (-1.6 - armL) * on; armR += (-1.6 - armR) * on; zL += (0.1 - zL) * on; zR += (-0.1 - zR) * on;
+    } else if (act === 'die') {
+      const k = 1 - (1 - at) ** 2;
+      fall = -Math.PI / 2 * k; zL += 0.9 * k; zR -= 0.9 * k; armL -= 0.6 * k; armR -= 0.6 * k; nod -= 0.2 * k;
+    }
+    // 활: 왼손으로 시위를 당기고 오른손의 활을 앞으로 내민다(조준하는 동안 그대로)
+    if (weapon === 'bow') {
+      armR += (-1.5 - armR) * draw; zR += (-0.12 - zR) * draw; armL += (-1.42 - armL) * draw; zL += (-0.42 - zL) * draw;
+      twist += 0.25 * draw;
+    }
     hoeHand.visible = act === 'plow'; hoeBack.visible = !armor && !hoeHand.visible;
-    if (weapon !== 'none' && !act) { armR -= 0.28; zR += 0.12; }
+    if (weapon !== 'none' && !act && draw < 0.1) { armR -= 0.28; zR += 0.12; }
     legs[0].rotation.x = s * 0.8 * walk - squat * 1.6; legs[1].rotation.x = -s * 0.8 * walk + squat * 1.6;
     arms[0].rotation.set(armL, 0, zL); arms[1].rotation.set(armR, 0, zR);
-    body.position.y = hop - squat * 0.55;
-    torso.rotation.set(bend, Math.sin(phase) * 0.10 * walk, Math.cos(phase) * 0.035 * walk);
+    body.position.set(0, hop - squat * 0.55, 0);
+    body.rotation.set(0, 0, 0);
+    if (spin) { const c = 0.5; body.rotation.x = spin; body.position.y += c * (1 - Math.cos(spin)); body.position.z -= c * Math.sin(spin); }
+    if (fall) { body.rotation.x = fall; body.position.y += 0.14 * -fall / (Math.PI / 2); }
+    torso.rotation.set(bend, Math.sin(phase) * 0.10 * walk + twist, Math.cos(phase) * 0.035 * walk);
     torso.scale.y = 1 + breath * 0.008;
     head.rotation.set(nod - bend * 0.55, Math.sin(t * 0.43) * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - Math.sin(phase) * 0.08 * walk, Math.sin(t * 0.6) * 0.02);
     blink = blink < -0.13 ? 2 + Math.random() * 3 : blink - dt;
     const lid = blink < 0 ? Math.abs(blink + 0.065) / 0.065 : 1;
-    for (const e of eyes) { e.scale.y = Math.max(0.08, lid); e.visible = happy <= 0.5; }
+    for (const e of eyes) { e.scale.y = act === 'die' ? 0.08 : act === 'hurt' ? 0.5 : Math.max(0.08, lid); e.visible = happy <= 0.5; }
     for (const j of joy) j.visible = happy > 0.5;
     brows.forEach((b, i) => { b.position.y = 0.375 + happy * 0.02 + tug * 0.008; b.rotation.z = (i ? -1 : 1) * (act === 'miss' ? 0.32 * on : -0.22 * tug); });
     laugh.visible = happy > 0.5; smile.visible = !laugh.visible;

@@ -1,0 +1,135 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// 검·갑옷을 입은 채로 시작한다
+const start = async (page: Page, weapon = 'sword') => {
+  await page.addInitScript((weapon) => {
+    if (localStorage.getItem('island-farm')) return;
+    const gear = (id: string, kind: string) => ({ id, kind, tier: 1, slots: [null, null, null] });
+    const farm = { money: 500, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array(9).fill(null), bank: 0, items: [gear('w', weapon), gear('a', 'armor')], equip: { weapon: 'w', armor: 'a' } };
+    localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm }));
+  }, weapon);
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+};
+// 봇 하나를 내 앞에 세워 두고(움직이지 않게) 체력을 hp로 맞춘다
+const pin = (page: Page, hp: number) => page.evaluate((hp) => {
+  const g = (window as any).game, f = g.fight, b = f.bots()[0];
+  b.f.x = f.me.x; b.f.z = f.me.z - 1.2; b.f.hp = hp; b.f.spawnedAt = -100; b.brain.next = 1e9; b.brain.state = 'idle';
+  for (const o of f.bots().slice(1)) { o.f.x = 30; o.f.z = -30; o.brain.next = 1e9; }
+  g.turn.yaw = 0;
+  return b.f.name as string;
+}, hp);
+
+test.describe('핸드폰', () => {
+  test.use({ viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true });
+
+  test('PvP 이지: 봇 5명이 [봇] 이름표를 달고 들어오고, 공격 버튼으로 쓰러뜨리면 보상(봇 50%)을 받는다', async ({ page }) => {
+    test.setTimeout(200_000);
+    await start(page);
+    await page.evaluate(() => (window as any).game.go('lobby'));
+    expect(await page.evaluate(() => (window as any).game.fight.bots().length)).toBe(0); // 로비에는 싸움이 없다
+    expect(await page.evaluate(() => (window as any).game.fight.w.peace)).toBe(true);
+    await page.evaluate(() => (window as any).game.go('easy'));
+    await expect(page.locator('.tag')).toHaveCount(5);
+    await expect(page.locator('.tag i').first()).toHaveText('봇');
+    await expect(page.locator('#hp')).toBeVisible();
+    // 전투 버튼이 가장 작은 가로 화면 안에 다 들어온다
+    for (const code of ['Space', 'ShiftLeft', 'Attack', 'KeyE']) {
+      const box = (await page.locator(`#buttons [data-code=${code}]`).boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(320);
+      expect(box.x + box.width).toBeLessThanOrEqual(568);
+    }
+    const name = await pin(page, 1);
+    const pay = name === '산호' ? 13 : 50; // 산호는 친구 흉내 목록에 있어 25%가 한 번 더 곱해진다
+    await page.dispatchEvent('#buttons [data-code=Attack]', 'pointerdown');
+    await expect.poll(() => page.evaluate(() => (window as any).game.farm.money), { timeout: 60_000 }).toBe(500 + pay);
+    await page.dispatchEvent('#buttons [data-code=Attack]', 'pointerup');
+    await expect(page.locator('#feed')).toContainText(name);
+  });
+});
+
+test('쓰러지면 사망 대기(10초) 동안 기다렸다가 적에게서 먼 곳에서 체력 가득 다시 일어난다', async ({ page }) => {
+  test.setTimeout(200_000);
+  await start(page);
+  await page.evaluate(() => (window as any).game.go('easy'));
+  await page.evaluate(() => {
+    const f = (window as any).game.fight, b = f.bots().find((x: any) => x.f.weapon !== 'bow') ?? f.bots()[0];
+    f.me.hp = 1;
+    Object.assign(b.f, { x: f.me.x, z: f.me.z - 1, weapon: 'sword', attack: 30 });
+  });
+  await expect(page.locator('#dead')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#dead')).toContainText('10초');
+  expect(await page.evaluate(() => (window as any).game.farm.pvp.deaths.length)).toBe(1);
+  await page.evaluate(() => ((window as any).game.fight.w.time += 10)); // 기다리는 시간을 건너뛴다
+  await expect(page.locator('#dead')).toBeHidden({ timeout: 30_000 });
+  expect(await page.evaluate(() => (window as any).game.fight.me.hp)).toBe(100);
+});
+
+test('PC 활: 오른쪽 버튼으로 조준하면 십자선이 뜨고, 십자선 위의 봇을 맞힌다', async ({ page }) => {
+  test.setTimeout(200_000);
+  await start(page, 'bow');
+  await page.evaluate(() => (window as any).game.go('easy'));
+  await page.locator('canvas').click();
+  await expect.poll(() => page.evaluate(() => !!document.pointerLockElement)).toBe(true);
+  await page.mouse.down({ button: 'right' });
+  await expect(page.locator('#cross')).toBeVisible();
+  await page.mouse.down({ button: 'left' });
+  // 십자선이 가리키는 곳(카메라 가운데 줄 10m 앞)에 봇을 세워 둔다
+  await expect.poll(() => page.evaluate(() => {
+    const g = (window as any).game, f = g.fight, b = f.bots()[0], c = g.camera.position, d = g.camera.getWorldDirection(c.clone());
+    b.f.x = c.x + d.x * 10; b.f.z = c.z + d.z * 10; b.brain.next = 1e9; b.brain.state = 'idle';
+    return b.f.hp;
+  }), { timeout: 90_000 }).toBeLessThan(100);
+  await page.mouse.up({ button: 'left' });
+  await page.mouse.up({ button: 'right' });
+  await expect(page.locator('#cross')).toBeHidden();
+});
+
+test('하드는 소지금 2만 원 미만이면 배를 탈 수 없다', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    g.go('lobby');
+    const d = g.docks().find((d: any) => d.to === 'hard');
+    g.player.position.set(d.x, 0, d.z);
+  });
+  await expect(page.locator('#hint')).toContainText('20,000원↑');
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('#hint')).toContainText('20,000원 이상');
+  expect(await page.evaluate(() => [(window as any).game.place(), !!(window as any).game.voyage()])).toEqual(['lobby', false]);
+});
+
+test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리고, 돌아가 E로 주우면 다시 입는다', async ({ page }) => {
+  test.setTimeout(200_000);
+  await start(page);
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    g.farm.inventory = { wheat: 2 };
+    g.go('normal');
+  });
+  await page.evaluate(() => {
+    const f = (window as any).game.fight, b = f.bots()[0];
+    for (const o of f.bots()) o.f.x = 35, o.f.z = -35;
+    f.me.hp = 1;
+    Object.assign(b.f, { x: f.me.x, z: f.me.z - 1, weapon: 'sword', attack: 30 });
+  });
+  await expect(page.locator('#dead')).toBeVisible({ timeout: 60_000 });
+  const at = await page.evaluate(() => {
+    const g = (window as any).game, d = g.fight.drops()[0];
+    return { equip: g.farm.equip, goods: g.farm.inventory, items: d.loot.items.length, x: d.x, z: d.z };
+  });
+  expect(at).toMatchObject({ equip: {}, goods: {}, items: 2 });
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    g.fight.w.time += 10;
+    for (const o of g.fight.bots()) o.brain.next = 1e9, o.f.x = 35, o.f.z = -35; // 봇이 먼저 줍지 못하게
+  });
+  await expect(page.locator('#dead')).toBeHidden({ timeout: 30_000 });
+  await page.evaluate(({ x, z }) => (window as any).game.player.position.set(x, 0, z), at);
+  await expect(page.locator('#hint')).toContainText('E: 줍기');
+  await page.keyboard.press('KeyE');
+  await expect.poll(() => page.evaluate(() => {
+    const f = (window as any).game.farm;
+    return [Object.keys(f.equip).sort(), f.inventory.wheat];
+  })).toEqual([['armor', 'weapon'], 2]);
+});

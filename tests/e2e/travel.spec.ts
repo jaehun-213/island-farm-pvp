@@ -12,6 +12,12 @@ const sail = async (page: import('@playwright/test').Page, to: string) => {
   }, to);
   await expect(page.locator('#hint')).toContainText('배 타기');
   await page.keyboard.press('KeyE');
+  // 이 테스트는 배 여행만 본다: PvP 섬에 닿자마자 봇은 멀리 세워 둔다
+  await expect.poll(() => page.evaluate(() => {
+    const g = (window as any).game;
+    for (const b of g.fight.bots()) Object.assign(b.f, { x: -30, z: -30 }), (b.brain.next = 1e9);
+    return g.place();
+  }), { timeout: 60_000, intervals: [100] }).toBe(to);
   await expect.poll(() => game(page), { timeout: 60_000 }).toMatchObject({ place: to, sailing: false });
 };
 
@@ -21,6 +27,7 @@ test('배 여행: 내 섬 → 로비 → PvP 이지·노멀·하드 → 로비 �
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?q=min');
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.evaluate(() => ((window as any).game.farm.money = 20_000)); // 하드는 2만 원 이상이어야 들어간다
   const before = await game(page);
   await expect(page.locator('#slots')).toBeVisible();
   await sail(page, 'lobby');

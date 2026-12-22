@@ -62,3 +62,7 @@ export function seeThrough(a: { x: number; z: number }, b: { x: number; z: numbe
   }
   return true;
 }
+
+// 점이 막힌 곳 안에 있는지(화살이 벽에 박히는지)
+export const inside = (p: { x: number; z: number }, blocks: Block[]) =>
+  blocks.some((b) => (b.r !== undefined ? Math.hypot(p.x - b.x, p.z - b.z) < b.r : Math.abs(p.x - b.x) < b.w! && Math.abs(p.z - b.z) < b.d!));

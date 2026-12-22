@@ -1,0 +1,21 @@
+{
+  "killReward": 100,
+  "repeatWindow": 600,
+  "repeatRates": [1, 0.5, 0.25, 0],
+  "friendRate": 0.25,
+  "botRate": 0.5,
+  "protectSeconds": 30,
+  "dailyCap": 5000,
+  "dayOffsetHours": 9,
+  "waits": [10, 30, 60, 120],
+  "waitChain": 240,
+  "fillTo": 6,
+  "friends": ["산호"],
+  "bots": {
+    "names": ["산호", "파도", "갈매기", "해초", "조개", "등대", "소금", "모래", "바람", "노을", "닻", "돛"],
+    "colors": ["#4f8fe0", "#f2b52c", "#4fbf6a", "#a46be0", "#ff8fb0", "#39c5c8", "#ffffff", "#8a5a36", "#c94b3b", "#7a8cff", "#e8803a"],
+    "tier": { "easy": [0, 1], "normal": [1, 2], "hard": [2, 3] }
+  },
+  "hardEntry": 20000,
+  "dropSeconds": 60
+}
