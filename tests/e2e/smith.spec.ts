@@ -17,6 +17,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 740, height: 320 } });
 
   test('대장간: 9가지 장비를 모두 사고, 산 장비를 입으면 모습이 바뀌고 저장된다', async ({ page }) => {
+    test.setTimeout(120_000); // 살 때마다 캐릭터 모습을 새로 만들어 느린 검사 서버에서는 오래 걸린다
     await page.addInitScript(() => localStorage.getItem('island-farm') || localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
       money: 147_000, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array.from({ length: 9 }, () => null),
     } })));

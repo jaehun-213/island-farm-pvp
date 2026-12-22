@@ -1079,10 +1079,10 @@ renderer.setAnimationLoop((t) => {
   const i = tileUnder();
   const st = stageOf(farm.tiles[i], now);
   const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting)
+    : fight.me.alive && fight.dropNear(places.range) ? `${ko.pick} · ${lootText(fight.dropNear(places.range)!.loot)}` // 꾸러미 위에서는 줍기 안내가 먼저
     : messageLeft > 0 ? message
     : voyage || !fight.me.alive ? ''
     : nearStall() ? ko.hintShop
-    : fight.dropNear(places.range) ? `${ko.pick} · ${lootText(fight.dropNear(places.range)!.loot)}`
     : nearDock() ? `${ko.sail} ${ko.places[nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}`
     : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(farm.tiles[i]!, st, now))
