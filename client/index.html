@@ -63,6 +63,10 @@
     body.shopping :is(#touch,#dock,#hud,#money,#bag){display:none}
     /* 섬이 커지는 장면 동안 상점과 글자를 잠깐 숨긴다 */
     #shop{transition:opacity .25s}body.growing #shop{opacity:0;visibility:hidden}body.growing :is(#touch,#dock,#hud){display:none}
+    /* 배 여행: 바다 빛으로 화면이 잠깐 덮인다 */
+    #fade{position:fixed;inset:0;z-index:4;display:grid;place-content:center;background:radial-gradient(circle at 50% 40%,#2f7f9a,#0d3b52 75%);color:#fff;font-size:22px;font-weight:800;letter-spacing:.04em;text-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:none}
+    /* 내 섬 밖에서는 밭 조작(씨앗·갈아엎기)을 숨긴다 */
+    body.away :is(#seed,#slots,#buttons [data-code^=Digit],#buttons [data-code=KeyR]){display:none}
     @media(pointer:coarse){#help,#slots{display:none}#quality,#sound,#full{padding:8px 13px}}
     @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:96px}}
   </style>
@@ -79,6 +83,7 @@
     </div>
   </div>
   <div id="bar" hidden><div id="zone"></div><div id="marker"></div></div>
+  <div id="fade" hidden></div>
   <div id="loading">Island Stakes<div><span id="loadbar"></span></div></div>
   <script type="module" src="./src/main.ts"></script>
 </body>

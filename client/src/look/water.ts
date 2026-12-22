@@ -68,7 +68,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uLandSize, uLevel, uSpin; uniform sampler2D uLand, uPattern, uClouds; uniform vec3 uSun, uSunColor; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
+      uniform float uTime, uLandSize, uLevel, uSpin; uniform sampler2D uLand, uPattern, uClouds; uniform vec3 uSun, uSunColor, uTint; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
       varying vec3 vW; varying vec2 vP; varying float vH; varying float vAmp;
       ${waves} ${skyGLSL}
       vec2 ripple(vec2 p, float s, vec2 v){ return texture2D(uPattern, p * s + v * uTime).rg * 2.0 - 1.0; }
@@ -144,7 +144,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         alpha = max(alpha, foam * 0.94);
         vec3 hz = skyBase(normalize(vec3(-V.x, 0.012, -V.z)), uSun);
         col = mix(col, hz, 1.0 - exp(-pow(dist * ${look.haze.toFixed(5)}, 1.35)));
-        gl_FragColor = vec4(col, alpha);
+        gl_FragColor = vec4(col * uTint, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

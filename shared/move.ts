@@ -1,15 +1,64 @@
-// 입력(-1~1)을 받아 한 프레임 이동한 위치를 돌려준다. 섬 밖으로는 못 나간다.
+import type { Block } from './place';
+
+// 막힌 곳(기둥·상자)에서 반지름 rad만큼 밀어낸다
+export function pushOut(p: { x: number; z: number }, blocks: Block[], rad: number) {
+  for (const b of blocks) {
+    if (b.r !== undefined) {
+      const [dx, dz] = [p.x - b.x, p.z - b.z], d = Math.hypot(dx, dz), min = b.r + rad;
+      if (d < min) {
+        const [ux, uz] = d > 1e-6 ? [dx / d, dz / d] : [1, 0];
+        p = { x: b.x + ux * min, z: b.z + uz * min };
+      }
+      continue;
+    }
+    const [cx, cz] = [Math.max(b.x - b.w!, Math.min(b.x + b.w!, p.x)), Math.max(b.z - b.d!, Math.min(b.z + b.d!, p.z))];
+    const [dx, dz] = [p.x - cx, p.z - cz], d = Math.hypot(dx, dz);
+    if (d >= rad) continue;
+    if (d > 1e-6) p = { x: cx + (dx / d) * rad, z: cz + (dz / d) * rad };
+    else {
+      // 상자 안쪽: 가장 가까운 면으로 내보낸다
+      const ex = b.w! - Math.abs(p.x - b.x), ez = b.d! - Math.abs(p.z - b.z);
+      p = ex < ez ? { x: b.x + Math.sign(p.x - b.x || 1) * (b.w! + rad), z: p.z } : { x: p.x, z: b.z + Math.sign(p.z - b.z || 1) * (b.d! + rad) };
+    }
+  }
+  return p;
+}
+
+// 입력(-1~1)을 받아 한 프레임 이동한 위치를 돌려준다. 섬 밖으로는 못 나가고 막힌 곳은 비켜 간다
 export function step(
   pos: { x: number; z: number },
   input: { x: number; z: number },
   dt: number,
   speed: number,
   limit: number,
+  blocks: Block[] = [],
+  rad = 0,
 ) {
   const len = Math.hypot(input.x, input.z) || 1;
   const clamp = (v: number) => Math.max(-limit, Math.min(limit, v));
-  return {
-    x: clamp(pos.x + (input.x / len) * speed * dt),
-    z: clamp(pos.z + (input.z / len) * speed * dt),
-  };
+  const p = pushOut({ x: pos.x + (input.x / len) * speed * dt, z: pos.z + (input.z / len) * speed * dt }, blocks, rad);
+  return { x: clamp(p.x), z: clamp(p.z) };
+}
+
+// 두 점 사이를 막힌 곳이 가리는지(벽 너머는 보이지 않는다)
+export function seeThrough(a: { x: number; z: number }, b: { x: number; z: number }, blocks: Block[]) {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  for (const k of blocks) {
+    if (k.r !== undefined) {
+      const L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((k.x - a.x) * dx + (k.z - a.z) * dz) / L));
+      if (Math.hypot(a.x + dx * t - k.x, a.z + dz * t - k.z) < k.r * 0.85) return false;
+      continue;
+    }
+    // 선분과 상자: 기울기 자르기
+    let [t0, t1] = [0, 1];
+    for (const [p, d, lo, hi] of [[a.x, dx, k.x - k.w!, k.x + k.w!], [a.z, dz, k.z - k.d!, k.z + k.d!]]) {
+      if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) { t0 = 2; break; } continue; }
+      let [u, v] = [(lo - p) / d, (hi - p) / d];
+      if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u);
+      t1 = Math.min(t1, v);
+    }
+    if (t0 <= t1) return false;
+  }
+  return true;
 }

@@ -8,16 +8,19 @@ import crops from '../../data/crops.json';
 import farmCfg from '../../data/farm.json';
 import fishCfg from '../../data/fish.json';
 import shopCfg from '../../data/shop.json';
+import places from '../../data/places.json';
 import { step } from '../../shared/move';
+import { type Block, type Dock, type PlaceId, arenaLayout, isArena, lobbyLayout } from '../../shared/place';
 import { rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type CropId, type Farm, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
-import { createFarIslands, createLand, type Shape } from './look/land';
+import { createFarIslands, createLand, homeDecor, type Shape } from './look/land';
+import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { createGulls, cropModel, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
-import { createSail } from './look/props';
+import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound } from './look/fx';
 import { type Armor, createPlayer, fishModel, type Weapon } from './look/character';
 import { createView, pickLevel } from './look/view';
@@ -129,22 +132,37 @@ const land = createLand(scene, pattern, cfg.waterLevel, first.detail);
 let coords: [number, number][] = [], n = 0, limit = 0;
 let shape: Shape;
 let wetRocks: THREE.Vector3[] = [], blockers: THREE.Object3D[] = [];
+// 지금 있는 장소. 내 섬 말고는 밭·가판대를 숨기고 그 장소의 섬을 새로 짓는다
+let place: PlaceId = 'home';
+let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [], flames: THREE.Object3D[] = [];
+let doors: { id: string; x: number; z: number }[] = [];
+const lobby = lobbyLayout(cfg.player.radius), arena = arenaLayout(cfg.player.radius);
 let soil: THREE.InstancedMesh | null = null;
 const soilGeo = soilGeometry();
 let landSize = 1, landTex: THREE.Texture;
+const setLand = (made: ReturnType<typeof land.rebuild>) => {
+  shape = made.shape;
+  wetRocks = made.wetRocks;
+  blockers = made.blockers;
+  boats = made.boats;
+  smoke = made.smoke;
+  flames = made.flames;
+  landSize = made.size;
+  landTex = made.tex;
+  water.setLand(landTex, landSize);
+};
 const layout = () => {
   coords = tileCoords(farm.tiles.length);
   n = islandSize(coords.length);
   limit = n / 2 - cfg.player.radius;
   const farmSet = new Set(coords.map(String));
   stall.position.set(-(n - 1) / 2, 0, -(n - 1) / 2); // 섬 왼쪽 위 모서리
-  const made = land.rebuild(n, (x, z) => farmSet.has(`${Math.round(x)},${Math.round(z)}`), stall.position);
-  shape = made.shape;
-  wetRocks = made.wetRocks;
-  blockers = made.blockers;
-  landSize = made.size;
-  landTex = made.tex;
-  water.setLand(landTex, landSize);
+  const { x: sx, z: sz } = stall.position;
+  setLand(land.rebuild(n, (x, z) => farmSet.has(`${Math.round(x)},${Math.round(z)}`) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34), homeDecor));
+  blocks = [];
+  doors = [];
+  const boatZ = n * 0.01 - 0.3; // 섬 왼쪽 나무배 앞
+  docks = [{ to: places.home.boatTo as PlaceId, x: -limit, z: boatZ, ox: -1, oz: 0 }];
   if (soil) scene.remove(soil), soil.dispose();
   soil = new THREE.InstancedMesh(soilGeo, soilMaterial, coords.length);
   coords.forEach(([x, z], i) => soil!.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, z)));
@@ -159,6 +177,119 @@ const layout = () => {
   }
 };
 layout();
+
+// 장소 분위기: 내 섬·로비는 늦은 오후, PvP는 이지 → 노멀 → 하드로 갈수록 어둡고 붉게
+const calm = { dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure };
+const setMood = (to: PlaceId) => {
+  const m = (places.moods as Record<string, typeof calm>)[to] ?? calm;
+  shared.uTint.value.fromArray(m.tint);
+  shared.uDry.value = m.dry;
+  shared.uSunColor.value.fromArray(m.sun);
+  sun.color.fromArray(m.sun);
+  sun.intensity = m.sunPower;
+  fill.intensity = m.fill;
+  (scene.fog as THREE.FogExp2).color.set(m.fog);
+  (scene.fog as THREE.FogExp2).density = m.haze;
+  renderer.toneMappingExposure = m.exposure;
+  sky.relight();
+};
+// 다른 장소로: 섬을 새로 짓고, 떠나온 곳으로 가는 부두에 내린다
+const enter = (to: PlaceId, from: PlaceId) => {
+  place = to;
+  const home = to === 'home';
+  document.body.classList.toggle('away', !home);
+  if (home) layout();
+  else if (to === 'lobby') {
+    setLand(land.rebuild(lobby.size, lobbyClear(lobby), lobbyDecor(lobby, { ...ko.buildings, ...ko.places }, ko.soon), places.lobby.lobes));
+    [blocks, docks, limit] = [lobby.blocks, lobby.docks, lobby.size / 2 - cfg.player.radius];
+    doors = lobby.buildings.map((b) => ({ id: b.id, ...b.door }));
+  } else {
+    const inRuin = (x: number, z: number) => arena.blocks.some((b) => (b.r !== undefined ? Math.hypot(x - b.x, z - b.z) < b.r : Math.abs(x - b.x) < b.w! + 0.2 && Math.abs(z - b.z) < b.d! + 0.2));
+    setLand(land.rebuild(arena.size, inRuin, arenaDecor(to, arena.ruins, arena.dock, ko.places.lobby), places.arena.lobes));
+    [blocks, docks, doors, limit] = [arena.blocks, [arena.dock], [], arena.size / 2 - cfg.player.radius];
+  }
+  for (const o of [stall, soil!, ...cropModels.map((c) => c.group)]) o.visible = home;
+  setMood(to);
+  findBoxes();
+  fishing = null;
+  return docks.find((d) => d.to === from) ?? docks[0];
+};
+
+// 배 여행: 부두 끝 배까지 걸어가 올라타고 → 바다로 나가며 화면이 어두워지고 → 새 섬 부두로 들어와 → 걸어 내린다
+const S = places.sail;
+const ferry = boatModel();
+ferry.visible = false;
+scene.add(ferry);
+const fadeEl = document.getElementById('fade')!;
+fadeEl.textContent = ko.sailing;
+type Leg = 'walkOut' | 'sailOut' | 'sailIn' | 'walkIn';
+let voyage: { to: PlaceId; from: PlaceId; leg: Leg; t: number; len: number; dock: Dock; boat?: THREE.Object3D; at: THREE.Vector3; q: THREE.Quaternion } | null = null;
+const boatOf = (d: Dock) => boats[docks.indexOf(d)] ?? boats[0];
+const travelQ = (dx: number, dz: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(-dz, dx), 0)); // 배 앞뒤(x축)를 가는 방향으로
+const legFor = (leg: Leg, d: Dock, boat?: THREE.Object3D) => {
+  const at = boat ? boat.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(d.x + d.ox * 4, cfg.waterLevel, d.z + d.oz * 4);
+  const q = boat ? boat.getWorldQuaternion(new THREE.Quaternion()) : travelQ(d.ox, d.oz);
+  const len = leg.startsWith('walk') ? Math.hypot(at.x - d.x, at.z - d.z) / cfg.player.speed + 0.15 : S.seconds;
+  return { leg, t: 0, len, dock: d, boat, at, q };
+};
+const sail = (d: Dock) => {
+  fishing = null;
+  openShop(false);
+  voyage = { to: d.to, from: place, ...legFor('walkOut', d, boatOf(d)) };
+};
+const sailStep = (dt: number) => {
+  if (!voyage) return false;
+  const v = voyage, d = v.dock;
+  v.t = Math.min(v.len, v.t + dt);
+  const k = v.t / v.len;
+  const board = v.at.clone().setY(v.at.y + 0.3);
+  const dock = new THREE.Vector3(d.x, 0, d.z);
+  let face = Math.atan2(d.ox, d.oz), moving = 0, fade = 0;
+  if (v.leg === 'walkOut' || v.leg === 'walkIn') {
+    // 걷기: 부두 앞 ↔ 배. 널빤지 위는 조금 높다
+    const u = v.leg === 'walkOut' ? k : 1 - k;
+    player.position.lerpVectors(dock, board, u);
+    const pier = place === 'home' ? 0 : 0.19;
+    player.position.y = u < 0.85 ? pier * smooth(u, 0, 0.12) : THREE.MathUtils.lerp(pier, board.y, (u - 0.85) / 0.15);
+    face = v.leg === 'walkOut' ? Math.atan2(board.x - d.x, board.z - d.z) : Math.atan2(d.x - board.x, d.z - board.z);
+    moving = 1;
+    ferry.position.copy(v.at);
+    ferry.quaternion.copy(v.q);
+    ferry.visible = !!v.boat;
+    if (v.boat) v.boat.visible = false;
+  } else {
+    // 바다로 나갔다가(점점 빨리) 새 부두로 들어온다(점점 천천히)
+    const out = v.leg === 'sailOut' ? S.speed * v.len * k * k : S.speed * v.len * (1 - k) ** 2;
+    ferry.position.set(v.at.x + d.ox * out, THREE.MathUtils.lerp(v.at.y, cfg.waterLevel + 0.02, Math.min(1, out / 1.2)) + Math.sin(v.t * 2.4) * 0.04, v.at.z + d.oz * out);
+    ferry.quaternion.copy(v.q).slerp(travelQ(d.ox, d.oz), v.leg === 'sailOut' ? smooth(k, 0, 0.5) : 1 - smooth(k, 0.5, 1));
+    ferry.rotateX(Math.sin(v.t * 1.7) * 0.03);
+    player.position.copy(ferry.position).setY(ferry.position.y + 0.3);
+    face = v.leg === 'sailOut' ? Math.atan2(d.ox, d.oz) : Math.atan2(-d.ox, -d.oz);
+    fade = v.leg === 'sailOut' ? smooth(v.t, v.len - S.fade, v.len) : 1 - smooth(v.t, 0, S.fade);
+  }
+  fadeEl.style.opacity = String(fade);
+  fadeEl.hidden = fade <= 0;
+  player.rotation.y += Math.atan2(Math.sin(face - player.rotation.y), Math.cos(face - player.rotation.y)) * Math.min(1, 8 * dt);
+  const yaw = Math.atan2(-Math.sin(face), -Math.cos(face));
+  turn.yaw += Math.atan2(Math.sin(yaw - turn.yaw), Math.cos(yaw - turn.yaw)) * Math.min(1, 2.5 * dt);
+  if (k < 1) return moving;
+  if (v.leg === 'walkOut') Object.assign(v, legFor('sailOut', d, v.boat));
+  else if (v.leg === 'sailOut') {
+    if (v.boat) v.boat.visible = true;
+    const next = enter(v.to, v.from);
+    Object.assign(v, legFor('sailIn', next, boatOf(next)));
+    if (v.boat) v.boat.visible = false;
+    pivot.copy(player.position).setY(cfg.camera.lookHeight);
+    turn.yaw = Math.atan2(next.ox, next.oz);
+  } else if (v.leg === 'sailIn') Object.assign(v, legFor('walkIn', d, v.boat));
+  else {
+    if (v.boat) v.boat.visible = true;
+    ferry.visible = false;
+    player.position.set(d.x, 0, d.z);
+    voyage = null;
+  }
+  return moving;
+};
 
 // 땅을 산 순간: 카메라가 올라가고, 섬이 넓어진 뒤 새 흙칸이 하나씩 솟는다
 const g = cfg.grow;
@@ -208,6 +339,7 @@ const tileHint = (tile: NonNullable<Farm['tiles'][number]>, st: number, now: num
   return st === 2 ? `${name} · ${ko.hintHarvest}` : `${name} · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} ${ko.left} · ${ko.hintPlow}`;
 };
 const tileUnder = () => {
+  if (place !== 'home') return -1;
   const [x, z] = [Math.round(player.position.x), Math.round(player.position.z)];
   return coords.findIndex((c) => c[0] === x && c[1] === z);
 };
@@ -254,7 +386,7 @@ const splash = (at: THREE.Vector3) => drops.forEach((d, k) => {
   d.vel.set(Math.cos(a), 2, Math.sin(a)).multiplyScalar(fx.splashSpeed / 2);
   d.mesh.visible = true;
 });
-const atWaterEdge = () => Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) >= limit - fishCfg.edge;
+const atWaterEdge = () => !isArena(place) && !nearDock() && Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) >= limit - fishCfg.edge;
 const pressFish = () => {
   if (!fishing) {
     if (!atWaterEdge()) return;
@@ -293,7 +425,15 @@ const pressFish = () => {
 };
 
 // 상점: 섬 구석 가판대 앞에서 E. 팔기·사기 결과는 shared/shop.ts가 계산한다
-const nearStall = () => Math.hypot(player.position.x - stall.position.x, player.position.z - stall.position.z) < shopCfg.range;
+const nearStall = () => place === 'home' && Math.hypot(player.position.x - stall.position.x, player.position.z - stall.position.z) < shopCfg.range;
+const near = <T extends { x: number; z: number }>(list: T[], range: number) => list.find((d) => Math.hypot(player.position.x - d.x, player.position.z - d.z) < range);
+const nearDock = () => near(docks, places.range);
+const nearDoor = () => near(doors, places.doorRange);
+// 로비 건물 문 앞에서 E: 상점은 상점 창, 나머지는 아직 준비 중
+const useDoor = (id: string) => {
+  if (id === 'shop') return openShop(true);
+  [message, messageLeft] = [`${ko.buildings[id as keyof typeof ko.buildings]} ${ko.soon}`, 2.5];
+};
 const won = (n: number) => `${n.toLocaleString()}${ko.won}`;
 const row = (label: string, button: string, ok: boolean, act: () => unknown) => {
   const div = document.createElement('div');
@@ -367,10 +507,14 @@ const keys = new Set<string>();
 // 키보드와 화면 버튼이 같은 함수를 부른다
 const press = (code: string) => {
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
+  if (voyage) return;
   if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
     return openShop(!!shopEl.hidden);
   }
   if (!shopEl.hidden || growing) return;
+  const dock = nearDock(), door = nearDoor();
+  if (code === 'KeyE' && dock) return sail(dock);
+  if (code === 'KeyE' && door) return useDoor(door.id);
   if (code === 'KeyF') return pressFish();
   const i = tileUnder();
   const digit = cropIds[+code.replace('Digit', '') - 1];
@@ -548,7 +692,7 @@ const lineup = new URLSearchParams(location.search).has('lineup')
 
 const loadEl = document.getElementById('loading')!;
 const loadBar = document.getElementById('loadbar')!;
-let ready = 0, walked = 0, sprayIn = 1;
+let ready = 0, walked = 0, sprayIn = 1, smokeIn = 0;
 // 시점 돌리기: PC는 화면을 한 번 누르면 마우스가 잠겨 움직이기만 해도 돈다(Esc로 풀림). 핸드폰은 빈 화면 끌기. 방향키(←→↑↓). 휠로 거리 조절
 const turn = { yaw: 0, pitch: Math.atan2(cfg.camera.height - cfg.camera.lookHeight, cfg.camera.distance), zoom: 1 };
 const rotateView = (dx: number, dy: number) => {
@@ -584,7 +728,7 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 // 카메라와 캐릭터 사이를 오두막·가판대가 가리면 카메라를 앞으로 당긴다
 let blockerList: THREE.Object3D[] = [];
-const findBoxes = () => (blockerList = [stall, ...blockers]);
+const findBoxes = () => (blockerList = place === 'home' ? [stall, ...blockers] : blockers);
 findBoxes();
 const hitAt = new THREE.Vector3();
 let lift = 0; // 가림 때문에 카메라를 위로 든 각도
@@ -593,7 +737,7 @@ const camSide = new THREE.Vector3(), camUp = new THREE.Vector3(), zero = new THR
 const pivot = new THREE.Vector3(0, cfg.camera.lookHeight, 0), pivotTo = new THREE.Vector3(), back = new THREE.Vector3();
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-Object.assign(window, { game: { player, camera, play, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1 } });
+Object.assign(window, { game: { player, camera, play, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors } });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
@@ -605,7 +749,8 @@ renderer.setAnimationLoop((t) => {
     loadBar.style.width = `${ready * 100}%`;
     if (ready === 1) loadEl.classList.add('done');
   }
-  const move = shopEl.hidden && !growing ? 1 : 0;
+  const sailing = sailStep(dt);
+  const move = shopEl.hidden && !growing && !voyage ? 1 : 0;
   const held = (code: string) => +keys.has(code);
   if (move) rotateView((held('ArrowRight') - held('ArrowLeft')) * cfg.camera.keySpeed * dt, (held('ArrowUp') - held('ArrowDown')) * cfg.camera.keySpeed * 0.5 * dt);
   const side = (held('KeyD') - held('KeyA') || stick.x) * move;
@@ -613,9 +758,11 @@ renderer.setAnimationLoop((t) => {
   // 화면에서 보는 쪽이 앞이 되게 돌린다
   const [sinY, cosY] = [Math.sin(turn.yaw), Math.cos(turn.yaw)];
   const input = { x: side * cosY + ahead * sinY, z: ahead * cosY - side * sinY };
-  const p = step(player.position, input, dt, cfg.player.speed, limit);
-  player.position.x = p.x;
-  player.position.z = p.z;
+  if (!voyage) {
+    const p = step(player.position, input, dt, cfg.player.speed, limit, blocks, cfg.player.radius);
+    player.position.x = p.x;
+    player.position.z = p.z;
+  }
   if (input.x || input.z) {
     fishing = null;
     const yaw = Math.atan2(input.x, input.z);
@@ -623,7 +770,7 @@ renderer.setAnimationLoop((t) => {
     player.rotation.y += diff * Math.min(1, cfg.player.turnSpeed * dt);
   }
 
-  animate(dt, time, input.x || input.z ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing);
+  animate(dt, time, input.x || input.z || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);
@@ -645,7 +792,13 @@ renderer.setAnimationLoop((t) => {
     const at = wetRocks[Math.floor(Math.random() * wetRocks.length)];
     puffs.burst({ at, count: 34, color: '#eef8ff', size: 0.13, speed: 1.1, up: 2.6, life: 1.0, gravity: 5.5, spread: 0.9 });
   }
-  blob.position.set(player.position.x, look.blob.lift, player.position.z);
+  // 대장간 굴뚝 연기, 화로 불꽃
+  if ((smokeIn -= dt) < 0 && smoke.length) {
+    smokeIn = 0.25;
+    for (const at of smoke) puffs.burst({ at, count: 3, color: '#b8b0a8', size: 0.3, speed: 0.25, up: 0.9, life: 2.6, gravity: -0.15, spread: 0.2 });
+  }
+  flames.forEach((f, k) => f.scale.set(1, 0.8 + 0.3 * Math.sin(time * 13 + k * 2) + 0.15 * Math.sin(time * 29 + k), 1));
+  blob.position.set(player.position.x, player.position.y + look.blob.lift, player.position.z);
   // 그림자는 플레이어 주변만 또렷하게
   sun.target.position.set(Math.round(player.position.x), 0, Math.round(player.position.z) - 1);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 22);
@@ -736,7 +889,10 @@ renderer.setAnimationLoop((t) => {
   const st = stageOf(farm.tiles[i], now);
   const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting)
     : messageLeft > 0 ? message
+    : voyage ? ''
     : nearStall() ? ko.hintShop
+    : nearDock() ? `${ko.sail} ${ko.places[nearDock()!.to]}`
+    : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(farm.tiles[i]!, st, now))
     : atWaterEdge() ? ko.hintFish : '';
   const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) => `${names[id]} ${c}`).join(' · ');
