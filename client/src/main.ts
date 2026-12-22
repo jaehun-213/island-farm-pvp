@@ -11,7 +11,7 @@ import shopCfg from '../../data/shop.json';
 import { step } from '../../shared/move';
 import { rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
-import { type CropId, type Farm, expand, islandSize, harvest, newFarm, plant, plow, stageOf, tileCoords } from '../../shared/farm';
+import { type CropId, type Farm, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
@@ -198,6 +198,12 @@ const showGrow = (dt: number) => {
     return 0;
   }
   return smooth(at, 0, 0.16) * (1 - smooth(at, 0.86, 1));
+};
+// 심어 둔 칸: 무슨 작물인지, 몇 단계인지, 다 자랄 때까지 얼마나 남았는지
+const tileHint = (tile: NonNullable<Farm['tiles'][number]>, st: number, now: number) => {
+  const left = secondsLeft(tile, now);
+  const name = `${ko.crops[tile.crop]} ${ko.stages[st]}`;
+  return st === 2 ? `${name} · ${ko.hintHarvest}` : `${name} · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} ${ko.left} · ${ko.hintPlow}`;
 };
 const tileUnder = () => {
   const [x, z] = [Math.round(player.position.x), Math.round(player.position.z)];
@@ -729,7 +735,7 @@ renderer.setAnimationLoop((t) => {
   const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting)
     : messageLeft > 0 ? message
     : nearStall() ? ko.hintShop
-    : i >= 0 ? (st === 2 ? ko.hintHarvest : st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : `${ko.hintGrowing} · ${ko.hintPlow}`)
+    : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(farm.tiles[i]!, st, now))
     : atWaterEdge() ? ko.hintFish : '';
   const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) => `${names[id]} ${c}`).join(' · ');
   setText('money', `${ko.money} ${farm.money.toLocaleString()}${ko.won}`);

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import crops from '../data/crops.json';
-import { type CropId, expand, harvest, islandSize, newFarm, plant, plow, stageOf, tileCoords } from './farm';
+import { type CropId, expand, harvest, islandSize, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from './farm';
 
 test('시작하면 9칸 모두 밀이 심어져 있다', () => {
   const f = newFarm(0);
@@ -93,4 +93,11 @@ test('밭 둘레로 1칸이 남아 가판대·구조물과 겹치지 않는다',
     const stall = (islandSize(count) - 1) / 2; // 가판대 중심은 섬 모서리 칸
     expect(stall - far).toBeGreaterThanOrEqual(1);
   }
+});
+
+test('남은 시간: 밀은 심은 지 30초면 90초 남고, 다 자라면 0', () => {
+  const t = { crop: 'wheat' as const, plantedAt: 0 };
+  expect(secondsLeft(t, 30_000)).toBe(90);
+  expect(secondsLeft(t, 200_000)).toBe(0);
+  expect(secondsLeft(null, 0)).toBe(0);
 });

@@ -17,13 +17,15 @@ test('닫아 둔 시간만큼 자라 있고, 수확→새싹→갈아엎기→�
   });
   await page.reload();
   expect((await game(page)).stage).toBe(2);
-  await expect(page.locator('#status')).toContainText('E: 수확');
+  await expect(page.locator('#status')).toContainText('밀 다 자람 · E: 수확');
 
   await page.keyboard.press('KeyE'); // 캐릭터는 가운데 칸 위에서 시작
   let g = await game(page);
   expect(g.farm.inventory.wheat).toBe(1);
   expect(g.stage).toBe(0);
   expect(g.farm.tiles[4].crop).toBe('wheat');
+  // 새싹이어도 무슨 작물인지, 얼마나 남았는지 보인다(밀 2분)
+  await expect(page.locator('#status')).toContainText(/밀 새싹 · [12]:\d\d 남음 · R: 갈아엎기/);
 
   await page.keyboard.press('KeyR');
   await page.keyboard.press('Digit2');
