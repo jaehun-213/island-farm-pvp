@@ -1,26 +1,17 @@
 {
   "wheat": {
-    "seedPrice": 10, "growSeconds": 120, "sellPrice": 7,
-    "ripe": [
-      { "shape": "box", "color": "wheat", "size": [0.06, 0.7, 0.06], "pos": [-0.15, 0.35, -0.1] },
-      { "shape": "box", "color": "wheat", "size": [0.06, 0.8, 0.06], "pos": [0.1, 0.4, -0.15] },
-      { "shape": "box", "color": "wheat", "size": [0.06, 0.75, 0.06], "pos": [0, 0.375, 0.12] },
-      { "shape": "box", "color": "wheat", "size": [0.06, 0.65, 0.06], "pos": [0.18, 0.325, 0.1] },
-      { "shape": "box", "color": "wheat", "size": [0.06, 0.7, 0.06], "pos": [-0.12, 0.35, 0.18] }
-    ]
+    "seedPrice": 10,
+    "growSeconds": 120,
+    "sellPrice": 7
   },
   "carrot": {
-    "seedPrice": 50, "growSeconds": 300, "sellPrice": 35,
-    "ripe": [
-      { "shape": "cone", "color": "orange", "size": [0.16, 0.2, 0.16], "pos": [0, 0.08, 0] },
-      { "shape": "cone", "color": "grassDark", "size": [0.18, 0.45, 0.18], "pos": [0, 0.4, 0] }
-    ]
+    "seedPrice": 50,
+    "growSeconds": 300,
+    "sellPrice": 35
   },
   "pumpkin": {
-    "seedPrice": 200, "growSeconds": 900, "sellPrice": 160,
-    "ripe": [
-      { "shape": "ball", "color": "orange", "size": [0.38, 0.28, 0.38], "pos": [0, 0.26, 0] },
-      { "shape": "box", "color": "grassDark", "size": [0.06, 0.15, 0.06], "pos": [0, 0.58, 0] }
-    ]
+    "seedPrice": 200,
+    "growSeconds": 900,
+    "sellPrice": 160
   }
 }

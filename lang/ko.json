@@ -2,7 +2,7 @@
   "title": "Island Stakes",
   "version": "버전",
   "fps": "FPS",
-  "help": "WASD 이동 · E 심기/수확/상점 · R 갈아엎기 · 1·2·3 씨앗 고르기 · F 낚시(물가)",
+  "help": "WASD 이동 · E 심기/수확/상점 · R 갈아엎기 · 1·2·3 씨앗 고르기 · F 낚시(물가) · 화면 끌기/방향키 시점 회전 · 휠 거리",
   "money": "돈",
   "won": "원",
   "seed": "씨앗",
@@ -41,5 +41,19 @@
   "close": "닫기 (E)",
   "noSeed": "씨앗 없음: 상점에서 사세요",
   "land": "땅 확장",
-  "tile": "칸"
+  "tile": "칸",
+  "graphics": "그래픽",
+  "quality": {
+    "high": "높음",
+    "mid": "중간",
+    "low": "낮음",
+    "min": "최저"
+  },
+  "sound": "소리",
+  "on": "켜짐",
+  "off": "꺼짐",
+  "full": "전체 화면",
+  "fullOff": "전체 화면 끄기",
+  "fullBlocked": "여기서는 전체 화면이 막혀 있어요. 크롬에서 열어 주세요",
+  "nothingToSell": "팔 물건이 없어요"
 }

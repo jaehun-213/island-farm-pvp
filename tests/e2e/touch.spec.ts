@@ -51,7 +51,41 @@ test.describe('핸드폰', () => {
     await expect(page.locator('#status')).toContainText('씨앗 호박');
     await page.locator('button[data-code="KeyE"]').tap();
     await expect(page.locator('#shop')).toBeVisible();
+    await expect(page.locator('#pad')).toBeHidden(); // 조작 버튼이 상점을 가리지 않는다
+    await page.locator('#shop').getByRole('button', { name: '닫기' }).tap();
+    await expect(page.locator('#pad')).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  for (const turned of [false, true]) test(`상점의 모든 물건을 살 수 있다 (${turned ? '세로로 들었을 때' : '가로'})`, async ({ page }) => {
+    await page.setViewportSize(turned ? { width: 360, height: 740 } : { width: 740, height: 320 });
+    await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
+      money: 100_000, rod: 0, land: 0, seeds: {},
+      inventory: { wheat: 1, carrot: 1, pumpkin: 1, minnow: 1, carp: 1, bass: 1, salmon: 1, goldfish: 1 },
+      tiles: Array.from({ length: 9 }, () => null),
+    } })));
+    await page.goto('/');
+    await page.evaluate(() => (window as any).game.player.position.set(-1.6, 0, -1.6));
+    await expect(page.locator('#status')).toContainText('E: 상점');
+    await page.locator('button[data-code="KeyE"]').tap();
+    const shop = page.locator('#shop');
+    await expect(shop).toContainText('100,000원'); // 상점을 여는 터치로 물건이 사지지 않는다
+    for (const name of ['밀 씨앗', '당근 씨앗', '호박 씨앗', '낚싯대 2단계', '땅 확장 1단계']) await shop.locator('.row', { hasText: name }).getByRole('button').tap();
+    for (const name of ['밀 1개', '황금물고기']) await shop.locator('.row', { hasText: name }).getByRole('button').tap();
+    const farm = await page.evaluate(() => (window as any).game.farm);
+    expect(farm.seeds).toEqual({ wheat: 1, carrot: 1, pumpkin: 1 });
+    expect([farm.rod, farm.land, farm.inventory.wheat, farm.inventory.goldfish]).toEqual([1, 1, 0, 0]);
+  });
+
+  test('손가락으로 톡 누르면 전체 화면이 되고, 버튼으로 끄고 켤 수 있다', async ({ page }) => {
+    await page.goto('/');
+    const full = () => page.evaluate(() => !!document.fullscreenElement);
+    await page.touchscreen.tap(400, 150);
+    await expect.poll(full).toBe(true);
+    await page.locator('#full').tap();
+    await expect.poll(full).toBe(false);
+    await page.locator('#full').tap();
+    await expect.poll(full).toBe(true);
   });
 });
 

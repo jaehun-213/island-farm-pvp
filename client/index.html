@@ -2,27 +2,72 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>Island Stakes</title>
   <style>
-    html,body{margin:0;height:100%;overflow:hidden;font-family:sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
-    #pad{position:fixed;left:24px;bottom:24px;width:130px;height:130px;border:3px solid;border-radius:50%;opacity:.7}
-    #knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%}
-    #buttons{position:fixed;right:16px;bottom:24px;display:grid;grid-template-columns:repeat(3,56px);gap:10px}
-    #buttons button{height:56px;border:none;border-radius:50%;font-size:18px;font-weight:bold;opacity:.85}
-    #touch[hidden]{display:none}
-    html.turn body{position:fixed;top:0;left:100vw;width:100vh;height:100vw;transform:rotate(90deg);transform-origin:top left}
-    #bar{position:fixed;bottom:15%;left:50%;width:320px;height:24px;margin-left:-160px;border:3px solid;border-radius:6px}
-    #zone{position:absolute;top:0;bottom:0}
-    #marker{position:absolute;top:-6px;bottom:-6px;width:6px;margin-left:-3px}
-    #shop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);min-width:340px;padding:16px;border-radius:10px;font-size:15px}
-    #shop button{margin:2px 0 2px 8px}
-    #shop .row{display:flex;justify-content:space-between;align-items:center}
-    #hud{position:fixed;top:8px;left:8px;color:#fff;text-shadow:0 1px 2px #000;font-size:14px;line-height:1.5;white-space:pre-line}
+    :root{--ink:#3a2a1e;--paper:#fff6e6;--line:#e6d2ae;--red:#d9503c;--leaf:#4f9a3a;--glass:rgba(24,32,38,.46);--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px)}
+    /* 돌린 화면에서는 노치 방향도 함께 돈다 */
+    html.turn{--t:env(safe-area-inset-right,0px);--r:env(safe-area-inset-bottom,0px);--b:env(safe-area-inset-left,0px);--l:env(safe-area-inset-top,0px)}
+    html,body{margin:0;height:100%;overflow:hidden;background:#8fb7cf;font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+    canvas{display:block}
+    button{font:inherit;color:inherit;cursor:pointer}
+    [hidden]{display:none!important}
+    #pad{position:fixed;left:calc(28px + var(--l));bottom:calc(28px + var(--b));width:130px;height:130px;box-sizing:border-box;border:2px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(255,255,255,.14)}
+    #knob{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:rgba(255,250,240,.9);box-shadow:0 3px 10px rgba(0,0,0,.25)}
+    #buttons{position:fixed;right:calc(20px + var(--r));bottom:calc(28px + var(--b));display:grid;grid-template-columns:repeat(3,56px);gap:10px}
+    #buttons button{height:56px;border:2px solid rgba(255,255,255,.55);border-radius:50%;font-size:18px;font-weight:700;color:#fff;background:var(--glass)}
+    #buttons button[data-code=KeyE]{background:var(--red)}
+    html.turn body{position:fixed;top:0;left:100vw;left:100dvw;width:100vh;width:100dvh;height:100vw;height:100dvw;transform:rotate(90deg);transform-origin:top left}
+    #hud{position:fixed;top:calc(14px + var(--t));left:calc(16px + var(--l));color:#fff;font-size:12px;line-height:1.5;text-shadow:0 1px 3px rgba(0,0,0,.55);opacity:.88}
+    #title{font-size:17px;letter-spacing:-.01em}
+    #help{max-width:420px;display:block;animation:bye 1s 14s forwards}@keyframes bye{to{opacity:0}}
+    #quality,#sound,#full{margin-left:6px;padding:5px 11px;border:0;border-radius:99px;background:var(--glass);color:#fff;font-size:12px}
+    #money,#bag{position:fixed;right:calc(16px + var(--r));padding:7px 14px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(30,20,10,.22)}
+    #money{top:calc(14px + var(--t))}
+    #bag{top:calc(58px + var(--t));font-size:13px;font-weight:600;background:var(--glass);color:#fff;box-shadow:none}
+    #bag:empty,#hint:empty{display:none}
+    #dock{position:fixed;left:50%;bottom:calc(16px + var(--b));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+    #hint{padding:9px 18px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:700;font-size:16px;white-space:nowrap;box-shadow:0 3px 14px rgba(30,20,10,.28)}
+    #slots{display:flex;gap:8px;pointer-events:auto}
+    .slot{position:relative;width:58px;height:58px;padding:0;border:2px solid rgba(255,255,255,.28);border-radius:14px;background:var(--glass);color:#fff}
+    .slot svg{width:36px;height:36px;margin-top:4px}
+    .slot i{position:absolute;left:6px;top:3px;font-style:normal;font-size:11px;opacity:.8}
+    .slot b{position:absolute;right:6px;bottom:2px;font-size:14px;text-shadow:0 1px 2px #000}
+    .slot.on{border-color:#ffd76a;background:rgba(74,52,24,.66)}
+    #seed{color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+    #bar{position:fixed;bottom:178px;left:50%;width:320px;height:22px;margin-left:-160px;border:3px solid var(--paper);border-radius:99px;background:rgba(30,40,50,.7);box-shadow:0 4px 16px rgba(0,0,0,.3)}
+    #zone{position:absolute;top:0;bottom:0;background:#74c756;border-radius:99px}
+    #marker{position:absolute;top:-8px;bottom:-8px;width:8px;margin-left:-4px;border-radius:4px;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.5)}
+    #shop{position:fixed;z-index:5;top:calc(50% + (var(--t) - var(--b))/2);left:calc(50% + (var(--l) - var(--r))/2);transform:translate(-50%,-50%);box-sizing:border-box;display:flex;flex-direction:column;width:min(720px,calc(100% - 24px - var(--l) - var(--r)));max-height:calc(100% - 20px - var(--t) - var(--b));padding:12px 18px 14px;border-radius:20px;background:var(--paper);color:var(--ink);font-size:15px;box-shadow:0 18px 60px rgba(20,12,4,.45)}
+    #shop header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:8px}
+    #shop h3{margin:0;font-size:18px}
+    #shop h4{margin:0;padding:6px 0;font-size:14px;color:#8a6a45}
+    #shop .cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px}
+    #shop section{min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
+    #shop .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
+    #shop .empty{padding:12px 0;border-top:1px solid var(--line);color:#8a7558}
+    #shop button{flex:none;min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--leaf);color:#fff;font-weight:700}
+    #shop button:disabled{background:#e3d6bd;color:#80694a;cursor:default}
+    #shop header button{background:var(--red)}
+    @media(max-width:560px){html:not(.turn) #shop .cols{display:block;overflow:auto;touch-action:pan-x pan-y}html:not(.turn) #shop section{overflow:visible}}
+    #loading{position:fixed;inset:0;display:grid;place-content:center;gap:16px;text-align:center;color:#fff;background:linear-gradient(#3f7fb5,#9cc4d8 62%,#1e7f95 62%,#0f5670);font-size:26px;font-weight:800;pointer-events:none;transition:opacity .9s}
+    #loading.done{opacity:0;visibility:hidden;transition:opacity .9s,visibility 0s .9s}
+    #loading div{width:220px;height:8px;border-radius:9px;background:rgba(255,255,255,.3);overflow:hidden}
+    #loadbar{display:block;height:100%;width:0;background:#fff}
+    /* 상점이 열리면 겹치는 조작 버튼과 안내를 숨긴다 */
+    body.shopping :is(#touch,#dock,#hud,#money,#bag){display:none}
+    @media(pointer:coarse){#help,#slots{display:none}#quality,#sound,#full{padding:8px 13px}}
+    @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:96px}}
   </style>
 </head>
 <body>
-  <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><br><span id="help"></span><br><span id="status"></span></div>
+  <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><button id="quality"></button><button id="sound"></button><button id="full"></button><br><span id="help"></span></div>
+  <div id="status"><span id="money"></span><span id="bag"></span><div id="dock"><span id="hint"></span><span id="seed"></span><div id="slots"></div></div></div>
   <div id="shop" hidden></div>
   <div id="touch" hidden>
     <div id="pad"><div id="knob"></div></div>
@@ -32,6 +77,7 @@
     </div>
   </div>
   <div id="bar" hidden><div id="zone"></div><div id="marker"></div></div>
+  <div id="loading">Island Stakes<div><span id="loadbar"></span></div></div>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

@@ -1,0 +1,183 @@
+import * as THREE from 'three';
+import { std } from './lite';
+import look from '../../../data/look.json';
+
+// 모든 셰이더가 같이 쓰는 값(시간, 해, 플레이어 위치)
+export const sunDir = new THREE.Vector3().fromArray(look.sunDir).normalize();
+export const shared = {
+  uTime: { value: 0 },
+  uSun: { value: sunDir },
+  uSunColor: { value: new THREE.Color().fromArray(look.sunColor) },
+  uPlayer: { value: new THREE.Vector3() },
+};
+
+// 하늘색: 해와의 각도, 높이로 계산한다. 물 반사와 먼 안개도 같은 식을 쓴다
+export const skyGLSL = /* glsl */ `
+vec3 skyBase(vec3 d, vec3 sun){
+  float y = max(d.y, 0.0);
+  float s = max(dot(d, sun), 0.0);
+  vec3 zenith = vec3(0.018, 0.095, 0.36);
+  vec3 mid = vec3(0.055, 0.24, 0.62);
+  vec3 horizon = vec3(0.30, 0.52, 0.74);
+  vec3 c = mix(horizon, mid, 1.0 - exp(-y * 9.0));
+  c = mix(c, zenith, 1.0 - exp(-y * 2.0));
+  float low = exp(-y * 8.0);
+  c = mix(c, vec3(1.0, 0.62, 0.32), low * (0.10 + 0.62 * pow(s, 6.0)));
+  c = mix(c, vec3(1.0, 0.70, 0.38), 0.45 * pow(s, 14.0));
+  c += vec3(1.0, 0.62, 0.30) * (pow(s, 60.0) * 0.45 + pow(s, 400.0) * 1.2);
+  return c;
+}
+vec2 skyUv(vec3 d){ return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, sqrt(clamp(d.y, 0.0, 1.0))); }
+`;
+
+// 난수: 새로고침해도 같은 섬이 나오게 씨앗을 고정한다
+export const rng = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const hash = (x: number, y: number) => {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+export const noise2 = (x: number, y: number) => {
+  const [ix, iy] = [Math.floor(x), Math.floor(y)];
+  const s = (t: number) => t * t * (3 - 2 * t);
+  const [u, v] = [s(x - ix), s(y - iy)];
+  const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+};
+export const fbm = (x: number, y: number, oct = 5) => {
+  let s = 0, a = 0.5;
+  for (let i = 0; i < oct; i++, a /= 2, x = x * 2.03 + 17, y = y * 2.03 + 9) s += a * noise2(x, y);
+  return s;
+};
+
+// 이어 붙여도 티가 안 나는 무늬 그림: rg 잔물결 기울기, b 거품 그물, a 부드러운 얼룩
+export const patternTexture = (size = 256) => {
+  const r = rng(7);
+  const cellsN = 12;
+  const pts = Array.from({ length: cellsN * cellsN }, () => [r(), r()]);
+  const lat = [8, 16, 32, 64].map((n) => ({ n, v: Array.from({ length: n * n }, () => r()) }));
+  const vn = (l: { n: number; v: number[] }, x: number, y: number) => {
+    const [fx, fy] = [x * l.n, y * l.n];
+    const [ix, iy] = [Math.floor(fx), Math.floor(fy)];
+    const s = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+    const [u, v] = [s(fx - ix), s(fy - iy)];
+    const g = (a: number, b: number) => l.v[(b % l.n) * l.n + (a % l.n)];
+    return (g(ix, iy) * (1 - u) + g(ix + 1, iy) * u) * (1 - v) + (g(ix, iy + 1) * (1 - u) + g(ix + 1, iy + 1) * u) * v;
+  };
+  const H = new Float32Array(size * size), soft = new Float32Array(size * size), cell = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const [u, v] = [x / size, y / size];
+    const n = lat.map((l) => vn(l, u, v));
+    soft[y * size + x] = n[0] * 0.5 + n[1] * 0.27 + n[2] * 0.15 + n[3] * 0.08;
+    // 능선처럼 뾰족한 잔물결
+    H[y * size + x] = (1 - Math.abs(n[0] * 2 - 1)) * 0.55 + (1 - Math.abs(n[1] * 2 - 1)) * 0.3 + (1 - Math.abs(n[2] * 2 - 1)) * 0.13;
+    const [cx, cy] = [u * cellsN + (n[1] - 0.5) * 0.7, v * cellsN + (n[2] - 0.5) * 0.7];
+    let a = 9, b = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const [gx, gy] = [Math.floor(cx) + i, Math.floor(cy) + j];
+      const p = pts[((gy + cellsN) % cellsN) * cellsN + ((gx + cellsN) % cellsN)];
+      const d = Math.hypot(gx + p[0] - cx, gy + p[1] - cy);
+      if (d < a) { b = a; a = d; } else if (d < b) b = d;
+    }
+    cell[y * size + x] = 1 - Math.min(1, (b - a) * 1.7);
+  }
+  const data = new Uint8Array(size * size * 4);
+  const at = (x: number, y: number) => H[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x;
+    data[i * 4] = Math.max(0, Math.min(255, 128 + (at(x + 1, y) - at(x - 1, y)) * 900));
+    data[i * 4 + 1] = Math.max(0, Math.min(255, 128 + (at(x, y + 1) - at(x, y - 1)) * 900));
+    data[i * 4 + 2] = cell[i] * 255;
+    data[i * 4 + 3] = soft[i] * 255;
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+};
+
+// 조각들을 색 입혀 하나로 합친다(그리는 횟수를 줄이려고). sway: 바람에 흔들리는 정도
+type V3 = [number, number, number];
+export type Bit = { g: THREE.BufferGeometry; c: THREE.ColorRepresentation | ((x: number, y: number, z: number) => THREE.Color); p?: V3; r?: V3; s?: V3 | number; sway?: number | ((x: number, y: number, z: number) => number) };
+export const join = (bits: Bit[]) => {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], sw: number[] = [];
+  const m = new THREE.Matrix4(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), q = new THREE.Quaternion();
+  for (const b of bits) {
+    const g = b.g.index ? b.g.toNonIndexed() : b.g;
+    const s = typeof b.s === 'number' ? [b.s, b.s, b.s] : b.s ?? [1, 1, 1];
+    m.compose(new THREE.Vector3(...(b.p ?? [0, 0, 0])), q.setFromEuler(new THREE.Euler(...(b.r ?? [0, 0, 0]))), new THREE.Vector3(...(s as V3)));
+    nm.getNormalMatrix(m);
+    const fixed = typeof b.c === 'function' ? null : new THREE.Color(b.c);
+    for (let i = 0; i < g.attributes.position.count; i++) {
+      v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(m);
+      pos.push(v.x, v.y, v.z);
+      const c = fixed ?? (b.c as (x: number, y: number, z: number) => THREE.Color)(v.x, v.y, v.z);
+      col.push(c.r, c.g, c.b);
+      sw.push(typeof b.sway === 'function' ? b.sway(v.x, v.y, v.z) : b.sway ?? 0);
+      v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(nm).normalize();
+      nor.push(v.x, v.y, v.z);
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setAttribute('sway', new THREE.Float32BufferAttribute(sw, 1));
+  return out;
+};
+
+// 바람: 정점을 물결치듯 민다
+export const windGLSL = /* glsl */ `
+vec3 windAt(vec3 w, float t){
+  float g = sin(w.x * 0.55 + w.z * 0.35 + t * 1.5) * 0.6 + sin(w.x * 1.7 - w.z * 1.1 + t * 2.7) * 0.25;
+  float f = sin(w.x * 7.0 + w.z * 9.0 + t * 6.0) * 0.12;
+  return vec3(g + f + 0.35, 0.0, (g - f) * 0.5);
+}`;
+// 물체용 재질 하나: 색은 정점에서, 잎은 빛이 살짝 비쳐 보인다
+export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0) => {
+  const m = std({ vertexColors: true, roughness: 0.82, ...opts });
+  const hook = (withGlow: boolean) => (s: THREE.WebGLProgramParametersWithUniforms) => {
+    Object.assign(s.uniforms, shared);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float sway; uniform float uTime; varying float vSway; ${windGLSL}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vSway = sway;
+        #ifdef USE_INSTANCING
+          vec3 ww = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+        #else
+          vec3 ww = (modelMatrix * vec4(position, 1.0)).xyz;
+        #endif
+        transformed += windAt(ww, uTime) * sway * vec3(1.0, 0.0, 1.0);`);
+    if (withGlow) s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; varying float vSway;')
+      .replace('#include <opaque_fragment>', `
+        // 카메라 바로 앞을 가리는 잎은 점점이 비운다
+        if (vViewPosition.z < 2.6 && fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(1.3, 2.6, vViewPosition.z)) discard;
+        { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
+          float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 2.0);
+          outgoingLight += diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * ${glow.toFixed(2)} * step(0.0001, vSway); }
+        #include <opaque_fragment>`);
+  };
+  m.onBeforeCompile = hook(glow > 0);
+  m.customProgramCacheKey = () => `paint${glow}`;
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  depth.onBeforeCompile = hook(false);
+  depth.customProgramCacheKey = () => 'paintDepth';
+  m.userData.depth = depth;
+  return m;
+};
+export const solid = (g: THREE.BufferGeometry, m: THREE.MeshStandardMaterial) => {
+  const o = new THREE.Mesh(g, m);
+  o.castShadow = o.receiveShadow = true;
+  if (m.userData.depth) o.customDepthMaterial = m.userData.depth;
+  return o;
+};

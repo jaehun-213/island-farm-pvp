@@ -61,14 +61,14 @@
     }
   ],
   "effects": {
-    "castDistance": 1.6,
-    "rodLength": 1.2,
+    "castDistance": 2.6,
+    "rodLength": 1.7,
     "bobberSize": 0.08,
     "bobSpeed": 12,
     "bobDepth": 0.06,
-    "splashCount": 8,
+    "splashCount": 16,
     "splashSpeed": 2.5,
     "gravity": 9.8,
-    "splashSize": 0.06
+    "splashSize": 0.035
   }
 }
