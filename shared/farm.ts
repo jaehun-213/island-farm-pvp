@@ -3,7 +3,12 @@ import farm from '../data/farm.json';
 
 export type CropId = keyof typeof crops;
 export type Tile = { crop: CropId; plantedAt: number } | null;
-export type Farm = { money: number; rod: number; land: number; seeds: Record<string, number>; inventory: Record<string, number>; tiles: Tile[] };
+// 장비 하나: 종류, 등급(1~3), 추가 효과 칸 3개(인챈트용, 지금은 비어 있음)
+export type Item = { id: string; kind: 'sword' | 'bow' | 'armor'; tier: 1 | 2 | 3; slots: (string | null)[] };
+export type Farm = {
+  money: number; rod: number; land: number; seeds: Record<string, number>; inventory: Record<string, number>; tiles: Tile[];
+  bank: number; items: Item[]; equip: { weapon?: string; armor?: string };
+};
 
 export const newFarm = (now: number): Farm => ({
   money: farm.startMoney,
@@ -11,6 +16,9 @@ export const newFarm = (now: number): Farm => ({
   land: 0,
   seeds: {},
   inventory: {},
+  bank: 0,
+  items: [],
+  equip: {},
   tiles: Array.from({ length: farm.size * farm.size }, () => ({ crop: farm.startCrop as CropId, plantedAt: now })),
 });
 

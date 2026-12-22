@@ -13,6 +13,8 @@ import { step } from '../../shared/move';
 import { type Block, type Dock, type PlaceId, arenaLayout, isArena, lobbyLayout } from '../../shared/place';
 import { rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
+import { type Kind, buyItem, equipItem, priceOf, stats, tierOf, unequip, worn } from '../../shared/items';
+import { deposit, withdraw } from '../../shared/bank';
 import { type CropId, type Farm, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
@@ -84,7 +86,8 @@ const mesh = (geo: THREE.BufferGeometry, c: Color) => {
   return m;
 };
 const geos = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(1, 14, 10) };
-const { root: player, animate, play } = createPlayer(scene); // 키 1.8m
+// 키 1.8m. 장비를 바꾸면 dress()로 모습을 새로 만든다
+let { root: player, animate, play, dispose } = createPlayer(scene);
 // 그림자를 끈 화질(최저)에서도 캐릭터가 떠 보이지 않게 발밑에 둥근 그림자를 깐다
 const blob = (() => {
   const c = document.createElement('canvas');
@@ -109,11 +112,21 @@ const SAVE_KEY = 'island-farm';
 const loadFarm = (): Farm => {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], equip: {}, ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
 const farm = loadFarm();
+const dress = () => {
+  const s = stats(farm);
+  const made = createPlayer(scene, { armor: s.armor as Armor, weapon: s.weapon as Weapon, weaponTier: s.weaponTier as Armor });
+  made.root.position.copy(player.position);
+  made.root.rotation.copy(player.rotation);
+  for (const c of [...player.children]) if (c.userData.keep) made.root.add(c);
+  dispose();
+  ({ root: player, animate, play, dispose } = made);
+};
+dress();
 const save = () => {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({ version: farmCfg.saveVersion, farm }));
@@ -360,6 +373,7 @@ const rodPivot = new THREE.Group();
 rodPivot.position.set(0.02, 0.80, 0.36); // 두 손 사이
 rodPivot.rotation.x = Math.PI / 4;
 rodPivot.add(rod);
+rodPivot.userData.keep = true; // 장비를 바꿔도 낚싯대는 그대로
 const rodTip = new THREE.Object3D();
 rodTip.position.y = fx.rodLength;
 rodPivot.add(rodTip);
@@ -430,8 +444,8 @@ const near = <T extends { x: number; z: number }>(list: T[], range: number) => l
 const nearDock = () => near(docks, places.range);
 const nearDoor = () => near(doors, places.doorRange);
 // 로비 건물 문 앞에서 E: 상점은 상점 창, 나머지는 아직 준비 중
-const useDoor = (id: string) => {
-  if (id === 'shop') return openShop(true);
+const useDoor = (id: string): void => {
+  if (id !== 'skin') return openShop(true, id as Win);
   [message, messageLeft] = [`${ko.buildings[id as keyof typeof ko.buildings]} ${ko.soon}`, 2.5];
 };
 const won = (n: number) => `${n.toLocaleString()}${ko.won}`;
@@ -462,7 +476,11 @@ addEventListener('pointerdown', (e) => (pressedInShop = shopEl.contains(e.target
 shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
-const openShop = (open: boolean) => {
+// 창 하나를 상점·대장간·은행이 같이 쓴다
+type Win = 'shop' | 'smith' | 'bank';
+let win: Win = 'shop';
+const openShop = (open: boolean, kind: Win = win) => {
+  win = kind;
   shopEl.hidden = !open;
   document.body.classList.toggle('shopping', open);
   if (open) {
@@ -472,7 +490,47 @@ const openShop = (open: boolean) => {
     renderShop();
   }
 };
+const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTMLElement[]]) => {
+  const close = el('button', ko.close);
+  close.onclick = () => openShop(false);
+  const empty = el('div', ko.nothingHere);
+  empty.className = 'empty';
+  const cols = el('div', ...[left, right].map(([h, rows]) => el('section', el('h4', h), ...(rows.length ? rows : [empty.cloneNode(true)]))));
+  cols.className = 'cols';
+  // 다시 그려도 보던 자리를 지킨다
+  const at = [...shopEl.querySelectorAll('section')].map((x) => x.scrollTop);
+  shopEl.replaceChildren(el('header', el('h3', title), close), cols);
+  shopEl.querySelectorAll('section').forEach((x, i) => (x.scrollTop = at[i] ?? 0));
+};
+// 대장간: 장비 사기(사면 비어 있는 자리에 바로 입는다), 입기·벗기
+const itemName = (kind: Kind, tier: number) => `${ko.items[kind]} ${tier}${ko.tier}`;
+const renderSmith = () => {
+  const slot = (k: Kind) => (k === 'armor' ? 'armor' : 'weapon');
+  const mine = farm.items.map((it) => {
+    const on = farm.equip[slot(it.kind)] === it.id;
+    return row(`${itemName(it.kind, it.tier)} · ${ko.slots} ${'○'.repeat(it.slots.length)}${on ? ` (${ko.wearing})` : ''}`, on ? ko.takeOff : ko.wear, true, () => {
+      if (on) unequip(farm, slot(it.kind)); else equipItem(farm, it.id);
+      dress();
+    });
+  });
+  const shelf = (['sword', 'bow', 'armor'] as Kind[]).flatMap((k) => ([1, 2, 3] as const).map((t) =>
+    row(`${itemName(k, t)} (${k === 'armor' ? ko.defense : ko.attack} ${k === 'armor' ? tierOf(t).defense : tierOf(t).attack}) ${won(priceOf(t))}`, ko.buy, farm.money >= priceOf(t), () => {
+      const it = buyItem(farm, k, t);
+      if (it && !worn(farm, slot(k))) equipItem(farm, it.id), dress();
+    })));
+  frame(`${ko.buildings.smith} · ${ko.money} ${won(farm.money)}`, [ko.myGear, mine], [ko.buy, shelf]);
+};
+// 은행: 소지금 ↔ 맡긴 돈
+const renderBank = () => {
+  const amounts = [100, 1000, 10000, Infinity];
+  const label = (a: number, what: string) => `${a === Infinity ? ko.allMoney : won(a)} ${what}`;
+  frame(`${ko.buildings.bank} · ${ko.money} ${won(farm.money)} · ${ko.banked} ${won(farm.bank)}`,
+    [ko.deposit, amounts.map((a) => row(label(a, ko.deposit), ko.deposit, farm.money > 0, () => deposit(farm, a)))],
+    [ko.withdraw, amounts.map((a) => row(label(a, ko.withdraw), ko.withdraw, farm.bank > 0, () => withdraw(farm, a)))]);
+};
 const renderShop = () => {
+  if (win === 'smith') return renderSmith();
+  if (win === 'bank') return renderBank();
   const close = el('button', ko.close);
   close.onclick = () => openShop(false);
   const next = fishCfg.rods[farm.rod + 1];
@@ -509,7 +567,7 @@ const press = (code: string) => {
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
   if (voyage) return;
   if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
-    return openShop(!!shopEl.hidden);
+    return openShop(!!shopEl.hidden, 'shop');
   }
   if (!shopEl.hidden || growing) return;
   const dock = nearDock(), door = nearDoor();
@@ -737,7 +795,7 @@ const camSide = new THREE.Vector3(), camUp = new THREE.Vector3(), zero = new THR
 const pivot = new THREE.Vector3(0, cfg.camera.lookHeight, 0), pivotTo = new THREE.Vector3(), back = new THREE.Vector3();
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-Object.assign(window, { game: { player, camera, play, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors } });
+(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);

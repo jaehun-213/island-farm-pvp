@@ -396,7 +396,7 @@ const createScarf = (color: THREE.ColorRepresentation, body: THREE.Object3D) => 
   return { meshes: tails.map((s) => s.mesh), update };
 };
 
-export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepresentation; armor?: Armor; weapon?: Weapon } = {}) => {
+export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepresentation; armor?: Armor; weapon?: Weapon; weaponTier?: Armor } = {}) => {
   const color = opts.color ?? '#f0614c', armor = opts.armor ?? 0, weapon = opts.weapon ?? 'none';
   const gear = armorBits(armor);
   const root = new THREE.Group(), body = new THREE.Group();
@@ -468,7 +468,7 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
   laugh.visible = false;
 
   const hold = group(arms[1], 0, -0.33, 0.02);
-  if (weapon !== 'none') { const w = weaponMesh(weapon, armor); w.rotation.x = weapon === 'sword' ? 1.75 : 1.45; hold.add(w); }
+  if (weapon !== 'none') { const w = weaponMesh(weapon, opts.weaponTier ?? armor); w.rotation.x = weapon === 'sword' ? 1.75 : 1.45; hold.add(w); }
   // 등에 멘 괭이. 갈아엎을 때는 손으로 옮긴다
   const hoeBack = solid(join(hoeBits()), cloth), hoeHand = solid(join(hoeBits()), cloth);
   hoeBack.position.set(0.045, 0.33, -0.345);
@@ -543,5 +543,7 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
     scarf.update(dt, t);
   };
   void shared;
-  return { root, animate, play };
+  // 장비를 바꿀 때 옛 모습을 치운다
+  const dispose = () => scene.remove(...all);
+  return { root, animate, play, dispose };
 };

@@ -1,0 +1,61 @@
+import { expect, test } from 'vitest';
+import items from '../data/items.json';
+import { newFarm } from './farm';
+import { buyItem, damage, equipItem, stats, unequip } from './items';
+import { deposit, withdraw } from './bank';
+
+test('장비 가격 1,000 / 8,000 / 40,000원, 추가 효과 칸 3개는 비어 있다', () => {
+  const f = newFarm(0);
+  f.money = 49000;
+  expect(buyItem(f, 'sword', 1)).toMatchObject({ kind: 'sword', tier: 1, slots: [null, null, null] });
+  buyItem(f, 'bow', 2);
+  buyItem(f, 'armor', 3);
+  expect(f.money).toBe(0);
+  expect(buyItem(f, 'sword', 1)).toBeNull(); // 돈이 모자라면 못 산다
+  expect(new Set(f.items.map((i) => i.id)).size).toBe(3);
+});
+
+test('입고 벗으면 능력치가 정확히 원래대로', () => {
+  const f = newFarm(0);
+  f.money = 99999;
+  const bare = stats(f);
+  const s = buyItem(f, 'sword', 2)!, a = buyItem(f, 'armor', 1)!, b = buyItem(f, 'bow', 3)!;
+  equipItem(f, s.id); equipItem(f, a.id);
+  expect(stats(f)).toMatchObject({ attack: 30, defense: 25, weapon: 'sword' });
+  equipItem(f, b.id); // 무기는 하나만
+  expect(stats(f)).toMatchObject({ attack: 50, weapon: 'bow' });
+  unequip(f, 'weapon'); unequip(f, 'armor');
+  expect(stats(f)).toEqual(bare);
+});
+
+test('같은 등급끼리는 6~8대에 쓰러진다(변동 끝까지 포함)', () => {
+  for (const t of items.tiers) for (const roll of [0, 0.5, 1]) {
+    const hits = Math.ceil(items.hp / damage(t.attack, t.defense, roll));
+    expect(hits).toBeGreaterThanOrEqual(6);
+    expect(hits).toBeLessThanOrEqual(8);
+  }
+});
+
+test('피해 변동은 ±10%, 방어력이 아무리 높아도 0이 되지 않는다', () => {
+  expect(damage(100, 0, 0)).toBe(90);
+  expect(damage(100, 0, 1)).toBe(110);
+  expect(damage(100, 100, 0.5)).toBe(50);
+  expect(damage(8, 100000, 0)).toBe(1);
+});
+
+test('은행: 맡기고 찾아도 소지금+은행 합계는 늘 같고, 있는 것보다 많이 옮길 수 없다', () => {
+  const f = newFarm(0);
+  f.money = 12345;
+  let seed = 7;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 1000; i++) {
+    (r() < 0.5 ? deposit : withdraw)(f, Math.floor(r() * 20000) - 1000);
+    expect(f.money + f.bank).toBe(12345);
+    expect(f.money).toBeGreaterThanOrEqual(0);
+    expect(f.bank).toBeGreaterThanOrEqual(0);
+  }
+  const had = f.money;
+  expect(deposit(f, 1e9)).toBe(had);
+  expect([f.money, f.bank]).toEqual([0, 12345]);
+  expect(withdraw(f, 12345.7)).toBe(12345); // 원 단위만
+});
