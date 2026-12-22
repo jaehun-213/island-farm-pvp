@@ -1,8 +1,5 @@
 {
   "islandSize": 5,
-  "islandDepth": 1.2,
-  "sandMargin": 0.6,
-  "waterSize": 120,
   "waterLevel": -0.25,
   "player": {
     "height": 1.8,
@@ -11,26 +8,25 @@
     "radius": 0.3
   },
   "camera": {
-    "fov": 60,
-    "distance": 4,
-    "height": 2.6,
+    "fov": 52,
+    "distance": 5.3,
+    "height": 2.75,
     "shoulder": 0.5,
-    "lookHeight": 1,
-    "follow": 10
+    "lookHeight": 1.72,
+    "follow": 10,
+    "dragSpeed": 0.005,
+    "keySpeed": 1.8,
+    "pitchMin": -0.6,
+    "pitchMax": 1.2,
+    "zoomMin": 0.6,
+    "zoomMax": 1.7,
+    "near": 1.2,
+    "floor": 0.5
   },
   "light": {
-    "hemi": 1.2,
-    "sun": 2.5,
-    "sunPos": [
-      6,
-      10,
-      4
-    ],
-    "shadowMap": 1024,
-    "shadowExtent": 8,
-    "normalBias": 0.03
+    "shadowExtent": 9,
+    "normalBias": 0.025
   },
-  "toonSteps": 3,
   "touch": {
     "deadZone": 0.15
   }

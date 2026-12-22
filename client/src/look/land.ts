@@ -1,0 +1,374 @@
+import * as THREE from 'three';
+import look from '../../../data/look.json';
+import palette from '../../../data/palette.json';
+import { bushModel, hutModel, beachBits, boatModel } from './props';
+import { fbm, join, noise2, paint, rng, shared, solid, windGLSL, type Bit } from './common';
+
+const B = look.beach;
+const col = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
+const smin = (a: number, b: number, k: number) => {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.min(a, b) - h * h * k * 0.25;
+};
+
+// 섬 모양: 걷는 땅(n x n)은 평평하고, 바깥은 굴곡진 모래사장이 물속으로 내려간다
+export const islandShape = (n: number) => {
+  const h = n / 2;
+  const box = (x: number, z: number) => {
+    const [dx, dz] = [Math.abs(x) - h + 0.8, Math.abs(z) - h + 0.8];
+    return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0) - 0.8;
+  };
+  const lobes = [[-h - 1.0, -h - 0.7, 1.9], [h + 2.3, -h - 1.9, 3.1], [h + 1.3, h * 0.35, 0.9]];
+  const edge = (x: number, z: number) => {
+    let d = box(x, z);
+    for (const [a, b, r] of lobes) d = smin(d, Math.hypot(x - a, z - b) - r, 1.6);
+    return d + (fbm(x * 0.35 + 40, z * 0.35 + 11, 3) - 0.45) * 1.5 * Math.min(1, Math.max(0, d) / 1.2);
+  };
+  const height = (x: number, z: number, d = edge(x, z)) => {
+    const s = Math.max(0, d - B.flat);
+    return Math.max(B.floor, -(B.slope * s + B.curve * s * s));
+  };
+  return { edge, height, lobes };
+};
+export type Shape = ReturnType<typeof islandShape>;
+
+export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: number, detail: number) => {
+  const group = new THREE.Group();
+  scene.add(group);
+
+  // 모래·풀밭 바닥
+  const uniforms = { ...shared, uPattern: { value: pattern }, uLand: { value: null as THREE.Texture | null }, uLandSize: { value: 1 }, uLevel: { value: level } };
+  const ground = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+  ground.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime; float wet;')
+      .replace('#include <color_fragment>', `
+        vec2 q = vWP.xz; float dEdge = texture2D(uLand, q / uLandSize + 0.5).g;
+        vec4 n1 = texture2D(uPattern, q * 0.11), n2 = texture2D(uPattern, q * 0.53), n3 = texture2D(uPattern, q * 1.9);
+        vec3 sand = mix(vec3(0.78, 0.53, 0.25), vec3(0.98, 0.75, 0.42), n1.a * 0.6 + n2.a * 0.5);
+        sand *= 0.88 + 0.24 * n3.a;
+        vec3 soilG = mix(vec3(0.07, 0.17, 0.025), vec3(0.17, 0.30, 0.05), n2.a);
+        float gm = 1.0 - smoothstep(0.35, 0.72, dEdge + (n2.a - 0.5) * 0.7);
+        vec3 c = mix(sand, soilG, gm);
+        wet = 1.0 - smoothstep(0.02, 0.11, vWP.y - uLevel + (n1.a - 0.5) * 0.08);
+        c *= mix(1.0, 0.62, wet);
+        float under = max(uLevel - vWP.y, 0.0);
+        float ca = texture2D(uPattern, q * 0.17 + vec2(uTime * 0.013, uTime * 0.008)).b * texture2D(uPattern, q * 0.21 - vec2(uTime * 0.011, -uTime * 0.012)).b;
+        c += sand * ca * 2.4 * smoothstep(0.0, 0.25, under) * exp(-under * 0.7);
+        c *= exp(-under * vec3(0.95, 0.12, 0.16));
+        diffuseColor.rgb = c;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, wet);')
+      .replace('#include <normal_fragment_maps>', `
+        { vec2 r1 = texture2D(uPattern, vWP.xz * 0.42).rg - 0.5, r2 = texture2D(uPattern, vWP.xz * 1.3).rg - 0.5;
+          vec2 b = (r1 * 0.55 + r2 * 0.4) * (1.0 - wet * 0.8);
+          normal = normalize(normal + (viewMatrix * vec4(-b.x, 0.0, -b.y, 0.0)).xyz); }`);
+  };
+  let terrain: THREE.Mesh | null = null;
+  let landTex: THREE.DataTexture | null = null;
+
+  // 풀: 잎 한 장을 수천 번 찍어 그린다
+  const blade = new THREE.BufferGeometry();
+  blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, -0.42, 0.4, 0.05, 0.42, 0.4, 0.05, -0.25, 0.75, 0.17, 0.25, 0.75, 0.17, 0, 1, 0.34], 3));
+  blade.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 7 }, () => [0, 1, 0.25]).flat(), 3));
+  blade.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
+  const grassMat = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
+  grassMat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, shared);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uPlayer; varying float vH; ${windGLSL}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vH = position.y;`)
+      .replace('#include <project_vertex>', `
+        vec4 wp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+        vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float tall = wp.y - root.y;
+        wp.xyz += windAt(root, uTime) * vec3(1.0, 0.0, 1.0) * tall * position.y * 0.55;
+        vec2 away = root.xz - uPlayer.xz; float pd = length(away);
+        float push = (1.0 - smoothstep(0.12, 0.5, pd)) * position.y;
+        wp.xz += away / max(pd, 0.05) * push * 0.16; wp.y -= tall * push * 0.65;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;`)
+      .replace('#include <worldpos_vertex>', 'vec4 worldPosition = wp;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vH; uniform vec3 uSun; uniform vec3 uSunColor;')
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.30, 1.15, vH);')
+      .replace('#include <opaque_fragment>', `
+        { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
+          float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 1.5);
+          float lit = clamp(dot(reflectedLight.directDiffuse, vec3(1.2)) * 3.0, 0.15, 1.0);
+          outgoingLight += diffuseColor.rgb * uSunColor * vH * lit * vec3(0.95, 1.0, 0.35) * (0.18 + 0.75 * back); }
+        #include <opaque_fragment>`);
+  };
+  let grass: THREE.InstancedMesh | null = null, flowers: THREE.InstancedMesh | null = null;
+
+  const leafMat = paint({ roughness: 0.6, side: THREE.DoubleSide }, 0.55);
+  const paintMat = paint();
+  const rockGeo = makeRock();
+  const palmGeos = [makePalm(3, 4.4, 1.3), makePalm(8, 3.6, -1.0), makePalm(12, 5.0, 0.8)];
+  const flowerGeo = join([
+    { g: new THREE.CylinderGeometry(0.006, 0.008, 0.2, 4), c: palette.grassDark, p: [0, 0.1, 0] },
+    ...Array.from({ length: 6 }, (_, i): Bit => ({ g: new THREE.SphereGeometry(0.024, 6, 4), c: '#ffffff', s: [1, 0.35, 0.62], p: [Math.cos(i * 1.047) * 0.028, 0.2, Math.sin(i * 1.047) * 0.028], r: [0, -i * 1.047, 0] })),
+    { g: new THREE.SphereGeometry(0.014, 6, 5), c: palette.wheat, p: [0, 0.206, 0] },
+  ]);
+
+  let grassKeep = 1;
+  const setGrass = (k: number) => {
+    grassKeep = k;
+    if (grass) grass.count = Math.floor(grass.userData.full * k);
+  };
+
+  const rebuild = (n: number, isFarm: (x: number, z: number) => boolean, stall: { x: number; z: number }) => {
+    const shape = islandShape(n);
+    const size = n + B.margin * 2;
+    group.clear();
+    terrain?.geometry.dispose();
+    landTex?.dispose();
+    // 높이와 해안까지 거리를 그림으로 저장해 물 셰이더가 얕은 곳을 안다
+    const T = detail < 0.3 ? 128 : 256;
+    const data = new Uint16Array(T * T * 4);
+    for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
+      const [x, z] = [((i + 0.5) / T - 0.5) * size, ((j + 0.5) / T - 0.5) * size];
+      const d = shape.edge(x, z);
+      const o = (j * T + i) * 4;
+      data[o] = THREE.DataUtils.toHalfFloat(shape.height(x, z, d));
+      data[o + 1] = THREE.DataUtils.toHalfFloat(d);
+    }
+    landTex = new THREE.DataTexture(data, T, T, THREE.RGBAFormat, THREE.HalfFloatType);
+    landTex.minFilter = landTex.magFilter = THREE.LinearFilter;
+    landTex.needsUpdate = true;
+    uniforms.uLand.value = landTex;
+    uniforms.uLandSize.value = size;
+
+    const g = new THREE.PlaneGeometry(size, size, Math.round(B.grid * detail), Math.round(B.grid * detail)).rotateX(-Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, shape.height(p.getX(i), p.getZ(i)) - 0.012);
+    g.computeVertexNormals();
+    terrain = new THREE.Mesh(g, ground);
+    terrain.receiveShadow = true;
+    group.add(terrain);
+
+    // 풀 심기
+    const r = rng(5);
+    const half = n / 2 + 4;
+    const spots: [number, number, number][] = [];
+    const want = look.grass.perTile;
+    const tries = Math.floor(half * half * 4 * want);
+    for (let i = 0; i < tries && spots.length < look.grass.max; i++) {
+      const [x, z] = [(r() * 2 - 1) * half, (r() * 2 - 1) * half];
+      if (isFarm(x, z)) continue;
+      if (Math.abs(x - stall.x) < 0.5 && Math.abs(z - stall.z - 0.05) < 0.34) continue;
+      const d = shape.edge(x, z);
+      const lush = noise2(x * 1.7 + 3, z * 1.7);
+      if (d > 0.7 - 0.6 * r() + (lush - 0.5) * 0.5) continue;
+      spots.push([x, z, d]);
+    }
+    grass?.dispose();
+    grass = new THREE.InstancedMesh(blade, grassMat, spots.length);
+    grass.userData.full = spots.length;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+    spots.forEach(([x, z, d], i) => {
+      const lush = noise2(x * 1.7 + 3, z * 1.7);
+      const tall = look.grass.height * (0.55 + lush * 0.9) * (0.7 + r() * 0.6) * (d > 0.2 ? 0.8 : 1);
+      m.compose(new THREE.Vector3(x, shape.height(x, z, d) - 0.01, z), q.setFromEuler(e.set((r() - 0.5) * 0.5, r() * 6.28, (r() - 0.5) * 0.5)), new THREE.Vector3(0.017 + r() * 0.012, tall, tall));
+      grass!.setMatrixAt(i, m);
+      const t = noise2(x * 0.8 + 50, z * 0.8) * 0.7 + r() * 0.4;
+      c.set(palette.grassDark).lerp(new THREE.Color(palette.grass), t).lerp(new THREE.Color(palette.wheat), Math.max(0, r() - 0.9) * 1.4 + (d > 0.3 ? 0.12 : 0));
+      grass!.setColorAt(i, c);
+    });
+    grass.receiveShadow = true;
+    grass.frustumCulled = false;
+    setGrass(grassKeep);
+    group.add(grass);
+
+    // 들꽃
+    const fl = spots.filter(([x, z, d]) => d < 0.2 && noise2(x * 2.3 + 90, z * 2.3) > 0.62).filter((_, i) => i % 38 === 0).slice(0, 120);
+    flowers?.dispose();
+    flowers = new THREE.InstancedMesh(flowerGeo, paintMat, Math.max(1, fl.length));
+    flowers.count = fl.length;
+    fl.forEach(([x, z], i) => {
+      const s = 0.75 + r() * 0.6;
+      m.compose(new THREE.Vector3(x, 0, z), q.setFromEuler(e.set((r() - 0.5) * 0.4, r() * 6, (r() - 0.5) * 0.4)), new THREE.Vector3(s, s, s));
+      flowers!.setMatrixAt(i, m);
+      flowers!.setColorAt(i, c.set(['#ffffff', '#ffd9e2', '#fff0b0'][i % 3]));
+    });
+    flowers.castShadow = flowers.receiveShadow = true;
+    group.add(flowers);
+
+    // 야자수·바위: 걷는 땅 바깥에만 둔다
+    const h = n / 2;
+    ([[-h - 1.35, -h - 1.1, 0, 0.4], [h + 0.35, -h - 2.7, 2, 2.6], [h + 4.4, -h - 1.0, 1, 0.9], [h + 3.9, -h - 3.6, 0, 2.2]] as const).forEach(([x, z, k, ry]) => {
+      const palm = solid(palmGeos[k], leafMat);
+      palm.position.set(x, shape.height(x, z) - 0.05, z);
+      palm.rotation.y = ry;
+      group.add(palm);
+    });
+    const rr = rng(33);
+    const rocks = [[h + 0.3, -h - 2.0, 0.3], [h + 4.9, -h - 2.2, 0.55], [h + 5.4, -h - 1.4, 0.32], [-h - 2.6, -h - 1.6, 0.55], [-h - 3.2, -h - 0.9, 0.3], [-h - 1.5, h * 0.3, 0.3], [-h - 1.9, h * 0.3 + 0.4, 0.17], [h + 1.9, h * 0.4, 0.4], [h + 7.6, -h - 6.4, 1.1], [h + 1.0, -h - 7.2, 0.75], [h + 9.0, -h - 5.6, 0.6], [-h - 6, -h - 5.5, 1.3], [-h - 7.3, -h - 4.7, 0.7], [h * 0.3, -h - 2.3, 0.16], [-h * 0.5, -h - 1.35, 0.1]];
+    for (const [x, z, s] of rocks) {
+      const o = solid(rockGeo, paintMat);
+      o.position.set(x, Math.max(shape.height(x, z), level - s * 0.35) + s * 0.12, z);
+      o.scale.set(s * (0.9 + rr() * 0.4), s * (0.6 + rr() * 0.35), s * (0.9 + rr() * 0.3));
+      o.rotation.y = rr() * 6;
+      group.add(o);
+    }
+    // 오두막, 덤불, 해변 소품. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
+    const put = (o: THREE.Object3D, x: number, z: number, ry = 0, s = 1, y = shape.height(x, z)) => {
+      o.position.set(x, y, z);
+      o.rotation.y = ry;
+      o.scale.setScalar(s);
+      group.add(o);
+    };
+    const hut = hutModel();
+    put(hut, h + 2.35, -h - 1.75, -0.32);
+    [[h + 0.95, -h - 1.5, 0.9], [h + 3.7, -h - 0.75, 0.8], [h + 3.95, -h - 1.6, 1.05], [-h - 0.75, -h - 1.55, 0.85], [-h - 1.95, -h - 0.55, 0.7], [h + 1.0, h * 0.2, 0.6], [h + 0.9, -h - 3.3, 0.8]].forEach(([x, z, s], i) => put(bushModel(i % 3), x, z, i * 1.9, s));
+    const boat = boatModel();
+    put(boat, -h - 1.75, h * 0.02 - 0.3, 0.5, 1, shape.height(-h - 1.75, h * 0.02 - 0.3) + 0.12);
+    boat.rotation.z = 0.12;
+    const br = rng(71);
+    for (let i = 0, k = 0; i < 900 && k < 46; i++) {
+      const [x, z] = [(br() * 2 - 1) * (h + 3), (br() * 2 - 1) * (h + 3)];
+      const d = shape.edge(x, z);
+      if (d < 0.72 || d > 1.22) continue;
+      put(beachBits(k % 5), x, z, br() * 6, 0.7 + br() * 0.7, shape.height(x, z, d) - 0.008);
+      k++;
+    }
+    // 큰 물체는 물에 비친다
+    group.traverse((o) => { if (o !== terrain && o !== grass && o !== flowers && o instanceof THREE.Mesh) o.layers.enable(1); });
+    // 파도가 부딪히는 바위: 물보라가 튀는 자리
+    const wetRocks = rocks.filter(([x, z]) => shape.height(x, z) < level - 0.1).map(([x, z, s]) => new THREE.Vector3(x, level + s * 0.3, z));
+    return { shape, tex: landTex, size, wetRocks, blockers: [hut] as THREE.Object3D[] };
+  };
+  return { rebuild, setGrass };
+};
+
+const makeRock = () => {
+  const g = new THREE.IcosahedronGeometry(1, 7);
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    // 평평하게 깎인 면을 여러 개 만들어 바위 느낌을 낸다
+    let k = 1;
+    for (let j = 0; j < 13; j++) {
+      const a = j * 2.4, y = 1 - (j / 12) * 2, rr = Math.sqrt(Math.max(0, 1 - y * y));
+      const d = v.x * Math.cos(a) * rr + v.y * y + v.z * Math.sin(a) * rr;
+      const cut = 0.74 + noise2(j * 3.1, 5.5) * 0.2;
+      if (d > 0) k = Math.min(k, cut / d);
+    }
+    const n = fbm(v.x * 3 + v.y * 2 + 9, v.z * 3 - v.y * 2 + 4, 4);
+    v.multiplyScalar(k * (0.95 + n * 0.16));
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  // 이음새 없이 부드러운 면
+  const key = (i: number) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+  g.computeVertexNormals();
+  const sum = new Map<string, THREE.Vector3>();
+  for (let i = 0; i < p.count; i++) sum.set(key(i), (sum.get(key(i)) ?? new THREE.Vector3()).add(v.fromBufferAttribute(g.attributes.normal, i)));
+  for (let i = 0; i < p.count; i++) { v.copy(sum.get(key(i))!).normalize(); g.attributes.normal.setXYZ(i, v.x, v.y, v.z); }
+  const [dark, pale, moss] = [col('#5d564f'), col('#a89c8b'), col('#66803a')];
+  return join([{ g, c: (x, y, z) => {
+    const t = fbm(x * 4 + 3, z * 4 + y * 3, 4);
+    return dark.clone().lerp(pale, t * 1.1).lerp(moss, THREE.MathUtils.smoothstep(y + (t - 0.5) * 0.9, 0.5, 0.75) * 0.75).multiplyScalar(0.6 + 0.4 * THREE.MathUtils.smoothstep(y, -0.6, 0.4));
+  } }]);
+};
+
+const makePalm = (seed: number, H: number, lean: number) => {
+  const r = rng(seed);
+  const at = (t: number) => new THREE.Vector3(lean * t * t, H * t - 0.1, 0.25 * lean * Math.sin(t * 2.2));
+  const bits: Bit[] = [];
+  const [bark, barkDark] = [col('#8d7356'), col('#5c4733')];
+  const N = 26;
+  for (let i = 0; i < N; i++) {
+    const [a, b] = [at(i / N), at((i + 1) / N)];
+    const t = i / N, rad = 0.155 * (1 - t * 0.45) + 0.09 * Math.exp(-t * 14);
+    const seg = new THREE.CylinderGeometry(rad * 1.1, rad * 0.94, a.distanceTo(b) * 1.06, 10, 1, true);
+    const dir = b.clone().sub(a).normalize();
+    seg.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+    const mid = a.add(b).multiplyScalar(0.5);
+    bits.push({ g: seg, c: bark.clone().lerp(barkDark, (i % 2) * 0.45 + r() * 0.25), p: [mid.x, mid.y, mid.z], sway: (_x, y) => 0.012 * (Math.max(0, y) / H) ** 2 });
+  }
+  const top = at(1);
+  // 잎: 휘어진 줄기 양쪽으로 가는 잎 조각
+  const [g1, g2, dry] = [col('#2f6b1e'), col('#8dbb3c'), col('#b59a4a')];
+  const F = 13;
+  for (let f = 0; f < F; f++) {
+    const ang = (f / F) * Math.PI * 2 * 1.618 * 2 + r() * 0.3;
+    const up = 0.75 - (f / F) * 1.0 + r() * 0.2;
+    const len = 1.75 + r() * 0.5;
+    const rib = (t: number) => {
+      const out = len * t * (1 - 0.13 * t);
+      return new THREE.Vector3(Math.cos(ang) * out, up * len * t * 0.75 - 1.25 * t * t * (1.0 - up * 0.25), Math.sin(ang) * out);
+    };
+    const pos: number[] = [], cs: THREE.Color[] = [], sw: number[] = [];
+    const M = 24;
+    const side = new THREE.Vector3(-Math.sin(ang), 0, Math.cos(ang));
+    const isDry = f === F - 1;
+    for (let i = 1; i <= M; i++) {
+      const t = i / M;
+      const c0 = rib(t), fwd = rib(t + 0.03).sub(c0).normalize();
+      const L = 0.62 * Math.sin(Math.PI * Math.min(1, 0.14 + t * 0.86)) ** 0.8 + 0.06;
+      for (const sgn of [-1, 1]) {
+        const dir = side.clone().multiplyScalar(sgn).addScaledVector(fwd, 0.65).normalize();
+        const mid = c0.clone().addScaledVector(dir, L * 0.5).add(new THREE.Vector3(0, -0.03 - 0.03 * r(), 0));
+        const tip = c0.clone().addScaledVector(dir, L).add(new THREE.Vector3(0, -0.20 - 0.12 * r(), 0));
+        const w = fwd.clone().multiplyScalar(0.034);
+        const [a, b, m1, m2] = [c0.clone().sub(w), c0.clone().add(w), mid.clone().sub(w), mid.clone().add(w)];
+        for (const [v, k] of [[a, 0], [b, 0], [m1, 0.5], [b, 0], [m2, 0.5], [m1, 0.5], [m1, 0.5], [m2, 0.5], [tip, 1]] as [THREE.Vector3, number][]) {
+          pos.push(v.x, v.y, v.z);
+          cs.push((isDry ? dry.clone() : g1.clone().lerp(g2, 0.25 + 0.55 * t * (0.5 + k * 0.5) + r() * 0.08)).multiplyScalar(0.7 + 0.3 * t));
+          sw.push(0.03 + 0.10 * t * t + 0.03 * k);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    // 잎 윗면이 하늘을 보게 해 빛을 고르게 받는다
+    const nn = g.attributes.normal, v = new THREE.Vector3();
+    for (let i = 0; i < nn.count; i++) { v.fromBufferAttribute(nn, i); if (v.y < 0) v.negate(); v.y += 0.4; v.normalize(); nn.setXYZ(i, v.x, v.y, v.z); }
+    let k1 = 0, k2 = 0;
+    bits.push({ g, c: () => cs[k1++], sway: () => sw[k2++], p: [top.x, top.y, top.z] });
+  }
+  for (let i = 0; i < 4; i++) bits.push({ g: new THREE.SphereGeometry(0.115, 10, 8), c: i % 2 ? '#6b4a26' : '#7f8f35', p: [top.x + Math.cos(i * 1.7) * 0.16, top.y - 0.13, top.z + Math.sin(i * 1.7) * 0.16], sway: 0.012 });
+  return join(bits);
+};
+
+// 먼 섬: 산 모양 땅을 수평선에 세운다. 안개가 섞여 멀어 보인다
+export const createFarIslands = (scene: THREE.Scene, detail: number) => {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  const make = (x: number, z: number, R: number, H: number, seed: number) => {
+    const N = Math.round(110 * detail);
+    const g = new THREE.PlaneGeometry(R * 2, R * 2, N, N).rotateX(-Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const [u, v] = [p.getX(i) / R, p.getZ(i) / R];
+      const warp = fbm(u * 2 + seed, v * 2, 3) - 0.5;
+      const e = Math.max(0, 1 - Math.hypot(u * (1 + warp * 0.5), v + warp * 0.35) * 1.12);
+      let ridge = 0, a = 0.55, fx = u * 2.3 + seed, fy = v * 2.3 + seed * 2;
+      for (let o = 0; o < 6; o++, a *= 0.5, fx *= 2.05, fy *= 2.05) ridge += a * (1 - Math.abs(noise2(fx, fy) * 2 - 1));
+      p.setY(i, H * Math.pow(e, 1.15) * (0.30 + ridge * 0.95) - 2.0);
+    }
+    g.computeVertexNormals();
+    const c = new Float32Array(p.count * 3);
+    const [forest, light, rock, sand] = [col('#1f4a1c'), col('#5f8a35'), col('#6e6257'), col('#d8c08c')];
+    for (let i = 0; i < p.count; i++) {
+      const steep = 1 - g.attributes.normal.getY(i);
+      const t = fbm(p.getX(i) * 0.13, p.getZ(i) * 0.13, 4);
+      const k = forest.clone().lerp(light, t).lerp(rock, THREE.MathUtils.smoothstep(steep + (t - 0.5) * 0.4, 0.42, 0.62));
+      if (p.getY(i) < 1.3) k.lerp(sand, 0.9);
+      c.set([k.r, k.g, k.b], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    const m = new THREE.Mesh(g, mat);
+    m.position.set(x, -0.3, z);
+    m.layers.enable(1);
+    scene.add(m);
+  };
+  make(185, -350, 125, 78, 3.3);
+  make(20, -560, 80, 34, 8.1);
+  make(-300, -420, 100, 40, 5.7);
+  make(-420, 60, 110, 60, 1.9);
+};

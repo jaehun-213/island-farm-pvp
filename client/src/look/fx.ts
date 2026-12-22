@@ -1,0 +1,124 @@
+import * as THREE from 'three';
+import { shared } from './common';
+
+// 알갱이 효과 한 묶음: 물보라, 흙먼지, 수확 반짝임. 자리를 돌려 쓴다
+type Puff = { at: THREE.Vector3; count: number; color: THREE.ColorRepresentation; size: number; speed: number; up: number; life: number; gravity: number; spread?: number };
+export const createPuffs = (scene: THREE.Scene, max = 700) => {
+  const pos = new Float32Array(max * 3), col = new Float32Array(max * 4), size = new Float32Array(max);
+  const vel = new Float32Array(max * 3), life = new Float32Array(max), full = new Float32Array(max), grav = new Float32Array(max);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('tint', new THREE.BufferAttribute(col, 4));
+  geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
+  const uniforms = { uScale: { value: 700 } };
+  const points = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false,
+    vertexShader: 'attribute vec4 tint; attribute float size; uniform float uScale; varying vec4 vC; void main(){ vC = tint; vec4 m = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * m; gl_PointSize = min(size * uScale / max(-m.z, 0.3), 90.0); }',
+    fragmentShader: 'varying vec4 vC; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = vC.a * (1.0 - smoothstep(0.35, 1.0, r)); if (a < 0.01) discard; gl_FragColor = vec4(vC.rgb, a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+  }));
+  points.frustumCulled = false;
+  points.renderOrder = 8;
+  scene.add(points);
+  let next = 0;
+  const c = new THREE.Color();
+  const burst = (p: Puff) => {
+    c.set(p.color);
+    for (let k = 0; k < p.count; k++, next = (next + 1) % max) {
+      const a = Math.random() * 6.283, s = Math.random(), sp = p.spread ?? 0.1;
+      pos.set([p.at.x + (Math.random() - 0.5) * sp, p.at.y, p.at.z + (Math.random() - 0.5) * sp], next * 3);
+      vel.set([Math.cos(a) * p.speed * s, p.up * (0.45 + Math.random() * 0.75), Math.sin(a) * p.speed * s], next * 3);
+      col.set([c.r, c.g, c.b, 1], next * 4);
+      size[next] = p.size * (0.5 + Math.random());
+      life[next] = full[next] = p.life * (0.6 + Math.random() * 0.6);
+      grav[next] = p.gravity;
+    }
+  };
+  const update = (dt: number, height: number) => {
+    uniforms.uScale.value = height;
+    for (let i = 0; i < max; i++) {
+      if (life[i] <= 0) { col[i * 4 + 3] = 0; continue; }
+      life[i] -= dt;
+      vel[i * 3 + 1] -= grav[i] * dt;
+      for (let k = 0; k < 3; k++) pos[i * 3 + k] += vel[i * 3 + k] * dt;
+      col[i * 4 + 3] = Math.max(0, life[i] / full[i]) * 0.85;
+    }
+    geo.attributes.position.needsUpdate = geo.attributes.tint.needsUpdate = geo.attributes.size.needsUpdate = true;
+  };
+  return { burst, update };
+};
+
+// 햇빛에 떠다니는 꽃가루
+export const createMotes = (scene: THREE.Scene, count: number) => {
+  const p = new Float32Array(count * 3);
+  for (let i = 0; i < p.length; i++) p[i] = Math.random();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float uTime; uniform vec3 uPlayer; varying float vA; void main(){
+      vec3 box = vec3(13.0, 3.2, 13.0);
+      vec3 q = position * box + vec3(uTime * 0.22, sin(uTime * 0.4 + position.x * 30.0) * 0.25, uTime * 0.10);
+      q = mod(q - vec3(uPlayer.x, 0.0, uPlayer.z), box) - vec3(6.5, 0.0, 8.0) + vec3(uPlayer.x, 0.15, uPlayer.z);
+      vA = 0.35 + 0.65 * sin(uTime * (0.8 + position.y) + position.z * 40.0);
+      vec4 m = viewMatrix * vec4(q, 1.0); gl_Position = projectionMatrix * m; gl_PointSize = clamp(26.0 / -m.z, 1.5, 7.0); }`,
+    fragmentShader: 'varying float vA; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(1.0, 0.82, 0.48) * 1.3, max(vA, 0.0) * 0.55 * (1.0 - smoothstep(0.1, 1.0, r)));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+  }));
+  pts.frustumCulled = false;
+  pts.renderOrder = 9;
+  scene.add(pts);
+};
+
+// 소리도 파일 없이 만든다. 브라우저 규칙상 첫 입력 뒤에 시작한다
+export const createSound = () => {
+  let ctx: AudioContext | null = null, out: GainNode, noise: AudioBuffer;
+  let on = true;
+  const start = () => {
+    if (ctx) return void (ctx.state === 'suspended' && ctx.resume());
+    try {
+      ctx = new AudioContext();
+    } catch { return; }
+    out = ctx.createGain();
+    out.gain.value = on ? 0.6 : 0;
+    out.connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // 파도 두 겹이 서로 다른 박자로 밀려온다
+    for (const [freq, vol, every] of [[420, 0.16, 0.105], [900, 0.06, 0.073]]) {
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+      s.buffer = noise; s.loop = true;
+      f.type = 'lowpass'; f.frequency.value = freq;
+      g.gain.value = vol * 0.6; lfo.frequency.value = every; depth.gain.value = vol * 0.5;
+      lfo.connect(depth).connect(g.gain);
+      s.connect(f).connect(g).connect(out);
+      s.start(); lfo.start();
+    }
+  };
+  const tone = (freqs: number[], gap: number, len: number, type: OscillatorType = 'triangle', vol = 0.18) => {
+    if (!ctx) return;
+    freqs.forEach((hz, i) => {
+      const t = ctx!.currentTime + i * gap, o = ctx!.createOscillator(), g = ctx!.createGain();
+      o.type = type; o.frequency.value = hz;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+      o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.05);
+    });
+  };
+  const hiss = (hz: number, len: number, vol: number) => {
+    if (!ctx) return;
+    const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noise; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = 0.8;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+    s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 3, len + 0.05);
+  };
+  return {
+    start,
+    toggle: () => { on = !on; start(); if (ctx) out.gain.value = on ? 0.6 : 0; return on; },
+    harvest: () => { hiss(2600, 0.14, 0.25); tone([523, 784], 0.07, 0.22); },
+    plant: () => { hiss(700, 0.16, 0.35); tone([330], 0, 0.14, 'sine', 0.14); },
+    step: () => hiss(1500, 0.07, 0.05),
+    splash: () => hiss(1100, 0.45, 0.32),
+    caught: () => tone([523, 659, 784, 1047], 0.09, 0.35),
+    missed: () => tone([330, 247], 0.13, 0.25, 'sine'),
+    coin: () => tone([988, 1319], 0.07, 0.3, 'square', 0.05),
+  };
+};
