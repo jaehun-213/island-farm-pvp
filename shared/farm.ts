@@ -1,5 +1,6 @@
 import crops from '../data/crops.json';
 import farm from '../data/farm.json';
+import { newRecord, type Record as PvpRecord } from './pvp';
 
 export type CropId = keyof typeof crops;
 export type Tile = { crop: CropId; plantedAt: number } | null;
@@ -7,7 +8,7 @@ export type Tile = { crop: CropId; plantedAt: number } | null;
 export type Item = { id: string; kind: 'sword' | 'bow' | 'armor'; tier: 1 | 2 | 3; slots: (string | null)[] };
 export type Farm = {
   money: number; rod: number; land: number; seeds: Record<string, number>; inventory: Record<string, number>; tiles: Tile[];
-  bank: number; items: Item[]; equip: { weapon?: string; armor?: string };
+  bank: number; items: Item[]; equip: { weapon?: string; armor?: string }; pvp: PvpRecord;
 };
 
 export const newFarm = (now: number): Farm => ({
@@ -19,6 +20,7 @@ export const newFarm = (now: number): Farm => ({
   bank: 0,
   items: [],
   equip: {},
+  pvp: newRecord(),
   tiles: Array.from({ length: farm.size * farm.size }, () => ({ crop: farm.startCrop as CropId, plantedAt: now })),
 });
 

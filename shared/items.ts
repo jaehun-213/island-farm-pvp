@@ -5,7 +5,7 @@ import type { Farm, Item } from './farm';
 export type Kind = Item['kind'];
 export const tierOf = (tier: number) => items.tiers[tier - 1];
 export const priceOf = (tier: number) => tierOf(tier)?.price ?? Infinity;
-const newId = (f: Farm) => `i${f.items.reduce((m, i) => Math.max(m, +i.id.slice(1) || 0), 0) + 1}`;
+export const newId = (f: Farm) => `i${f.items.reduce((m, i) => Math.max(m, +i.id.slice(1) || 0), 0) + 1}`;
 
 export function buyItem(f: Farm, kind: Kind, tier: 1 | 2 | 3) {
   const price = priceOf(tier);

@@ -9,7 +9,12 @@ import farmCfg from '../../data/farm.json';
 import fishCfg from '../../data/fish.json';
 import shopCfg from '../../data/shop.json';
 import places from '../../data/places.json';
-import { step } from '../../shared/move';
+import { seeThrough } from '../../shared/move';
+import { aimAt, lead } from '../../shared/combat';
+import { isFriend, killReward, newRecord } from '../../shared/pvp';
+import { type Loot, canEnter, dropOnDeath, pickUp, receive } from '../../shared/drop';
+import pvpCfg from '../../data/pvp.json';
+import C from '../../data/combat.json';
 import { type Block, type Dock, type PlaceId, arenaLayout, isArena, lobbyLayout } from '../../shared/place';
 import { rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
@@ -26,6 +31,7 @@ import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound } from './look/fx';
 import { type Armor, createPlayer, fishModel, type Weapon } from './look/character';
 import { createView, pickLevel } from './look/view';
+import { createFight } from './fight';
 
 declare const __VERSION__: string;
 type Color = keyof typeof palette;
@@ -63,6 +69,7 @@ const moveSail = createSail(scene);
 const puffs = createPuffs(scene);
 createMotes(scene, first.post ? 130 : 40);
 const sound = createSound();
+const fight = createFight(scene, camera, puffs, sound);
 scene.fog = new THREE.FogExp2(0x88b4d4, look.haze);
 
 const sun = new THREE.DirectionalLight(new THREE.Color().fromArray(look.sunColor), look.sunPower);
@@ -112,7 +119,7 @@ const SAVE_KEY = 'island-farm';
 const loadFarm = (): Farm => {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], equip: {}, ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], equip: {}, pvp: newRecord(), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -125,6 +132,8 @@ const dress = () => {
   for (const c of [...player.children]) if (c.userData.keep) made.root.add(c);
   dispose();
   ({ root: player, animate, play, dispose } = made);
+  fight.setGear(s);
+  if (!fight.me.alive) play('die'); // 쓰러져 장비를 떨어뜨린 뒤에도 누운 채로
 };
 dress();
 const save = () => {
@@ -222,6 +231,12 @@ const enter = (to: PlaceId, from: PlaceId) => {
     [blocks, docks, doors, limit] = [arena.blocks, [arena.dock], [], arena.size / 2 - cfg.player.radius];
   }
   for (const o of [stall, soil!, ...cropModels.map((c) => c.group)]) o.visible = home;
+  // PvP 섬에는 봇이 들어온다. 다른 곳은 싸움이 없다
+  document.body.classList.toggle('arena', isArena(to));
+  fight.setPlace(isArena(to) ? to as 'easy' : null, arena.spawns);
+  play('stand');
+  deadEl.hidden = true;
+  fightTip = 8;
   setMood(to);
   findBoxes();
   fishing = null;
@@ -234,6 +249,7 @@ const ferry = boatModel();
 ferry.visible = false;
 scene.add(ferry);
 const fadeEl = document.getElementById('fade')!;
+const deadEl = document.getElementById('dead')!, hpEl = document.getElementById('hp')!, feedEl = document.getElementById('feed')!, crossEl = document.getElementById('cross')!, hurtEl = document.getElementById('hurt')!;
 fadeEl.textContent = ko.sailing;
 type Leg = 'walkOut' | 'sailOut' | 'sailIn' | 'walkIn';
 let voyage: { to: PlaceId; from: PlaceId; leg: Leg; t: number; len: number; dock: Dock; boat?: THREE.Object3D; at: THREE.Vector3; q: THREE.Quaternion } | null = null;
@@ -562,15 +578,20 @@ const dust = (i: number) => {
   puffs.burst({ at: new THREE.Vector3(coords[i][0], 0.08, coords[i][1]), count: 26, color: '#8a5a36', size: 0.10, speed: 1.0, up: 1.2, life: 0.7, gravity: 4, spread: 0.7 });
 };
 const keys = new Set<string>();
+let jumpNext = false, rollNext = false;
 // 키보드와 화면 버튼이 같은 함수를 부른다
 const press = (code: string) => {
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
-  if (voyage) return;
+  if (voyage || !fight.me.alive) return;
+  if (code === 'Space' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
   if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
     return openShop(!!shopEl.hidden, 'shop');
   }
   if (!shopEl.hidden || growing) return;
   const dock = nearDock(), door = nearDoor();
+  const drop = fight.dropNear(places.range); // 부두 앞에 떨어진 꾸러미도 먼저 줍는다
+  if (code === 'KeyE' && drop) return takeDrop(drop);
+  if (code === 'KeyE' && dock && !canEnter(farm, dock.to)) return void ([message, messageLeft] = [ko.needHard, 3]);
   if (code === 'KeyE' && dock) return sail(dock);
   if (code === 'KeyE' && door) return useDoor(door.id);
   if (code === 'KeyF') return pressFish();
@@ -626,11 +647,15 @@ padEl.addEventListener('pointermove', (e) => padEl.hasPointerCapture(e.pointerId
 padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
 document.querySelectorAll<HTMLButtonElement>('#buttons button').forEach((b) => {
+  const code = b.dataset.code!;
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    press(b.dataset.code!);
+    if (code === 'Attack') keys.add(code); // 누르고 있는 동안 계속 공격
+    else press(code);
   });
+  if (code === 'Attack') for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, () => keys.delete(code));
 });
+for (const [code, text] of [['Space', ko.jump], ['ShiftLeft', ko.roll], ['Attack', ko.attack]]) document.querySelector(`#buttons [data-code=${code}]`)!.textContent = text;
 const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
 document.getElementById('touch')!.hidden = !isTouch;
 
@@ -766,6 +791,9 @@ canvas.addEventListener('pointerdown', (e) => {
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
 });
+// 마우스가 잠긴 동안: 왼쪽 = 공격, 오른쪽(누르고 있기) = 활 조준
+addEventListener('mousedown', (e) => locked() && keys.add(`Mouse${e.button}`));
+addEventListener('mouseup', (e) => keys.delete(`Mouse${e.button}`));
 addEventListener('mousemove', (e) => locked() && rotateView(e.movementX * cfg.camera.mouseSpeed, e.movementY * cfg.camera.mouseSpeed));
 canvas.addEventListener('pointermove', (e) => {
   if (drag?.id !== e.pointerId) return;
@@ -793,9 +821,92 @@ let lift = 0; // 가림 때문에 카메라를 위로 든 각도
 const caster = new THREE.Raycaster();
 const camSide = new THREE.Vector3(), camUp = new THREE.Vector3(), zero = new THREE.Vector3(), from = new THREE.Vector3();
 const pivot = new THREE.Vector3(0, cfg.camera.lookHeight, 0), pivotTo = new THREE.Vector3(), back = new THREE.Vector3();
+// 조준: 오른쪽을 누르고 있으면 화면 가운데(십자선)로 쏜다. 아니면 보는 쪽 가까운 적에게 맞춰 준다(핸드폰은 더 넓게)
+let aimK = 0, hurtLeft = 0, fightTip = 0;
+const ray = new THREE.Raycaster(), ahead = new THREE.Vector3();
+const aimFor = (cross: boolean): [number, number] => {
+  const me = fight.me, chest = me.y + C.weapons.bow.chest;
+  if (cross) {
+    camera.getWorldDirection(ahead);
+    ray.set(camera.position, ahead);
+    // 십자선 가까이에 적이 있으면 그 가슴을, 없으면 십자선이 가리키는 땅(또는 먼 곳)을 겨눈다
+    let best = 40, foe: (typeof me) | null = null;
+    for (const b of fight.bots()) if (b.f.alive) {
+      const at = new THREE.Vector3(b.f.x, b.f.y + 1.1, b.f.z), along = ahead.dot(at.clone().sub(camera.position));
+      const near = Math.min(...[-0.8, 0, 0.6].map((h) => ray.ray.distanceToPoint(at.clone().setY(at.y + h)))); // 발~머리 어디든 십자선에 걸리면
+      if (along > 0 && along < best && near < 0.6) [best, foe] = [along, b.f];
+    }
+    const hitGround = ahead.y < -0.01 ? -camera.position.y / ahead.y : Infinity;
+    const p = foe ? { ...lead(me, foe), y: foe.y + 1.1 } : ray.ray.at(Math.min(best, hitGround), new THREE.Vector3());
+    return [Math.atan2(p.x - me.x, p.z - me.z), aimAt(Math.max(1, Math.hypot(p.x - me.x, p.z - me.z)), p.y - chest)];
+  }
+  const yaw = Math.atan2(-Math.sin(turn.yaw), -Math.cos(turn.yaw)), bow = me.weapon === 'bow';
+  const reach = bow ? 26 : C.weapons[me.weapon as 'sword'].range + 1.2, cone = (bow ? 0.5 : 1.3) * (isTouch ? 1.6 : 1);
+  const target = fight.bots().map((b) => b.f).filter((f) => f.alive && Math.hypot(f.x - me.x, f.z - me.z) < reach && seeThrough(me, f, blocks)
+    && Math.abs(Math.atan2(Math.sin(Math.atan2(f.x - me.x, f.z - me.z) - yaw), Math.cos(Math.atan2(f.x - me.x, f.z - me.z) - yaw))) < cone)
+    .sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+  if (!target) return [yaw, aimAt(18, 0)];
+  const p = bow ? lead(me, target) : target;
+  return [Math.atan2(p.x - me.x, p.z - me.z), aimAt(Math.hypot(p.x - me.x, p.z - me.z), target.y + 1.1 - chest)];
+};
+// 꾸러미 줍기: 장비는 빈 자리면 바로 입는다
+const lootText = (l: Loot) => [...l.items.map((i) => itemName(i.kind, i.tier)), ...Object.entries(l.goods).map(([k, n]) => `${names[k]} ${n}`), ...(l.money ? [won(l.money)] : [])].join(' · ');
+const takeDrop = (d: Parameters<typeof pickUp>[0]) => {
+  const loot = pickUp(d, 'me', Date.now() / 1000);
+  if (!loot) return;
+  receive(farm, loot);
+  dress();
+  save();
+  sound.coin();
+  [message, messageLeft] = [`${ko.picked}: ${lootText(loot)}`, 3];
+};
+// 전투에서 일어난 일: 내 동작, 처치 보상(이지만), 쓰러짐, 처치 소식
+const feed = (text: string) => {
+  const line = el('div', text);
+  feedEl.prepend(line);
+  setTimeout(() => line.remove(), 6000);
+  while (feedEl.children.length > 4) feedEl.lastChild!.remove();
+};
+const onFight = (e: ReturnType<typeof fight.update>[number]) => {
+  if ((e.type === 'swing' || e.type === 'shoot' || e.type === 'roll') && e.who === 'me') play(e.type);
+  if (e.type === 'hit' && e.to === 'me') {
+    play('hurt');
+    hurtLeft = 0.35;
+  }
+  if (e.type !== 'kill') return;
+  // 노멀·하드의 봇은 입은 장비를 하나씩 반반 확률로 떨어뜨린다(봇 보상은 사람의 절반)
+  const bot = fight.fighter(e.to)!;
+  if (bot.bot && (place === 'normal' || place === 'hard') && bot.tier) {
+    const items = (bot.weapon === 'none' ? ['armor'] : [bot.weapon, 'armor']).filter(() => Math.random() < pvpCfg.botRate)
+      .map((kind) => ({ id: 'b', kind: kind as Loot['items'][number]['kind'], tier: bot.tier as 1, slots: [null, null, null] }));
+    if (items.length) fight.addDrop({ id: `${bot.id}${Date.now()}`, x: bot.x, z: bot.z, at: Date.now() / 1000, loot: { items, goods: {}, money: 0 }, taken: null });
+  }
+  const [from, to] = [fight.fighter(e.from)!, fight.fighter(e.to)!];
+  const nameOf = (f: typeof from) => (f.id === 'me' ? ko.me : f.name);
+  feed(`${nameOf(from)} ⚔ ${nameOf(to)}`);
+  if (e.to === 'me') {
+    play('die');
+    fight.down(farm.pvp);
+    const d = dropOnDeath(farm, place, fight.me, Date.now() / 1000, `me${Date.now()}`);
+    if (d) {
+      fight.addDrop(d);
+      dress();
+      [message, messageLeft] = [ko.dropped, 4];
+    }
+    save();
+  } else if (e.from === 'me' && place === 'easy') {
+    const t = Date.now() / 1000, before = farm.pvp.earned;
+    const pay = killReward(farm.pvp, to.name, t, { friend: isFriend(to.name), bot: to.bot, victimSpawnedAt: t - (fight.w.time - to.spawnedAt) });
+    farm.money += pay;
+    save();
+    if (pay) sound.coin();
+    message = pay ? `${to.name} ${ko.killed} +${won(pay)}` : `${to.name} ${ko.killed} · ${before >= 5000 ? ko.capped : ko.protected}`;
+    messageLeft = 2.5;
+  }
+};
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors });
+(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, fight });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
@@ -816,19 +927,40 @@ renderer.setAnimationLoop((t) => {
   // 화면에서 보는 쪽이 앞이 되게 돌린다
   const [sinY, cosY] = [Math.sin(turn.yaw), Math.cos(turn.yaw)];
   const input = { x: side * cosY + ahead * sinY, z: ahead * cosY - side * sinY };
+  // 움직임·점프·구르기·공격은 전투 규칙(shared/combat.ts) 하나로 계산한다. 공격은 PvP 섬에서만
+  const me = fight.me, fighting = isArena(place) && move > 0 && me.alive;
+  const aiming = fighting && me.weapon === 'bow' && keys.has('Mouse2');
+  const attack = fighting && (keys.has('Mouse0') || keys.has('Attack'));
+  if (input.x || input.z) fishing = null;
+  let face = player.rotation.y, aim = me.aim;
+  if (attack || aiming) [face, aim] = aimFor(aiming);
+  else if (input.x || input.z) face += Math.atan2(Math.sin(Math.atan2(input.x, input.z) - face), Math.cos(Math.atan2(input.x, input.z) - face)) * Math.min(1, cfg.player.turnSpeed * dt);
+  if (!voyage) [me.x, me.z] = [player.position.x, player.position.z];
+  [fight.w.limit, fight.w.blocks] = [limit, blocks];
+  Object.assign(me.input, { mx: input.x, mz: input.z, face, aim, attack, roll: rollNext && move > 0, jump: jumpNext && move > 0 });
+  jumpNext = rollNext = false;
+  for (const e of fight.update(dt, time)) onFight(e);
   if (!voyage) {
-    const p = step(player.position, input, dt, cfg.player.speed, limit, blocks, cfg.player.radius);
-    player.position.x = p.x;
-    player.position.z = p.z;
+    player.position.set(me.x, me.y, me.z);
+    player.rotation.y = me.face;
   }
-  if (input.x || input.z) {
-    fishing = null;
-    const yaw = Math.atan2(input.x, input.z);
-    const diff = Math.atan2(Math.sin(yaw - player.rotation.y), Math.cos(yaw - player.rotation.y));
-    player.rotation.y += diff * Math.min(1, cfg.player.turnSpeed * dt);
+  if (!me.alive) {
+    deadEl.hidden = false;
+    setText('dead', `${ko.down} · ${fight.left()}${ko.rise}`);
+    if (fight.rise()) {
+      play('stand');
+      deadEl.hidden = true;
+      [player.position.x, player.position.z] = [me.x, me.z];
+    }
   }
+  aimK += (+aiming - aimK) * Math.min(1, 12 * dt);
+  crossEl.hidden = !aiming;
+  hpEl.hidden = !isArena(place);
+  hpEl.style.setProperty('--hp', `${me.hp}%`);
+  setText('hpnum', `${ko.hp} ${me.hp}`);
+  hurtEl.style.opacity = String(Math.max(0, hurtLeft -= dt) * 2);
 
-  animate(dt, time, input.x || input.z || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing);
+  animate(dt, time, (input.x || input.z) && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);
@@ -836,7 +968,7 @@ renderer.setAnimationLoop((t) => {
   flyGulls(time);
   moveSail(time);
   puffs.update(dt, renderer.domElement.height * 1.0);
-  if (input.x || input.z) {
+  if ((input.x || input.z) && me.y === 0) {
     walked += dt * cfg.player.speed;
     if (walked > 0.75) {
       walked = 0;
@@ -862,10 +994,11 @@ renderer.setAnimationLoop((t) => {
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 22);
 
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
-  pivotTo.set(player.position.x + cosY * cfg.camera.shoulder, cfg.camera.lookHeight, player.position.z - sinY * cfg.camera.shoulder);
+  const shoulder = cfg.camera.shoulder * (1 + aimK * 0.8);
+  pivotTo.set(player.position.x + cosY * shoulder, cfg.camera.lookHeight + player.position.y * 0.5, player.position.z - sinY * shoulder);
   pivot.lerp(pivotTo, Math.min(1, cfg.camera.follow * dt));
   // 뒤에 오두막·가판대가 있으면 카메라를 바짝 당기지 않고 위로 들어 넘겨 본다(바짝 당기면 화면이 캐릭터 머리로 가득 찬다)
-  const full = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom;
+  const full = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (1 - 0.5 * aimK);
   // 카메라 크기만큼 굵게 본다: 가운데와 상하좌우 5줄 중 가장 가까이 막힌 곳
   const clearAt = (pitch: number) => {
     back.set(sinY * Math.cos(pitch), Math.sin(pitch), cosY * Math.cos(pitch));
@@ -946,13 +1079,16 @@ renderer.setAnimationLoop((t) => {
   const i = tileUnder();
   const st = stageOf(farm.tiles[i], now);
   const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting)
+    : fight.me.alive && fight.dropNear(places.range) ? `${ko.pick} · ${lootText(fight.dropNear(places.range)!.loot)}` // 꾸러미 위에서는 줍기 안내가 먼저
     : messageLeft > 0 ? message
-    : voyage ? ''
+    : voyage || !fight.me.alive ? ''
     : nearStall() ? ko.hintShop
-    : nearDock() ? `${ko.sail} ${ko.places[nearDock()!.to]}`
+    : nearDock() ? `${ko.sail} ${ko.places[nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}`
     : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(farm.tiles[i]!, st, now))
-    : atWaterEdge() ? ko.hintFish : '';
+    : atWaterEdge() ? ko.hintFish
+    : isArena(place) && !isTouch && fightTip > 0 ? ko.fightHint : '';
+  fightTip -= dt;
   const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) => `${names[id]} ${c}`).join(' · ');
   setText('money', `${ko.money} ${farm.money.toLocaleString()}${ko.won}`);
   setText('bag', bag && `${ko.bag} ${bag}`);

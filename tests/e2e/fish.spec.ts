@@ -44,6 +44,7 @@ test('초록 칸 밖에서 누르면 놓친다', async ({ page }) => {
   await expect(page.locator('#status')).toContainText('F: 낚시', { timeout: 20000 }); // 그래픽카드 없는 CI는 아주 느리다
   await page.keyboard.up('KeyS');
   await page.keyboard.press('KeyF');
+  await expect(page.locator('#status')).toContainText('입질을 기다리는 중'); // F가 처리된 다음 프레임까지 기다린다
   await page.evaluate(() => ((window as any).game.fishing().wait = 0));
   await expect(page.locator('#bar')).toBeVisible();
   await page.evaluate(() => new Promise<void>((done) => {
