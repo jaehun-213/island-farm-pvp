@@ -8,5 +8,6 @@
     1500,
     4000
   ],
-  "expandTiles": 8
+  "expandTiles": 8,
+  "margin": 1
 }

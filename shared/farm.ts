@@ -60,6 +60,16 @@ export function tileCoords(count: number) {
   return out.slice(0, count);
 }
 
+// 걷는 섬의 한 변(m). 밭 둘레로 늘 1칸 이상 남고, 땅을 살 때마다 반드시 커진다.
+// 밭의 바깥 테두리 r번째 줄은 r번에 나눠 채우므로, 다음 줄까지 늘어날 2m를 r로 나눠 조금씩 키운다
+export function islandSize(count: number) {
+  let r = (farm.size - 1) / 2;
+  while ((2 * r + 1) ** 2 < count) r++;
+  const inside = r > (farm.size - 1) / 2 ? (2 * r - 1) ** 2 : count - farm.expandTiles;
+  const bought = Math.ceil((count - inside) / farm.expandTiles);
+  return 2 * r + 1 + 2 * farm.margin + (2 * (bought - 1)) / r;
+}
+
 // 땅 확장: 단계별 가격을 내고 빈 칸 8개가 늘어난다
 export function expand(f: Farm) {
   const cost = farm.expandCosts[f.land];
