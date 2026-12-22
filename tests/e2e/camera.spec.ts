@@ -28,6 +28,7 @@ test('PC: 화면을 한 번 클릭하면 마우스가 고정되어 누르지 않
   await page.goto('/');
   const yaw = () => page.evaluate(() => (window as any).game.turn.yaw as number);
   const locked = () => page.evaluate(() => document.pointerLockElement === document.querySelector('canvas'));
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 }); // 느린 검사 서버에서 화면이 뜨기 전에 누르면 클릭 처리기가 아직 없다
   await page.mouse.click(400, 300);
   await expect.poll(locked).toBe(true);
   await moveLocked(page, 200); // 버튼을 누르지 않고 움직이기
