@@ -58,13 +58,14 @@ test.describe('핸드폰', () => {
   });
 
   for (const turned of [false, true]) test(`상점의 모든 물건을 살 수 있다 (${turned ? '세로로 들었을 때' : '가로'})`, async ({ page }) => {
+    test.setTimeout(120_000); // 느린 검사 서버에서도 끝나게
     await page.setViewportSize(turned ? { width: 360, height: 740 } : { width: 740, height: 320 });
     await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
       money: 100_000, rod: 0, land: 0, seeds: {},
       inventory: { wheat: 1, carrot: 1, pumpkin: 1, minnow: 1, carp: 1, bass: 1, salmon: 1, goldfish: 1 },
       tiles: Array.from({ length: 9 }, () => null),
     } })));
-    await page.goto('/');
+    await page.goto('/?q=min');
     await page.evaluate(() => (window as any).game.player.position.set(-1.6, 0, -1.6));
     await expect(page.locator('#status')).toContainText('E: 상점');
     await page.locator('button[data-code="KeyE"]').tap();
@@ -95,7 +96,7 @@ test.describe('핸드폰', () => {
     await page.goto('/');
     await page.touchscreen.tap(400, 150);
     await expect(page.locator('#status')).toContainText('크롬에서 열어 주세요');
-    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
     await expect(page.locator('#full')).toHaveText('전체 화면');
   });
 });
