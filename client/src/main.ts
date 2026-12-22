@@ -414,30 +414,47 @@ turnScreen();
 // 휴대폰은 손가락을 뗄 때만 전체 화면을 허락하므로 pointerup에서 요청하고, 될 때까지 다음 터치에 다시 해 본다
 const page = document.documentElement as HTMLElement & { webkitRequestFullscreen?(): Promise<void> };
 const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-const goFull = async () => {
+// 앱 안에서 연 화면(카카오톡·Claude 앱 등)은 전체 화면 요청이 '성공'해도 실제로는 주소창이 남는다. 화면 크기로 진짜인지 본다
+const reallyFull = () => {
+  const r = cfg.touch.fullRatio;
+  return !!document.fullscreenElement
+    && Math.min(innerWidth, innerHeight) >= Math.min(screen.width, screen.height) * r
+    && Math.max(innerWidth, innerHeight) >= Math.max(screen.width, screen.height) * r;
+};
+const goFull = async (): Promise<'ok' | 'fail' | 'fake'> => {
   try {
     await (page.requestFullscreen ? page.requestFullscreen({ navigationUI: 'hide' }) : page.webkitRequestFullscreen!());
   } catch {
-    return false;
+    return 'fail';
+  }
+  await new Promise((done) => setTimeout(done, cfg.touch.fullCheckMs)); // 화면 크기가 바뀔 때까지 기다린다
+  if (!reallyFull()) {
+    document.exitFullscreen().catch(() => {});
+    return 'fake';
   }
   try {
     await (screen.orientation as ScreenOrientation & { lock(o: string): Promise<void> }).lock('landscape');
   } catch {} // 가로 고정이 안 되는 기기는 돌린 화면 그대로
-  return true;
+  return 'ok';
 };
 const fullEl = document.getElementById('full')!;
 fullEl.textContent = ko.full;
 fullEl.hidden = installed;
 const firstTouch = async (e: Event) => {
-  if (e.target === fullEl || document.fullscreenElement || await goFull()) removeEventListener('pointerup', firstTouch);
+  if (e.target === fullEl || document.fullscreenElement) return removeEventListener('pointerup', firstTouch);
+  const got = await goFull();
+  if (got === 'fake') [message, messageLeft] = [ko.fullBlocked, 5];
+  if (got !== 'fail') removeEventListener('pointerup', firstTouch);
 };
 if (!installed) addEventListener('pointerup', firstTouch);
 fullEl.onclick = async () => {
   fullEl.blur();
-  if (document.fullscreenElement) return void document.exitFullscreen();
-  if (!await goFull()) [message, messageLeft] = [ko.fullBlocked, 5];
+  if (reallyFull()) return void document.exitFullscreen();
+  if (await goFull() !== 'ok') [message, messageLeft] = [ko.fullBlocked, 5];
 };
-document.addEventListener('fullscreenchange', () => (fullEl.textContent = document.fullscreenElement ? ko.fullOff : ko.full));
+const fullLabel = () => (fullEl.textContent = reallyFull() ? ko.fullOff : ko.full);
+document.addEventListener('fullscreenchange', fullLabel);
+addEventListener('resize', fullLabel);
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const qualityEl = document.getElementById('quality')!;

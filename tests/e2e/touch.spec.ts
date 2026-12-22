@@ -86,6 +86,17 @@ test.describe('핸드폰', () => {
     await expect.poll(full).toBe(false);
     await page.locator('#full').tap();
     await expect.poll(full).toBe(true);
+    await expect(page.locator('#full')).toHaveText('전체 화면 끄기');
+  });
+
+  test('앱 안 브라우저처럼 전체 화면이 가짜로 켜지면 끄고 크롬에서 열라고 알려 준다', async ({ page }) => {
+    // 주소창이 남아 화면보다 창이 작은 상황을 흉내 낸다
+    await page.addInitScript(() => Object.defineProperty(screen, 'width', { get: () => 2000 }));
+    await page.goto('/');
+    await page.touchscreen.tap(400, 150);
+    await expect(page.locator('#status')).toContainText('크롬에서 열어 주세요');
+    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+    await expect(page.locator('#full')).toHaveText('전체 화면');
   });
 });
 
