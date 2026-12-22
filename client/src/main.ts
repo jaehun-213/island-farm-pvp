@@ -163,16 +163,18 @@ layout();
 // 땅을 산 순간: 카메라가 올라가고, 섬이 넓어진 뒤 새 흙칸이 하나씩 솟는다
 const g = cfg.grow;
 const smooth = THREE.MathUtils.smoothstep;
-let growing: { at: number; from: number; old: number; stall: THREE.Vector3; done: number } | null = null;
+let growing: { at: number; from: number; old: number; stall: THREE.Vector3; done: number; skip: boolean } | null = null;
 const growIsland = () => {
   const [from, old, at] = [n, coords.length, stall.position.clone()];
   layout();
-  growing = { at: 0, from, old, stall: at, done: old };
+  growing = { at: 0, from, old, stall: at, done: old, skip: true };
   document.body.classList.add('growing');
   showGrow(0);
 };
 const showGrow = (dt: number) => {
   if (!growing) return 0;
+  // 섬을 새로 짓느라 걸린 시간은 장면 시간에 넣지 않는다(느린 PC에서 장면이 통째로 건너뛰어지던 문제)
+  if (growing.skip) [dt, growing.skip] = [0, false];
   growing.at = Math.min(1, growing.at + dt / g.seconds);
   const { at, from, old } = growing;
   const swell = smooth(at, g.swellFrom, g.swellTo);
