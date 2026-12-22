@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LITE } from './lite';
 import look from '../../../data/look.json';
 import { rng, shared, skyGLSL } from './common';
 
@@ -108,7 +109,7 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
 
   const uniforms = { uClouds: { value: target.texture }, uSpin: { value: 0 }, ...shared };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), new THREE.ShaderMaterial({
-    uniforms, side: THREE.BackSide, depthWrite: false,
+    uniforms, side: THREE.BackSide, defines: LITE ? { LITE: 1 } : {}, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform sampler2D uClouds; uniform float uSpin; uniform vec3 uSun; varying vec3 vD;
@@ -118,8 +119,12 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
         vec3 c = skyBase(d, uSun);
         float s = dot(d, uSun);
         vec2 cu = skyUv(d) + vec2(uSpin, 0.0), e = 1.3 / vec2(textureSize(uClouds, 0));
+        #ifdef LITE
+        vec4 cl = textureLod(uClouds, cu, 0.0);
+        #else
         vec4 cl = textureLod(uClouds, cu, 0.0) * 0.28 + 0.12 * (textureLod(uClouds, cu + vec2(e.x, 0.0), 0.0) + textureLod(uClouds, cu - vec2(e.x, 0.0), 0.0) + textureLod(uClouds, cu + vec2(0.0, e.y), 0.0) + textureLod(uClouds, cu - vec2(0.0, e.y), 0.0))
           + 0.06 * (textureLod(uClouds, cu + e, 0.0) + textureLod(uClouds, cu - e, 0.0) + textureLod(uClouds, cu + vec2(e.x, -e.y), 0.0) + textureLod(uClouds, cu + vec2(-e.x, e.y), 0.0));
+        #endif
         c += vec3(1.0, 0.86, 0.62) * smoothstep(0.99935, 0.9998, s) * 22.0;
         c = c * (1.0 - cl.a) + cl.rgb;
         gl_FragColor = vec4(c, 1.0);

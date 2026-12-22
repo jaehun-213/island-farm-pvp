@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LITE } from './lite';
 import look from '../../../data/look.json';
 import { shared, skyGLSL } from './common';
 
@@ -51,7 +52,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
   geo.setIndex(idx);
   const uniforms = { ...shared, uClouds: clouds.uClouds, uSpin: clouds.uSpin, uPattern: { value: pattern }, uLand: { value: null as THREE.Texture | null }, uLandSize: { value: 1 }, uLevel: { value: level }, uMirror: { value: null as THREE.Texture | null }, uMirrorOn: { value: 0 }, uMirrorMat: { value: new THREE.Matrix4() } };
   const mat = new THREE.ShaderMaterial({
-    uniforms, transparent: true, depthWrite: true, side: THREE.DoubleSide,
+    uniforms, defines: LITE ? { LITE: 1 } : {}, transparent: true, depthWrite: true, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
       uniform float uTime; uniform sampler2D uLand; uniform float uLandSize; uniform mat4 uMirrorMat; varying vec4 vM; varying vec3 vW; varying vec2 vP; varying float vH; varying float vAmp;
       ${waves}
@@ -81,8 +82,10 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         float d0 = shore(uLand, vP, uLandSize), b0 = 0.0;
         if (d0 < 25.0) {
           b0 = breaker(d0, vP, uTime);
+          #ifndef LITE
           sw.y += (breaker(shore(uLand, vP + vec2(0.3, 0.0), uLandSize), vP + vec2(0.3, 0.0), uTime) - b0) / 0.3;
           sw.z += (breaker(shore(uLand, vP + vec2(0.0, 0.3), uLandSize), vP + vec2(0.0, 0.3), uTime) - b0) / 0.3;
+          #endif
         }
         // 잔물결 세 겹
         vec2 g = ripple(vP, 0.035, vec2(0.006, 0.010)) * 0.34 + ripple(vP.yx, 0.09, vec2(-0.017, 0.013)) * 0.30 + ripple(vP, 0.31, vec2(0.035, -0.05)) * 0.20;

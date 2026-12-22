@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LITE, std } from './lite';
 import look from '../../../data/look.json';
 import palette from '../../../data/palette.json';
 import { bushModel, hutModel, beachBits, boatModel } from './props';
@@ -38,7 +39,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
 
   // 모래·풀밭 바닥
   const uniforms = { ...shared, uPattern: { value: pattern }, uLand: { value: null as THREE.Texture | null }, uLandSize: { value: 1 }, uLevel: { value: level } };
-  const ground = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+  const ground = std({ roughness: 0.95 });
   ground.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;');
@@ -73,7 +74,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, -0.42, 0.4, 0.05, 0.42, 0.4, 0.05, -0.25, 0.75, 0.17, 0.25, 0.75, 0.17, 0, 1, 0.34], 3));
   blade.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 7 }, () => [0, 1, 0.25]).flat(), 3));
   blade.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
-  const grassMat = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
+  const grassMat = std({ roughness: 0.85, side: THREE.DoubleSide });
   grassMat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
@@ -187,7 +188,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     const fl = spots.filter(([x, z, d]) => d < 0.2 && noise2(x * 2.3 + 90, z * 2.3) > 0.62).filter((_, i) => i % 38 === 0).slice(0, 120);
     flowers?.dispose();
     flowers = new THREE.InstancedMesh(flowerGeo, paintMat, Math.max(1, fl.length));
-    flowers.count = fl.length;
+    flowers.count = LITE ? Math.floor(fl.length / 3) : fl.length;
     fl.forEach(([x, z], i) => {
       const s = 0.75 + r() * 0.6;
       m.compose(new THREE.Vector3(x, 0, z), q.setFromEuler(e.set((r() - 0.5) * 0.4, r() * 6, (r() - 0.5) * 0.4)), new THREE.Vector3(s, s, s));
@@ -228,7 +229,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     put(boat, -h - 1.75, h * 0.02 - 0.3, 0.5, 1, shape.height(-h - 1.75, h * 0.02 - 0.3) + 0.12);
     boat.rotation.z = 0.12;
     const br = rng(71);
-    for (let i = 0, k = 0; i < 900 && k < 46; i++) {
+    for (let i = 0, k = 0; i < 900 && k < (LITE ? 12 : 46); i++) {
       const [x, z] = [(br() * 2 - 1) * (h + 3), (br() * 2 - 1) * (h + 3)];
       const d = shape.edge(x, z);
       if (d < 0.72 || d > 1.22) continue;
@@ -245,7 +246,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
 };
 
 const makeRock = () => {
-  const g = new THREE.IcosahedronGeometry(1, 7);
+  const g = new THREE.IcosahedronGeometry(1, LITE ? 3 : 7);
   const p = g.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -303,7 +304,7 @@ const makePalm = (seed: number, H: number, lean: number) => {
       return new THREE.Vector3(Math.cos(ang) * out, up * len * t * 0.75 - 1.25 * t * t * (1.0 - up * 0.25), Math.sin(ang) * out);
     };
     const pos: number[] = [], cs: THREE.Color[] = [], sw: number[] = [];
-    const M = 24;
+    const M = LITE ? 13 : 24;
     const side = new THREE.Vector3(-Math.sin(ang), 0, Math.cos(ang));
     const isDry = f === F - 1;
     for (let i = 1; i <= M; i++) {
@@ -314,7 +315,7 @@ const makePalm = (seed: number, H: number, lean: number) => {
         const dir = side.clone().multiplyScalar(sgn).addScaledVector(fwd, 0.65).normalize();
         const mid = c0.clone().addScaledVector(dir, L * 0.5).add(new THREE.Vector3(0, -0.03 - 0.03 * r(), 0));
         const tip = c0.clone().addScaledVector(dir, L).add(new THREE.Vector3(0, -0.20 - 0.12 * r(), 0));
-        const w = fwd.clone().multiplyScalar(0.034);
+        const w = fwd.clone().multiplyScalar(LITE ? 0.055 : 0.034);
         const [a, b, m1, m2] = [c0.clone().sub(w), c0.clone().add(w), mid.clone().sub(w), mid.clone().add(w)];
         for (const [v, k] of [[a, 0], [b, 0], [m1, 0.5], [b, 0], [m2, 0.5], [m1, 0.5], [m1, 0.5], [m2, 0.5], [tip, 1]] as [THREE.Vector3, number][]) {
           pos.push(v.x, v.y, v.z);
@@ -338,7 +339,7 @@ const makePalm = (seed: number, H: number, lean: number) => {
 
 // 먼 섬: 산 모양 땅을 수평선에 세운다. 안개가 섞여 멀어 보인다
 export const createFarIslands = (scene: THREE.Scene, detail: number) => {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  const mat = std({ vertexColors: true, roughness: 1 });
   const make = (x: number, z: number, R: number, H: number, seed: number) => {
     const N = Math.round(110 * detail);
     const g = new THREE.PlaneGeometry(R * 2, R * 2, N, N).rotateX(-Math.PI / 2);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LITE, std } from './look/lite';
 import ko from '../../lang/ko.json';
 import palette from '../../data/palette.json';
 import cfg from '../../data/scene.json';
@@ -15,9 +16,10 @@ import { join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
 import { createFarIslands, createLand, type Shape } from './look/land';
-import { createGulls, createPlayer, cropModel, soilGeometry, soilMaterial, stallModel } from './look/models';
+import { createGulls, cropModel, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { createSail } from './look/props';
 import { createMotes, createPuffs, createSound } from './look/fx';
+import { type Armor, createPlayer, fishModel, type Weapon } from './look/character';
 import { createView, pickLevel } from './look/view';
 
 declare const __VERSION__: string;
@@ -37,7 +39,7 @@ const setText = (id: string, text: string) => {
   if (el.textContent !== text) el.textContent = text;
 };
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: !LITE, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
@@ -68,20 +70,19 @@ scene.add(sun, sun.target);
 const fill = new THREE.DirectionalLight(0xd8e4ff, look.fillPower); // 역광이라 어두운 앞면을 살려 주는 보조 조명
 fill.position.set(0.5, 0.7, 1);
 scene.add(fill);
+if (LITE) scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x8a8060, 1.5)); // 가벼운 모드에는 하늘빛 주변광이 없어 대신한다
 for (const l of [sun, fill]) l.layers.enable(1);
 
 const flat = new Map<Color, THREE.MeshStandardMaterial>();
 const mesh = (geo: THREE.BufferGeometry, c: Color) => {
-  if (!flat.has(c)) flat.set(c, new THREE.MeshStandardMaterial({ color: palette[c], roughness: 0.5 }));
+  if (!flat.has(c)) flat.set(c, std({ color: palette[c], roughness: 0.5 }));
   const m = new THREE.Mesh(geo, flat.get(c)!);
   m.castShadow = m.receiveShadow = true;
   return m;
 };
 const geos = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(1, 14, 10) };
-const { root: player, animate } = createPlayer(); // 키 1.8m
+const { root: player, animate, play } = createPlayer(scene); // 키 1.8m
 player.rotation.y = Math.PI; // 처음엔 카메라 반대쪽(앞)을 본다
-player.traverse((o) => o.layers.enable(1));
-scene.add(player);
 
 // 밭: 브라우저에 저장. 심은 시각을 저장하므로 닫아 둔 동안에도 자란다
 const SAVE_KEY = 'island-farm';
@@ -154,10 +155,10 @@ const rod = solid(join([
   { g: new THREE.CylinderGeometry(0.007, 0.018, fx.rodLength, 8), c: '#8a5a30' },
   { g: new THREE.CylinderGeometry(0.024, 0.026, 0.26, 10), c: '#d9b98a', p: [0, -fx.rodLength / 2 + 0.05, 0] },
   { g: new THREE.CylinderGeometry(0.045, 0.045, 0.05, 14), c: '#3b3b3b', p: [0, -fx.rodLength / 2 + 0.24, 0.045], r: [0, 0, Math.PI / 2] },
-]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
+]), std({ vertexColors: true, roughness: 0.5 }));
 rod.position.y = fx.rodLength / 2;
 const rodPivot = new THREE.Group();
-rodPivot.position.set(-0.24, 0.62, 0.3); // 두 손 사이
+rodPivot.position.set(0.02, 0.80, 0.36); // 두 손 사이
 rodPivot.rotation.x = Math.PI / 4;
 rodPivot.add(rod);
 const rodTip = new THREE.Object3D();
@@ -210,10 +211,15 @@ const pressFish = () => {
     message = `${ko.fishCaught} ${names[id]}`;
     sound.splash();
     sound.caught();
+    const fish = fishModel(id);
+    fish.scale.setScalar(1.15);
+    player.rotation.y = turn.yaw; // 카메라를 보며 자랑한다
+    play('catch', fish);
     puffs.burst({ at: bobber.position, count: 60, color: '#dff4ff', size: 0.07, speed: 1.3, up: 3.1, life: 0.9, gravity: 8 });
   } else {
     message = ko.fishMissed;
     sound.missed();
+    play('miss');
   }
   messageLeft = fishCfg.messageSeconds;
   fishing = null;
@@ -288,14 +294,17 @@ const press = (code: string) => {
   else if (code === 'KeyE' && harvest(farm, i, Date.now())) {
     save();
     sound.harvest();
+    play('harvest', cropPrize(farm.tiles[i]!.crop));
     const at = new THREE.Vector3(coords[i][0], 0.35, coords[i][1]);
     puffs.burst({ at, count: 34, color: { wheat: '#ffd75e', carrot: '#ff9a3c', pumpkin: '#ff8a2a' }[farm.tiles[i]!.crop], size: 0.075, speed: 1.5, up: 2.6, life: 0.85, gravity: 6, spread: 0.6 });
     puffs.burst({ at, count: 14, color: '#8fcf4f', size: 0.06, speed: 1.2, up: 2.0, life: 0.8, gravity: 5, spread: 0.6 });
   } else if (code === 'KeyE' && plant(farm, i, seed, Date.now())) {
     save();
+    play('plant');
     dust(i);
   } else if (code === 'KeyR' && plow(farm, i)) {
     save();
+    play('plow');
     dust(i);
   }
 };
@@ -354,7 +363,8 @@ const qualityEl = document.getElementById('quality')!;
 const view = createView(renderer, scene, camera, (l) => {
   const q = look.quality[l];
   qualityEl.textContent = `${ko.graphics}: ${ko.quality[l]}`;
-  sun.shadow.mapSize.setScalar(q.shadow);
+  sun.castShadow = q.shadow > 0;
+  sun.shadow.mapSize.setScalar(q.shadow || 1);
   sun.shadow.map?.dispose();
   sun.shadow.map = null;
   land.setGrass(q.grass);
@@ -402,6 +412,15 @@ const slots = cropIds.map((c, i) => {
   return b;
 });
 
+// ?lineup: 장비 3등급과 무기를 입힌 모습을 나란히 세워 본다(개발 확인용)
+const lineup = new URLSearchParams(location.search).has('lineup')
+  ? ([[1, 'sword', '#f2b52c'], [2, 'bow', '#4f8fe0'], [3, 'sword', '#a46be0']] as [Armor, Weapon, string][]).map(([armor, weapon, color], i) => {
+    const p = createPlayer(scene, { armor, weapon, color });
+    p.root.position.set((i + 1) * 0.95 - 1.9, 0, 1.4);
+    return p;
+  })
+  : [];
+
 const loadEl = document.getElementById('loading')!;
 const loadBar = document.getElementById('loadbar')!;
 let ready = 0, walked = 0, sprayIn = 1;
@@ -446,7 +465,7 @@ const ray = new THREE.Ray(), hitAt = new THREE.Vector3();
 const pivot = new THREE.Vector3(0, cfg.camera.lookHeight, 0), pivotTo = new THREE.Vector3(), back = new THREE.Vector3();
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-Object.assign(window, { game: { player, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1 } });
+Object.assign(window, { game: { player, play, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1 } });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
@@ -476,7 +495,8 @@ renderer.setAnimationLoop((t) => {
     player.rotation.y += diff * Math.min(1, cfg.player.turnSpeed * dt);
   }
 
-  animate(dt, time, input.x || input.z ? 1 : 0, !!fishing);
+  animate(dt, time, input.x || input.z ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing);
+  for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);
   sky.uniforms.uSpin.value = time * 0.00025;

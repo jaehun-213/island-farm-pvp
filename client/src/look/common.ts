@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { std } from './lite';
 import look from '../../../data/look.json';
 
 // 모든 셰이더가 같이 쓰는 값(시간, 해, 플레이어 위치)
@@ -143,7 +144,7 @@ vec3 windAt(vec3 w, float t){
 }`;
 // 물체용 재질 하나: 색은 정점에서, 잎은 빛이 살짝 비쳐 보인다
 export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0) => {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, ...opts });
+  const m = std({ vertexColors: true, roughness: 0.82, ...opts });
   const hook = (withGlow: boolean) => (s: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader

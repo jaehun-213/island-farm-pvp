@@ -68,13 +68,13 @@
       "mirror": 0
     },
     "min": {
-      "pixelRatio": 0.4,
+      "pixelRatio": 0.33,
       "msaa": 0,
       "post": false,
       "grass": 0.04,
       "sky": 512,
       "cloudSteps": 8,
-      "shadow": 256,
+      "shadow": 0,
       "detail": 0.22,
       "mirror": 0
     }

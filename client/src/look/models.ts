@@ -1,12 +1,13 @@
 import * as THREE from 'three';
+import { LITE, seg, std } from './lite';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import palette from '../../../data/palette.json';
 import { fbm, join, paint, rng, solid, type Bit } from './common';
 
-const sphere = (d = 18) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
+const sphere = (n = 18, d = seg(n)) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
 const capsule = (r: number, l: number) => new THREE.CapsuleGeometry(r, l, 6, 14);
-const rbox = (x: number, y: number, z: number, r = 0.03) => new RoundedBoxGeometry(x, y, z, 3, r);
-const cyl = (a: number, b: number, h: number, s = 12) => new THREE.CylinderGeometry(a, b, h, s);
+const rbox = (x: number, y: number, z: number, r = 0.03) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 3, r);
+const cyl = (a: number, b: number, h: number, s = 12) => new THREE.CylinderGeometry(a, b, h, seg(s, 3));
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const main = paint();
 const leafy = paint({ roughness: 0.62, side: THREE.DoubleSide }, 0.5);
@@ -14,7 +15,7 @@ const leafy = paint({ roughness: 0.62, side: THREE.DoubleSide }, 0.5);
 // 잎 한 장: 가운데가 접힌 뾰족한 잎
 const leaf = (len: number, w: number, droop: number) => {
   const pos: number[] = [];
-  const N = 5;
+  const N = LITE ? 2 : 5;
   const at = (i: number, s: number) => {
     const t = i / N;
     const ww = w * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) * s;
@@ -31,7 +32,7 @@ const leaf = (len: number, w: number, droop: number) => {
 
 // 흙칸: 고랑과 이랑
 export const soilGeometry = () => {
-  const g = new THREE.PlaneGeometry(1, 1, 40, 40).rotateX(-Math.PI / 2);
+  const g = new THREE.PlaneGeometry(1, 1, seg(40), seg(40)).rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   const c = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
@@ -47,7 +48,7 @@ export const soilGeometry = () => {
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return g;
 };
-export const soilMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+export const soilMaterial = std({ vertexColors: true, roughness: 0.95 });
 
 // 작물: 새싹, 자라는 중, 다 자람
 const cropGeos = new Map<string, THREE.BufferGeometry>();
@@ -76,7 +77,7 @@ const cropBits = (crop: string, stage: number): Bit[] => {
       const [tx, tz] = [Math.cos(a) * tilt * h, Math.sin(a) * tilt * h];
       bits.push({ g: cyl(0.006, 0.009, h, 4), c: stem, p: [gx + tx / 2, h / 2, gz + tz / 2], r: [tz / h, 0, -tx / h], sway: rise(0.10) });
       bits.push({ g: leaf(h * 0.55, 0.018, h * 0.3), c: stem.clone().lerp(green(0.4), ripe ? 0.25 : 0.5), p: [gx, h * 0.25, gz], r: [0, r() * 6, 0], sway: rise(0.12) });
-      if (ripe) for (let k = 0; k < 5; k++) for (const s of [-1, 1])
+      if (ripe) for (let k = 0; k < 5; k++) for (const s of LITE ? [0] : [-1, 1])
         bits.push({ g: new THREE.OctahedronGeometry(1, 0), c: head.clone().multiplyScalar(0.8 + r() * 0.35), s: [0.014, 0.027, 0.012], p: [gx + tx + s * 0.012 * Math.cos(a), h + k * 0.027, gz + tz + s * 0.012 * Math.sin(a)], r: [0, a, s * 0.35], sway: rise(0.10) });
     });
   } else if (crop === 'carrot') {
@@ -112,7 +113,7 @@ const cropBits = (crop: string, stage: number): Bit[] => {
       bits.push({ g: cyl(0.008, 0.012, h, 5), c: green(0.4), p: [x, h / 2, z] });
     }
     if (big) for (const [x, z, s, ry] of [[-0.02, 0.02, 0.27, 0.3], [0.29, 0.25, 0.14, 1.2]]) {
-      const g = new THREE.SphereGeometry(1, 48, 24);
+      const g = new THREE.SphereGeometry(1, LITE ? 20 : 48, LITE ? 8 : 24);
       const p = g.attributes.position;
       for (let k = 0; k < p.count; k++) {
         const t = Math.atan2(p.getZ(k), p.getX(k)), y = p.getY(k);
@@ -174,118 +175,24 @@ export const stallModel = () => {
   return solid(join(bits), main);
 };
 
-// 캐릭터: 부위를 관절별로 나눠 걷는 동작을 준다
-export const createPlayer = () => {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  const add = (parent: THREE.Object3D, bits: Bit[], x = 0, y = 0, z = 0) => {
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-    g.add(solid(join(bits), main));
-    parent.add(g);
-    return g;
-  };
-  const [skin, shirt, pants, shoe, hair] = [C('#f6b98c'), C('#e06a4e'), C('#46536b'), C('#5a3a26'), C(palette.hair)];
-  const leg = (s: number) => add(body, [
-    { g: capsule(0.098, 0.2), c: pants, p: [0, -0.17, 0] },
-    { g: cyl(0.108, 0.112, 0.055, 14), c: pants.clone().multiplyScalar(1.35), p: [0, -0.31, 0] },
-    { g: sphere(16), c: shoe, s: [0.1, 0.075, 0.15], p: [0, -0.405, 0.035] },
-    { g: rbox(0.19, 0.035, 0.28, 0.015), c: '#33221a', p: [0, -0.452, 0.035] },
-  ], s * 0.115, 0.47, 0);
-  const legs = [leg(-1), leg(1)];
-  const torso = add(body, [
-    { g: capsule(0.205, 0.2), c: shirt, s: [1.08, 1, 0.84], p: [0, 0.29, 0] },
-    { g: capsule(0.212, 0.06), c: pants, s: [1.08, 0.92, 0.88], p: [0, 0.13, 0] },
-    { g: rbox(0.25, 0.2, 0.05, 0.03), c: pants, p: [0, 0.34, 0.165], r: [-0.1, 0, 0] },
-    { g: rbox(0.13, 0.08, 0.02, 0.012), c: pants.clone().multiplyScalar(1.3), p: [0, 0.35, 0.195], r: [-0.1, 0, 0] },
-    ...[-1, 1].flatMap((s): Bit[] => [
-      { g: new THREE.TorusGeometry(0.175, 0.024, 8, 22, Math.PI), c: pants, s: [1, 1.05, 1.6], p: [s * 0.1, 0.345, -0.005], r: [0, Math.PI / 2, 0] },
-      { g: rbox(0.05, 0.19, 0.025, 0.01), c: pants, p: [s * 0.1, 0.25, -0.172] },
-      { g: sphere(8), c: palette.wheat, s: 0.018, p: [s * 0.09, 0.42, 0.185] },
-    ]),
-    { g: cyl(0.07, 0.08, 0.08, 14), c: skin, p: [0, 0.53, 0] },
-  ], 0, 0.47, 0);
-  const arm = (s: number) => {
-    const a = add(torso, [
-      { g: sphere(16), c: shirt, s: [0.085, 0.09, 0.085], p: [0, 0, 0] },
-      { g: capsule(0.068, 0.1), c: shirt, p: [0, -0.08, 0] },
-      { g: cyl(0.074, 0.078, 0.03, 14), c: shirt.clone().multiplyScalar(0.8), p: [0, -0.165, 0] },
-      { g: capsule(0.052, 0.13), c: skin, p: [0, -0.24, 0] },
-      { g: sphere(14), c: skin, s: [0.064, 0.07, 0.066], p: [0, -0.36, 0.005] },
-    ], s * 0.255, 0.43, 0);
-    a.rotation.z = s * 0.2;
-    return a;
-  };
-  const arms = [arm(-1), arm(1)];
-  const straw = (x: number, y: number, z: number) => {
-    const d = Math.hypot(x, z);
-    return C('#f3c566').lerp(C('#cf9238'), 0.5 + 0.5 * Math.sin(d * 120 + y * 60));
-  };
-  const brim = new THREE.CylinderGeometry(0.5, 0.5, 0.022, 48, 8);
-  { // 살짝 물결치는 챙
-    const ring = new THREE.RingGeometry(0.2, 0.52, 56, 8).rotateX(-Math.PI / 2);
-    const p = ring.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const [x, z] = [p.getX(i), p.getZ(i)], d = Math.hypot(x, z), a = Math.atan2(z, x);
-      p.setY(i, -0.25 * (d - 0.2) * (d - 0.1) * 2 + 0.018 * Math.sin(a * 3 + 1) * (d / 0.5));
-    }
-    const under = ring.clone();
-    const ix = under.index!;
-    for (let i = 0; i < ix.count; i += 3) { const t = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, t); }
-    under.translate(0, -0.018, 0);
-    ring.computeVertexNormals();
-    under.computeVertexNormals();
-    brim.userData = { ring, under };
+// 수확할 때 머리 위로 들어 보이는 작물 하나
+export const cropPrize = (crop: string) => {
+  const bits: Bit[] = [];
+  if (crop === 'wheat') for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * 6.283, t = i ? 0.22 : 0;
+    const [dx, dz] = [Math.cos(a) * t, Math.sin(a) * t];
+    bits.push({ g: cyl(0.006, 0.006, 0.34, 5), c: '#c99a3c', p: [dx * 0.17, 0, dz * 0.17], r: [dz, 0, -dx] });
+    for (let k = 0; k < 5; k++) for (const s of [-1, 1]) bits.push({ g: new THREE.OctahedronGeometry(1, 0), c: palette.wheat, s: [0.017, 0.03, 0.014], p: [dx * (0.36 + k * 0.03) + s * 0.014, 0.17 + k * 0.03, dz * (0.36 + k * 0.03)], r: [dz, a, -dx + s * 0.3] });
+  } else if (crop === 'carrot') {
+    bits.push({ g: new THREE.LatheGeometry([[0, -0.2], [0.02, -0.17], [0.05, -0.05], [0.066, 0.05], [0.05, 0.09], [0, 0.1]].map(([x, y]) => new THREE.Vector2(x, y)), 18), c: (_x, y) => C(palette.orange).multiplyScalar(0.9 + 0.16 * Math.sin(y * 110)) });
+    for (let i = 0; i < 9; i++) bits.push({ g: leaf(0.22, 0.026, 0.05), c: C(palette.grassDark).lerp(C('#a6d64a'), (i % 3) * 0.25), p: [0, 0.08, 0], r: [-0.5, i * 0.7, 0] });
+  } else {
+    const g = new THREE.SphereGeometry(1, LITE ? 20 : 48, LITE ? 8 : 24), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) { const rib = 1 - 0.13 * Math.abs(Math.cos(Math.atan2(p.getZ(k), p.getX(k)) * 5)) ** 6; p.setXYZ(k, p.getX(k) * rib, p.getY(k) * 0.78, p.getZ(k) * rib); }
+    g.computeVertexNormals();
+    bits.push({ g, c: palette.orange, s: 0.19 }, { g: cyl(0.02, 0.034, 0.09, 7), c: '#6d7a34', p: [0, 0.17, 0], r: [0.2, 0, 0.25] });
   }
-  const clump = (x: number, y: number, z: number, s: [number, number, number], rz = 0, rx = 0): Bit => ({ g: sphere(14), c: hair.clone().multiplyScalar(0.9 + ((x * 7.3 + z * 3.1 + 9) % 1) * 0.35), s, p: [x, y, z], r: [rx, 0, rz] });
-  const head = add(torso, [
-    { g: sphere(32), c: skin, s: [0.315, 0.3, 0.295], p: [0, 0.27, 0] },
-    { g: sphere(12), c: skin, s: [0.055, 0.07, 0.045], p: [-0.312, 0.25, 0] },
-    { g: sphere(12), c: skin, s: [0.055, 0.07, 0.045], p: [0.312, 0.25, 0] },
-    { g: sphere(10), c: C('#ee9f74'), s: [0.032, 0.026, 0.03], p: [0, 0.235, 0.297] },
-    ...[-1, 1].flatMap((s): Bit[] => [
-      { g: sphere(16), c: '#1d1613', s: [0.036, 0.052, 0.02], p: [s * 0.115, 0.275, 0.273], r: [0, s * 0.35, 0] },
-      { g: sphere(8), c: '#ffffff', s: [0.012, 0.015, 0.008], p: [s * 0.115 + 0.013, 0.295, 0.293] },
-      { g: sphere(12), c: '#f08d72', s: [0.05, 0.03, 0.012], p: [s * 0.185, 0.2, 0.226], r: [0, s * 0.65, 0] },
-      { g: capsule(0.009, 0.05), c: hair, p: [s * 0.115, 0.352, 0.27], r: [0, 0, Math.PI / 2 + s * 0.12] },
-    ]),
-    { g: new THREE.TorusGeometry(0.045, 0.009, 6, 14, Math.PI), c: '#a8483a', p: [0, 0.18, 0.279], r: [-0.25, 0, Math.PI] },
-    // 머리카락: 뭉치를 겹쳐 결을 만든다
-    { g: sphere(28), c: hair, s: [0.328, 0.29, 0.31], p: [0, 0.32, -0.035] },
-    ...Array.from({ length: 11 }, (_, i): Bit => {
-      const a = Math.PI * (0.02 + (i / 10) * 0.96);
-      return clump(Math.cos(a) * 0.285, 0.17 - Math.sin(a) * 0.055 + (i % 2) * 0.02, -Math.sin(a) * 0.255 - 0.015, [0.078, 0.13, 0.07], Math.cos(a) * 0.2);
-    }),
-    ...[-0.2, -0.09, 0.03, 0.14, 0.22].map((x, i) => clump(x, 0.42 - Math.abs(x) * 0.2, 0.225 - Math.abs(x) * 0.25, [0.075, 0.065, 0.06], (i - 2) * 0.35, 0.4)),
-  ], 0, 0.52, 0);
-  const hat = add(head, [
-    { g: brim.userData.ring, c: straw },
-    { g: brim.userData.under, c: (x, y, z) => straw(x, y, z).multiplyScalar(0.75) },
-    { g: new THREE.SphereGeometry(0.262, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), c: straw, s: [1, 0.86, 1] },
-    { g: cyl(0.266, 0.27, 0.06, 32), c: '#c23e33', p: [0, 0.035, 0] },
-  ], 0, 0.445, -0.03);
-  hat.rotation.x = -0.13;
-
-  let phase = 0, blend = 0, cast = 0;
-  const animate = (dt: number, t: number, moving: number, fishing: boolean) => {
-    blend += (moving - blend) * Math.min(1, dt * 10);
-    cast += (+fishing - cast) * Math.min(1, dt * 9);
-    phase += dt * 11 * blend;
-    const s = Math.sin(phase);
-    legs[0].rotation.x = s * 0.75 * blend;
-    legs[1].rotation.x = -s * 0.75 * blend;
-    arms[0].rotation.x = -s * 0.7 * blend * (1 - cast) - 1.05 * cast;
-    arms[1].rotation.x = s * 0.7 * blend * (1 - cast) - 0.85 * cast;
-    arms[1].rotation.z = 0.2 - 0.55 * cast;
-    body.position.y = Math.abs(Math.cos(phase)) * 0.045 * blend;
-    torso.rotation.z = Math.cos(phase) * 0.035 * blend;
-    torso.rotation.x = 0.07 * blend;
-    torso.scale.y = 1 + Math.sin(t * 2.1) * 0.008;
-    head.rotation.x = Math.sin(t * 1.05) * 0.025 - 0.05 * blend;
-    head.rotation.y = Math.sin(t * 0.43) * 0.13 * (1 - blend) * (1 - cast);
-  };
-  return { root, animate };
+  return solid(join(bits), main);
 };
 
 // 갈매기

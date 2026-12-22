@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LITE, seg, std } from './lite';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import palette from '../../../data/palette.json';
 import { join, paint, rng, solid, type Bit } from './common';
@@ -6,14 +7,14 @@ import { join, paint, rng, solid, type Bit } from './common';
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const main = paint({ side: THREE.DoubleSide });
 const leafy = paint({ roughness: 0.55, side: THREE.DoubleSide }, 0.45);
-const lamp = new THREE.MeshStandardMaterial({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: 2.6 });
+const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: 2.6 });
 const cache = new Map<string, THREE.BufferGeometry>();
 const once = (key: string, make: () => Bit[]) => {
   if (!cache.has(key)) cache.set(key, join(make()));
   return cache.get(key)!;
 };
-const cyl = (a: number, b: number, h: number, s = 8) => new THREE.CylinderGeometry(a, b, h, s);
-const box = (x: number, y: number, z: number, r = 0.015) => new RoundedBoxGeometry(x, y, z, 2, r);
+const cyl = (a: number, b: number, h: number, s = 8) => new THREE.CylinderGeometry(a, b, h, seg(s));
+const box = (x: number, y: number, z: number, r = 0.015) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
 
 // 초가지붕 오두막
 export const hutModel = () => {
@@ -53,13 +54,13 @@ export const hutModel = () => {
       const t = k / rows, y = base + (top - base) * t;
       const [hx, hz] = [halfX * (1 - t * 0.66), halfZ * (1 - t * 0.98)];
       const ring: [number, number, number][] = [];
-      const step = 0.085;
+      const step = LITE ? 0.16 : 0.085;
       for (let x = -hx; x <= hx; x += step) ring.push([x, hz, 0], [x, -hz, Math.PI]);
       for (let z = -hz; z <= hz; z += step) ring.push([hx, z, Math.PI / 2], [-hx, z, -Math.PI / 2]);
       for (const [x, z, a] of ring) {
         const slope = Math.abs(Math.sin(a)) > 0.5 ? 0.72 : 0.86;
         const len = 0.40 + r() * 0.1;
-        const straw = new THREE.ConeGeometry(0.075, len, 5, 1, true);
+        const straw = new THREE.ConeGeometry(LITE ? 0.13 : 0.075, len, 5, 1, true);
         straw.translate(0, -len / 2 + 0.05, 0);
         straw.rotateX(-slope + (r() - 0.5) * 0.12);
         bits.push({ g: straw, c: C('#f6cf80').lerp(C('#bd8745'), r() * 0.75).multiplyScalar(0.82 + t * 0.25), p: [x + (r() - 0.5) * 0.03, y + 0.07 + (r() - 0.5) * 0.04, z], r: [0, a, 0], sway: 0.0015 });
@@ -94,7 +95,7 @@ export const bushModel = (kind: number) => solid(once(`bush${kind}`, () => {
     g.computeVertexNormals();
     return g;
   };
-  const n = 150;
+  const n = LITE ? 60 : 150;
   for (let i = 0; i < n; i++) {
     const y = r(), a = r() * 6.283, R = 0.42 * Math.sqrt(1 - (y * 0.85) ** 2) * (0.8 + r() * 0.25);
     const [x, z, h] = [Math.cos(a) * R, Math.sin(a) * R, 0.06 + y * 0.5];
@@ -134,7 +135,7 @@ export const beachBits = (kind: number) => solid(once(`beach${kind}`, () => {
 export const boatModel = () => solid(once('boat', () => {
   const bits: Bit[] = [];
   const hull = (scale: number, flip: boolean) => {
-    const [U, V] = [32, 40];
+    const [U, V] = [seg(32), seg(40)];
     const pos: number[] = [], idx: number[] = [];
     for (let i = 0; i <= U; i++) for (let j = 0; j <= V; j++) {
       const t = (i / U) * 2 - 1, a = (j / V) * Math.PI;
