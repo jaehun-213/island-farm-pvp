@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LITE, std } from './lite';
 import look from '../../../data/look.json';
 import palette from '../../../data/palette.json';
@@ -113,7 +114,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
           outgoingLight += diffuseColor.rgb * uSunColor * vH * lit * vec3(0.95, 1.0, 0.35) * (0.18 + 0.75 * back); }
         #include <opaque_fragment>`);
   };
-  let grass: THREE.InstancedMesh | null = null, flowers: THREE.InstancedMesh | null = null;
+  let grass: THREE.InstancedMesh[] = [], flowers: THREE.InstancedMesh | null = null;
 
   const leafMat = paint({ roughness: 0.6, side: THREE.DoubleSide }, 0.55);
   const paintMat = paint();
@@ -128,7 +129,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   let grassKeep = 1;
   const setGrass = (k: number) => {
     grassKeep = k;
-    if (grass) grass.count = Math.floor(grass.userData.full * k);
+    for (const g of grass) g.count = Math.floor(g.userData.full * k);
   };
 
   // 섬이 커지는 장면: 새 섬을 예전 크기만큼 줄였다가 편다
@@ -138,8 +139,12 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   const rebuild = (n: number, clear: (x: number, z: number) => boolean, decor: Decor, lobes?: number[][]) => {
     const shape = islandShape(n, lobes);
     const size = n + B.margin * 2;
+    group.traverse((o) => { // 떠나온 섬의 모양과 글씨 그림을 그래픽 메모리에서 내린다(다시 쓰면 저절로 다시 올라간다)
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
+      o.geometry.dispose();
+      o.material.map?.dispose();
+    });
     group.clear();
-    terrain?.geometry.dispose();
     landTex?.dispose();
     // 높이와 해안까지 거리를 그림으로 저장해 물 셰이더가 얕은 곳을 안다
     const T = detail < 0.3 ? 128 : 256;
@@ -179,23 +184,31 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       if (d > 0.7 - 0.6 * r() + (lush - 0.5) * 0.5) continue;
       spots.push([x, z, d]);
     }
-    grass?.dispose();
-    grass = new THREE.InstancedMesh(blade, grassMat, spots.length);
-    grass.userData.full = spots.length;
+    // 풀은 구역별로 나눠, 화면 밖 구역은 그리지 않는다
+    for (const g of grass) g.dispose();
+    const cellOf = ([x, z]: [number, number, number]) => `${Math.floor(x / look.grass.cell)},${Math.floor(z / look.grass.cell)}`;
+    const cells = new Map<string, number>();
+    for (const s of spots) cells.set(cellOf(s), (cells.get(cellOf(s)) ?? 0) + 1);
+    const parts = new Map([...cells].map(([k, n]) => [k, Object.assign(new THREE.InstancedMesh(blade, grassMat, n), { count: 0, userData: { full: n } })]));
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
     spots.forEach(([x, z, d], i) => {
       const lush = noise2(x * 1.7 + 3, z * 1.7);
       const tall = look.grass.height * (0.55 + lush * 0.9) * (0.7 + r() * 0.6) * (d > 0.2 ? 0.8 : 1);
       m.compose(new THREE.Vector3(x, shape.height(x, z, d) - 0.01, z), q.setFromEuler(e.set((r() - 0.5) * 0.5, r() * 6.28, (r() - 0.5) * 0.5)), new THREE.Vector3(0.017 + r() * 0.012, tall, tall));
-      grass!.setMatrixAt(i, m);
+      const part = parts.get(cellOf(spots[i]))!, at = part.count++;
+      part.setMatrixAt(at, m);
       const t = noise2(x * 0.8 + 50, z * 0.8) * 0.7 + r() * 0.4;
       c.set(palette.grassDark).lerp(new THREE.Color(palette.grass), t).lerp(new THREE.Color(palette.wheat), Math.max(0, r() - 0.9) * 1.4 + (d > 0.3 ? 0.12 : 0));
-      grass!.setColorAt(i, c);
+      part.setColorAt(at, c);
     });
-    grass.receiveShadow = true;
-    grass.frustumCulled = false;
+    grass = [...parts.values()];
+    for (const g of grass) {
+      g.receiveShadow = true;
+      g.computeBoundingSphere();
+      g.boundingSphere!.radius += look.grass.height * 2; // 바람에 흔들리는 만큼
+      group.add(g);
+    }
     setGrass(grassKeep);
-    group.add(grass);
 
     // 들꽃
     const fl = spots.filter(([x, z, d]) => d < 0.2 && noise2(x * 2.3 + 90, z * 2.3) > 0.62).filter((_, i) => i % 38 === 0).slice(0, 120);
@@ -242,13 +255,53 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       put(beachBits(k % 5), x, z, br() * 6, 0.7 + br() * 0.7, shape.height(x, z, d) - 0.008);
       k++;
     }
-    // 큰 물체는 물에 비친다
-    group.traverse((o) => { if (o !== terrain && o !== grass && o !== flowers && o instanceof THREE.Mesh) o.layers.enable(1); });
+    // 큰 물체만 물에 비치고, 아주 작은 소품(조개·조약돌)은 그림자를 드리우지 않는다
+    group.updateMatrixWorld(true);
+    group.traverse((o) => {
+      if (o === terrain || o instanceof THREE.InstancedMesh || !(o instanceof THREE.Mesh)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const r = o.geometry.boundingSphere!.radius * o.matrixWorld.getMaxScaleOnAxis();
+      if (r > LOOK.mirrorSize) o.layers.enable(1);
+      if (r < LOOK.shadowSize) o.castShadow = false;
+    });
+    const moving = [...(made.boats ?? []), ...(made.flames ?? [])];
+    batch(group, new Set<THREE.Object3D>([terrain, ...(made.blockers ?? []), ...moving]));
+    for (const b of made.blockers ?? []) batch(b, new Set(moving)); // 건물은 카메라가 피해야 하므로 건물마다 따로 합친다
     // 파도가 부딪히는 바위: 물보라가 튀는 자리
     const wetRocks = rocks.filter(([x, z]) => shape.height(x, z) < level - 0.1).map(([x, z, s]) => new THREE.Vector3(x, level + s * 0.3, z));
     return { shape, tex: landTex, size, wetRocks, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], flames: made.flames ?? [] };
   };
   return { rebuild, setGrass, stretch };
+};
+
+const LOOK = look.batch;
+// 같은 재질의 소품을 구역별로 한 덩어리로 합쳐 한 번에 그린다(그리기 횟수가 줄어 핸드폰에서 빨라진다).
+// keep에 든 것(카메라가 피하는 건물, 떠나는 배, 흔들리는 불꽃)과 그 안쪽은 따로 둔다
+const batch = (group: THREE.Object3D, keep: Set<THREE.Object3D>) => {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert();
+  const kept = (o: THREE.Object3D | null): boolean => !!o && o !== group && (keep.has(o) || kept(o.parent));
+  const bins = new Map<string, THREE.Mesh[]>();
+  const at = new THREE.Vector3();
+  group.traverse((o) => {
+    if (o === group || !(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || Array.isArray(o.material) || kept(o)) return;
+    const g = o.geometry as THREE.BufferGeometry;
+    at.setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv);
+    const key = [o.material.uuid, o.castShadow, o.receiveShadow, o.layers.mask, !!g.index, Object.keys(g.attributes).sort().join(), Math.floor(at.x / LOOK.cell), Math.floor(at.z / LOOK.cell)].join('|');
+    bins.set(key, [...(bins.get(key) ?? []), o]);
+  });
+  const m = new THREE.Matrix4();
+  for (const list of bins.values()) {
+    if (list.length < 2) continue;
+    const merged = mergeGeometries(list.map((o) => o.geometry.clone().applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld))));
+    if (!merged) continue;
+    const [first] = list;
+    const one = new THREE.Mesh(merged, first.material);
+    Object.assign(one, { castShadow: first.castShadow, receiveShadow: first.receiveShadow, customDepthMaterial: first.customDepthMaterial });
+    one.layers.mask = first.layers.mask;
+    for (const o of list) o.removeFromParent();
+    group.add(one);
+  }
 };
 
 const makeRock = () => {

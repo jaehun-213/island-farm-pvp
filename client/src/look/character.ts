@@ -14,7 +14,7 @@ type V3 = [number, number, number];
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const v3 = (a: V3) => new THREE.Vector3(...a);
 const ball = (n = 20, d = seg(n)) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
-const rbox = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 3, r);
+const rbox = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
 const cyl = (a: number, b: number, h: number, s = 16) => new THREE.CylinderGeometry(a, b, h, seg(s));
 const turned = (pts: [number, number][], from = 0, len = Math.PI * 2, n = 30) =>
   new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(seg(22)), seg(n), from, len);

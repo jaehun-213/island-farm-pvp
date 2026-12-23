@@ -13,7 +13,7 @@ export const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensi
 const fire = std({ color: '#ffc04a', emissive: '#ff8a1a', emissiveIntensity: 2.4 });
 const flameCore = std({ color: '#fff0a0', emissive: '#ffd35a', emissiveIntensity: 3 });
 const cyl = (a: number, b: number, h: number, s = 10) => new THREE.CylinderGeometry(a, b, h, seg(s));
-const box = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
+const box = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 1, r);
 const ball = (n = 12) => new THREE.SphereGeometry(1, seg(n), Math.max(4, Math.round(seg(n) * 0.7)));
 
 // 나무 간판: 글자는 그림으로 그려 판에 붙인다

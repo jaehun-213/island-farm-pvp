@@ -14,7 +14,7 @@ const once = (key: string, make: () => Bit[]) => {
   return cache.get(key)!;
 };
 const cyl = (a: number, b: number, h: number, s = 8) => new THREE.CylinderGeometry(a, b, h, seg(s));
-const box = (x: number, y: number, z: number, r = 0.015) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
+const box = (x: number, y: number, z: number, r = 0.015) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 1, r);
 
 // 초가지붕 오두막
 export const hutModel = () => {

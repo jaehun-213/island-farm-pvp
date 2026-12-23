@@ -29,7 +29,8 @@
   "grass": {
     "perTile": 420,
     "max": 60000,
-    "height": 0.15
+    "height": 0.15,
+    "cell": 16
   },
   "wind": 1.0,
   "blob": {
@@ -84,6 +85,12 @@
       "mirror": 0
     }
   },
+  "batch": {
+    "cell": 24,
+    "mirrorSize": 0.6,
+    "shadowSize": 0.12
+  },
   "minFps": 42,
+  "holdSeconds": 3,
   "rays": 0.42
 }
