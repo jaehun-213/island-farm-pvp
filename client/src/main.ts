@@ -1205,8 +1205,8 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
 };
 const [skillsEl, chanceEl, pullEl] = ['skills', 'chance', 'pull'].map((id) => document.getElementById(id)!);
 chanceEl.textContent = ko.chance;
-document.getElementById('cdRoll')!.textContent = ko.roll;
-document.getElementById('cdGuard')!.textContent = ko.guard;
+document.getElementById('cdRoll')!.textContent = ko.roll + (isTouch ? '' : ' Shift'); // PC는 키 이름도 함께
+document.getElementById('cdGuard')!.textContent = ko.guard + (isTouch ? '' : ' Q');
 const cooldown = (id: string, k: number) => {
   const e = document.getElementById(id)!, v = Math.max(0, Math.min(1, k));
   e.style.setProperty('--k', `${v * 100}%`);
