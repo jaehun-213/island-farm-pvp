@@ -14,3 +14,27 @@ export function withdraw(f: Farm, amount: number) {
   f.money += m;
   return m;
 }
+
+// 보관함: 입지 않은 장비, 작물·물고기를 맡기고 찾는다. 옮기기만 하므로 개수는 늘 같다
+export function storeItem(f: Farm, id: string) {
+  const item = f.items.find((i) => i.id === id);
+  if (!item || f.equip.weapon === id || f.equip.armor === id) return false;
+  f.items = f.items.filter((i) => i !== item);
+  f.storage.items.push(item);
+  return true;
+}
+export function takeItem(f: Farm, id: string) {
+  const item = f.storage.items.find((i) => i.id === id);
+  if (!item) return false;
+  f.storage.items = f.storage.items.filter((i) => i !== item);
+  f.items.push(item);
+  return true;
+}
+const shift = (from: Record<string, number>, to: Record<string, number>, kind: string) => {
+  const n = from[kind] ?? 0;
+  delete from[kind];
+  if (n > 0) to[kind] = (to[kind] ?? 0) + n;
+  return n;
+};
+export const storeGoods = (f: Farm, kind: string) => shift(f.inventory, f.storage.goods, kind);
+export const takeGoods = (f: Farm, kind: string) => shift(f.storage.goods, f.inventory, kind);

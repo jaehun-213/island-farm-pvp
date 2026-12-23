@@ -31,12 +31,57 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     expect(farm.items.every((i: any) => i.slots.length === 3 && i.slots.every((s: any) => s === null))).toBe(true);
     // 처음 산 검과 갑옷은 바로 입는다. 활 3등급으로 바꿔 입기
     await expect(shop.locator('.row', { hasText: '착용 중' })).toHaveCount(2);
-    await shop.locator('section').first().locator('.row', { hasText: '활 3등급' }).getByRole('button').tap();
+    await shop.locator('section').first().locator('.row', { hasText: '활 3등급' }).getByRole('button', { name: '입기' }).tap();
     farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.items.find((i: any) => i.id === farm.equip.weapon)).toMatchObject({ kind: 'bow', tier: 3 });
     await page.reload();
     await page.waitForFunction(() => (window as any).game?.farm);
     expect(await page.evaluate(() => (window as any).game.farm.equip)).toEqual(farm.equip);
+  });
+
+  test('대장간 팔기: 입지 않은 장비만 산 값의 절반에 팔고, 버튼이 화면 안에 있다', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
+      money: 0, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array.from({ length: 9 }, () => null),
+      items: [{ id: 'i1', kind: 'sword', tier: 2, slots: [null, null, null] }, { id: 'i2', kind: 'armor', tier: 1, slots: [null, null, null] }], equip: { armor: 'i2' },
+    } })));
+    await page.goto('/?q=min');
+    await openAt(page, 'smith', '대장간');
+    const mine = page.locator('#shop section').first();
+    await expect(mine.locator('.row', { hasText: '갑옷 1등급' }).getByRole('button', { name: /팔기/ })).toBeDisabled(); // 입은 것
+    const sell = mine.locator('.row', { hasText: '검 2등급' }).getByRole('button', { name: '팔기 4,000원' });
+    const box = (await sell.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(320);
+    expect(box.x + box.width).toBeLessThanOrEqual(740);
+    await sell.tap();
+    const farm = await page.evaluate(() => (window as any).game.farm);
+    expect(farm.money).toBe(4000);
+    expect(farm.items.map((i: any) => i.id)).toEqual(['i2']);
+  });
+
+  test('은행 보관함: 장비와 작물을 맡기고 찾는다', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
+      money: 0, rod: 0, land: 0, seeds: {}, inventory: { wheat: 4 }, tiles: Array.from({ length: 9 }, () => null),
+      items: [{ id: 'i1', kind: 'bow', tier: 1, slots: [null, null, null] }], equip: {},
+    } })));
+    await page.goto('/?q=min');
+    await openAt(page, 'bank', '은행');
+    const shop = page.locator('#shop');
+    const left = shop.locator('section').first(), right = shop.locator('section').nth(1);
+    await left.locator('.row', { hasText: '활 1등급' }).getByRole('button').tap();
+    await left.locator('.row', { hasText: '밀 4개' }).getByRole('button').tap();
+    let farm = await page.evaluate(() => (window as any).game.farm);
+    expect(farm.items).toEqual([]);
+    expect(farm.storage).toEqual({ items: [{ id: 'i1', kind: 'bow', tier: 1, slots: [null, null, null] }], goods: { wheat: 4 } });
+    const take = right.locator('.row', { hasText: '밀 4개' }).getByRole('button');
+    await take.scrollIntoViewIfNeeded();
+    const box = (await take.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(320);
+    await take.tap();
+    await right.locator('.row', { hasText: '활 1등급' }).getByRole('button').tap();
+    farm = await page.evaluate(() => (window as any).game.farm);
+    expect(farm.inventory).toEqual({ wheat: 4 });
+    expect(farm.storage).toEqual({ items: [], goods: {} });
+    expect(farm.items).toHaveLength(1);
   });
 
   test('은행: 맡기고 찾기, 합계는 그대로', async ({ page }) => {

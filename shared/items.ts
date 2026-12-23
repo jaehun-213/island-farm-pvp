@@ -5,7 +5,7 @@ import type { Farm, Item } from './farm';
 export type Kind = Item['kind'];
 export const tierOf = (tier: number) => items.tiers[tier - 1];
 export const priceOf = (tier: number) => tierOf(tier)?.price ?? Infinity;
-export const newId = (f: Farm) => `i${f.items.reduce((m, i) => Math.max(m, +i.id.slice(1) || 0), 0) + 1}`;
+export const newId = (f: Farm) => `i${[...f.items, ...f.storage.items].reduce((m, i) => Math.max(m, +i.id.slice(1) || 0), 0) + 1}`;
 
 export function buyItem(f: Farm, kind: Kind, tier: 1 | 2 | 3) {
   const price = priceOf(tier);
@@ -25,6 +25,16 @@ export function equipItem(f: Farm, id: string) {
 }
 export function unequip(f: Farm, slot: 'weapon' | 'armor') {
   delete f.equip[slot];
+}
+// 팔기: 입지 않은 장비만, 산 값의 sellRate만큼 받는다
+export const sellPriceOf = (tier: number) => Math.floor(priceOf(tier) * items.sellRate);
+export function sellItem(f: Farm, id: string) {
+  const item = f.items.find((i) => i.id === id);
+  if (!item || f.equip.weapon === id || f.equip.armor === id) return 0;
+  f.items = f.items.filter((i) => i !== item);
+  const pay = sellPriceOf(item.tier);
+  f.money += pay;
+  return pay;
 }
 export const worn = (f: Farm, slot: 'weapon' | 'armor') => f.items.find((i) => i.id === f.equip[slot]);
 

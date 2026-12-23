@@ -9,6 +9,7 @@ export type Item = { id: string; kind: 'sword' | 'bow' | 'armor'; tier: 1 | 2 | 
 export type Farm = {
   money: number; rod: number; land: number; seeds: Record<string, number>; inventory: Record<string, number>; tiles: Tile[];
   bank: number; items: Item[]; equip: { weapon?: string; armor?: string }; pvp: PvpRecord;
+  storage: { items: Item[]; goods: Record<string, number> }; // 은행 보관함: 쓰러져도 떨어뜨리지 않는다
 };
 
 export const newFarm = (now: number): Farm => ({
@@ -19,6 +20,7 @@ export const newFarm = (now: number): Farm => ({
   inventory: {},
   bank: 0,
   items: [],
+  storage: { items: [], goods: {} },
   equip: {},
   pvp: newRecord(),
   tiles: Array.from({ length: farm.size * farm.size }, () => ({ crop: farm.startCrop as CropId, plantedAt: now })),

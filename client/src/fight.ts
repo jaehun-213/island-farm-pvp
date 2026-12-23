@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import C from '../../data/combat.json';
 import P from '../../data/pvp.json';
 import items from '../../data/items.json';
+import scene_ from '../../data/scene.json';
 import ko from '../../lang/ko.json';
 import { type Event, type Fighter, type Weapon, type World, newFighter, revive, stepWorld } from '../../shared/combat';
 import { type Brain, botThink, newBrain } from '../../shared/bot';
@@ -16,6 +17,23 @@ import type { createPuffs, createSound } from './look/fx';
 type Mode = 'easy' | 'normal' | 'hard';
 type Bot = { f: Fighter; brain: Brain; look: ReturnType<typeof createPlayer>; tag: HTMLElement; bar: HTMLElement; rec: Record; wake: number };
 const now = () => Date.now() / 1000;
+const F = scene_.feel;
+
+// 맞은 자리의 번쩍임: 별 모양 빛을 몇 개 만들어 두고 돌려 쓴다
+const sparkTex = (() => {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [64, 64];
+  const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.25, 'rgba(255,236,170,.9)');
+  r.addColorStop(1, 'rgba(255,170,60,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  g.globalCompositeOperation = 'lighter';
+  g.fillStyle = 'rgba(255,250,220,.9)';
+  for (const [w, h] of [[64, 5], [5, 64]]) g.fillRect(32 - w / 2, 32 - h / 2, w, h);
+  return new THREE.CanvasTexture(c);
+})();
 
 // 화살 하나: 나무 화살대, 쇠 촉, 깃털
 const arrowModel = () => solid(join([
@@ -98,6 +116,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     w.arrows = [];
     for (const f of floats) f.el.remove();
     floats.length = 0;
+    jolts.clear();
     for (const d of drops) scene.remove(d.look);
     drops = [];
   };
@@ -121,6 +140,22 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
   };
   const chest = (f: Fighter) => new THREE.Vector3(f.x, f.y + 1.2, f.z);
   const lookOf = (id: string) => bots.find((b) => b.f.id === id)?.look;
+  const sparks = Array.from({ length: F.sparks }, () => {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    m.visible = false;
+    m.renderOrder = 3;
+    scene.add(m);
+    return { m, age: 1 };
+  });
+  let nextSpark = 0;
+  // 맞은 몸: 때린 쪽 반대로 휘청였다가 찌그러짐과 함께 돌아온다(겉모습만)
+  const jolts = new Map<string, { k: number; dx: number; dz: number }>();
+  const jolt = (id: string) => {
+    const j = jolts.get(id);
+    if (!j || j.k < 0.01) return { x: 0, z: 0, sy: 1, sxz: 1 };
+    const k = j.k * j.k;
+    return { x: j.dx * F.lurch * k, z: j.dz * F.lurch * k, sy: 1 - F.squash * k, sxz: 1 + F.squash * 0.6 * k };
+  };
 
   const update = (dt: number, time: number) => {
     for (const b of bots) botThink(w, b.f, b.brain);
@@ -136,6 +171,13 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       } else if (e.type === 'hit') {
         const to = w.fighters.find((f) => f.id === e.to)!;
         lookOf(e.to)?.play('hurt');
+        const by = w.fighters.find((f) => f.id === e.from)!, d = Math.hypot(to.x - by.x, to.z - by.z) || 1;
+        jolts.set(e.to, { k: 1, dx: (to.x - by.x) / d, dz: (to.z - by.z) / d });
+        if (e.dmg > 0 && Math.hypot(to.x - me.x, to.z - me.z) < 20) {
+          const sp = sparks[nextSpark++ % sparks.length];
+          sp.m.position.copy(chest(to)).add(new THREE.Vector3(-(to.x - by.x) / d, 0, -(to.z - by.z) / d).multiplyScalar(0.25));
+          sp.age = 0;
+        }
         if (e.dmg > 0) puffs.burst({ at: chest(to), count: 18, color: '#ffe0a0', size: 0.06, speed: 2.2, up: 1.2, life: 0.35, gravity: 6 });
         if (e.to === 'me' || e.from === 'me') {
           sound.hit(e.to === 'me');
@@ -171,7 +213,9 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     const [W, H] = [document.body.clientWidth, document.body.clientHeight];
     for (const b of bots) {
       const r = b.look.root, f = b.f;
-      r.position.set(f.x, f.y, f.z);
+      const j = jolt(f.id);
+      r.position.set(f.x + j.x, f.y, f.z + j.z);
+      r.scale.set(j.sxz, j.sy, j.sxz);
       r.rotation.y += Math.atan2(Math.sin(f.face - r.rotation.y), Math.cos(f.face - r.rotation.y)) * Math.min(1, 14 * dt);
       b.look.animate(dt, time, f.alive && Math.hypot(f.vx, f.vz) > 0.4 ? 1 : 0, false, false, f.weapon === 'bow' && f.swing >= 0);
       // 머리 위 이름표: 이름, 봇 표시, 체력 막대
@@ -182,6 +226,17 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
         b.tag.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px) translate(-50%, -100%)`;
         b.bar.style.width = `${(f.hp / items.hp) * 100}%`;
         b.tag.classList.toggle('dead', !f.alive);
+      }
+    }
+    for (const j of jolts.values()) j.k *= Math.exp(-F.recover * dt);
+    for (const sp of sparks) {
+      sp.age += dt;
+      const t = sp.age / F.spark;
+      sp.m.visible = t < 1;
+      if (t < 1) {
+        sp.m.scale.setScalar(F.sparkSize * (0.35 + t * 0.9));
+        sp.m.material.opacity = 1 - t;
+        sp.m.material.rotation = t * 0.6;
       }
     }
     // 화살
@@ -221,5 +276,5 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     drops.push({ d, look });
   };
   const dropNear = (r: number) => drops.find((x) => alive(x.d, now()) && Math.hypot(x.d.x - me.x, x.d.z - me.z) < r)?.d;
-  return { me, w, bots: () => bots, addDrop, dropNear, drops: () => drops.map((x) => x.d), setPlace, setGear, update, down, rise, left, protectedFor, fighter: (id: string) => w.fighters.find((f) => f.id === id), radius: C.radius };
+  return { me, w, jolt, bots: () => bots, addDrop, dropNear, drops: () => drops.map((x) => x.d), setPlace, setGear, update, down, rise, left, protectedFor, fighter: (id: string) => w.fighters.find((f) => f.id === id), radius: C.radius };
 };

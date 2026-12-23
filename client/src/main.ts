@@ -18,8 +18,8 @@ import C from '../../data/combat.json';
 import { type Block, type Dock, type PlaceId, arenaLayout, isArena, lobbyLayout } from '../../shared/place';
 import { rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
-import { type Kind, buyItem, equipItem, priceOf, stats, tierOf, unequip, worn } from '../../shared/items';
-import { deposit, withdraw } from '../../shared/bank';
+import { type Kind, buyItem, equipItem, priceOf, sellItem, sellPriceOf, stats, tierOf, unequip, worn } from '../../shared/items';
+import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
 import { type CropId, type Farm, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
@@ -119,7 +119,7 @@ const SAVE_KEY = 'island-farm';
 const loadFarm = (): Farm => {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], equip: {}, pvp: newRecord(), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, equip: {}, pvp: newRecord(), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -466,20 +466,25 @@ const useDoor = (id: string): void => {
   [message, messageLeft] = [`${ko.buildings[id as keyof typeof ko.buildings]} ${ko.soon}`, 2.5];
 };
 const won = (n: number) => `${n.toLocaleString()}${ko.won}`;
-const row = (label: string, button: string, ok: boolean, act: () => unknown) => {
+type Act = [button: string, ok: boolean, act: () => unknown];
+const row = (label: string, button: string, ok: boolean, act: () => unknown, ...more: Act[]) => {
   const div = document.createElement('div');
   div.className = 'row';
-  div.textContent = label;
-  const b = document.createElement('button');
-  b.textContent = button;
-  b.disabled = !ok;
-  b.onclick = () => {
-    act();
-    sound.coin();
-    save();
-    renderShop();
-  };
-  div.append(b);
+  const text = document.createElement('span');
+  text.textContent = label;
+  div.append(text);
+  for (const [name, can, run] of [[button, ok, act] as Act, ...more]) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.disabled = !can;
+    b.onclick = () => {
+      run();
+      sound.coin();
+      save();
+      renderShop();
+    };
+    div.append(b);
+  }
   return div;
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, ...inside: (Node | string)[]) => {
@@ -528,7 +533,7 @@ const renderSmith = () => {
     return row(`${itemName(it.kind, it.tier)} · ${ko.slots} ${'○'.repeat(it.slots.length)}${on ? ` (${ko.wearing})` : ''}`, on ? ko.takeOff : ko.wear, true, () => {
       if (on) unequip(farm, slot(it.kind)); else equipItem(farm, it.id);
       dress();
-    });
+    }, [`${ko.sellOne} ${won(sellPriceOf(it.tier))}`, !on, () => sellItem(farm, it.id)]); // 입은 것은 벗어야 판다
   });
   const shelf = (['sword', 'bow', 'armor'] as Kind[]).flatMap((k) => ([1, 2, 3] as const).map((t) =>
     row(`${itemName(k, t)} (${k === 'armor' ? ko.defense : ko.attack} ${k === 'armor' ? tierOf(t).defense : tierOf(t).attack}) ${won(priceOf(t))}`, ko.buy, farm.money >= priceOf(t), () => {
@@ -537,13 +542,20 @@ const renderSmith = () => {
     })));
   frame(`${ko.buildings.smith} · ${ko.money} ${won(farm.money)}`, [ko.myGear, mine], [ko.buy, shelf]);
 };
-// 은행: 소지금 ↔ 맡긴 돈
+// 은행: 왼쪽은 가진 것(돈·입지 않은 장비·작물·물고기)을 맡기고, 오른쪽은 맡긴 것을 찾는다
 const renderBank = () => {
   const amounts = [100, 1000, 10000, Infinity];
   const label = (a: number, what: string) => `${a === Infinity ? ko.allMoney : won(a)} ${what}`;
+  const goods = (from: Record<string, number>, what: string, act: (k: string) => unknown) =>
+    Object.entries(from).filter(([, n]) => n > 0).map(([k, n]) => row(`${names[k]} ${n}${ko.count}`, what, true, () => act(k)));
+  const bag = farm.items.filter((i) => i.id !== farm.equip.weapon && i.id !== farm.equip.armor);
   frame(`${ko.buildings.bank} · ${ko.money} ${won(farm.money)} · ${ko.banked} ${won(farm.bank)}`,
-    [ko.deposit, amounts.map((a) => row(label(a, ko.deposit), ko.deposit, farm.money > 0, () => deposit(farm, a)))],
-    [ko.withdraw, amounts.map((a) => row(label(a, ko.withdraw), ko.withdraw, farm.bank > 0, () => withdraw(farm, a)))]);
+    [ko.bagSide, [...amounts.map((a) => row(label(a, ko.deposit), ko.deposit, farm.money > 0, () => deposit(farm, a))),
+      ...bag.map((i) => row(itemName(i.kind, i.tier), ko.deposit, true, () => storeItem(farm, i.id))),
+      ...goods(farm.inventory, ko.deposit, (k) => storeGoods(farm, k))]],
+    [ko.storeSide, [...amounts.map((a) => row(label(a, ko.withdraw), ko.withdraw, farm.bank > 0, () => withdraw(farm, a))),
+      ...farm.storage.items.map((i) => row(itemName(i.kind, i.tier), ko.withdraw, true, () => takeItem(farm, i.id))),
+      ...goods(farm.storage.goods, ko.withdraw, (k) => takeGoods(farm, k))]]);
 };
 const renderShop = () => {
   if (win === 'smith') return renderSmith();
@@ -823,8 +835,58 @@ const caster = new THREE.Raycaster();
 const camSide = new THREE.Vector3(), camUp = new THREE.Vector3(), zero = new THREE.Vector3(), from = new THREE.Vector3();
 const pivot = new THREE.Vector3(0, cfg.camera.lookHeight, 0), pivotTo = new THREE.Vector3(), back = new THREE.Vector3();
 // 조준: 오른쪽을 누르고 있으면 화면 가운데(십자선)로 쏜다. 아니면 보는 쪽 가까운 적에게 맞춰 준다(핸드폰은 더 넓게)
-let aimK = 0, hurtLeft = 0, fightTip = 0;
+let aimK = 0, hurtLeft = 0, fightTip = 0, stopLeft = 0, trauma = 0;
 const ray = new THREE.Raycaster(), ahead = new THREE.Vector3();
+// 자동 조준이 닿는 범위: 보는 쪽(카메라 방향)으로 reach 거리, 좌우 cone 각도 안의 가장 가까운 적
+const assist = () => {
+  const bow = fight.me.weapon === 'bow', A = cfg.assist;
+  return { yaw: Math.atan2(-Math.sin(turn.yaw), -Math.cos(turn.yaw)), reach: bow ? A.bowReach : C.weapons[fight.me.weapon as 'sword'].range + A.meleeExtra, cone: (bow ? A.bowCone : A.meleeCone) * (isTouch ? A.touch : 1) };
+};
+const assistTarget = () => {
+  const me = fight.me, { yaw, reach, cone } = assist();
+  return fight.bots().map((b) => b.f).filter((f) => f.alive && Math.hypot(f.x - me.x, f.z - me.z) < reach && seeThrough(me, f, blocks)
+    && Math.abs(Math.atan2(Math.sin(Math.atan2(f.x - me.x, f.z - me.z) - yaw), Math.cos(Math.atan2(f.x - me.x, f.z - me.z) - yaw))) < cone)
+    .sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0] ?? null;
+};
+// 범위 표시: 발밑의 옅은 부채꼴(먼 쪽으로 흐려진다)과 겨눠질 적 위의 조준 표시
+const fanTex = (() => {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [128, 128];
+  const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,0)');
+  r.addColorStop(0.15, 'rgba(255,255,255,.9)');
+  r.addColorStop(0.93, 'rgba(255,255,255,.35)');
+  r.addColorStop(0.97, 'rgba(255,255,255,1)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+const fan = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#fff4d8', alphaMap: fanTex, transparent: true, opacity: cfg.assist.opacity, depthWrite: false }));
+fan.renderOrder = 2;
+scene.add(fan);
+let fanKey = '';
+const lockEl = document.getElementById('lock')!, lockAt = new THREE.Vector3();
+const showAssist = (on: boolean) => {
+  fan.visible = on;
+  const target = on ? assistTarget() : null;
+  lockEl.hidden = !target;
+  if (!on) return;
+  const { yaw, reach, cone } = assist(), me = fight.me;
+  const key = `${reach}|${cone}`;
+  if (key !== fanKey) {
+    fanKey = key;
+    fan.geometry.dispose();
+    fan.geometry = new THREE.CircleGeometry(1, 40, -Math.PI / 2 - cone, cone * 2).rotateX(-Math.PI / 2);
+  }
+  fan.position.set(me.x, me.y + 0.03, me.z);
+  fan.scale.setScalar(reach);
+  fan.rotation.y = yaw;
+  if (!target) return;
+  lockAt.set(target.x, target.y + 1.1, target.z).project(camera);
+  const [W, H] = [document.body.clientWidth, document.body.clientHeight];
+  lockEl.style.transform = `translate(${((lockAt.x + 1) / 2) * W}px, ${((1 - lockAt.y) / 2) * H}px) translate(-50%, -50%)`;
+};
 const aimFor = (cross: boolean): [number, number] => {
   const me = fight.me, chest = me.y + C.weapons.bow.chest;
   if (cross) {
@@ -841,11 +903,7 @@ const aimFor = (cross: boolean): [number, number] => {
     const p = foe ? { ...lead(me, foe), y: foe.y + 1.1 } : ray.ray.at(Math.min(best, hitGround), new THREE.Vector3());
     return [Math.atan2(p.x - me.x, p.z - me.z), aimAt(Math.max(1, Math.hypot(p.x - me.x, p.z - me.z)), p.y - chest)];
   }
-  const yaw = Math.atan2(-Math.sin(turn.yaw), -Math.cos(turn.yaw)), bow = me.weapon === 'bow';
-  const reach = bow ? 26 : C.weapons[me.weapon as 'sword'].range + 1.2, cone = (bow ? 0.5 : 1.3) * (isTouch ? 1.6 : 1);
-  const target = fight.bots().map((b) => b.f).filter((f) => f.alive && Math.hypot(f.x - me.x, f.z - me.z) < reach && seeThrough(me, f, blocks)
-    && Math.abs(Math.atan2(Math.sin(Math.atan2(f.x - me.x, f.z - me.z) - yaw), Math.cos(Math.atan2(f.x - me.x, f.z - me.z) - yaw))) < cone)
-    .sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+  const { yaw } = assist(), target = assistTarget(), bow = me.weapon === 'bow';
   if (!target) return [yaw, aimAt(18, 0)];
   const p = bow ? lead(me, target) : target;
   return [Math.atan2(p.x - me.x, p.z - me.z), aimAt(Math.hypot(p.x - me.x, p.z - me.z), target.y + 1.1 - chest)];
@@ -873,6 +931,12 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if (e.type === 'hit' && e.to === 'me') {
     play('hurt');
     hurtLeft = 0.35;
+  }
+  // 타격감: 내가 때리거나 맞으면 아주 잠깐 멈칫하고 화면이 흔들린다(쓰러뜨리면 더 크게)
+  if ((e.type === 'hit' || e.type === 'kill') && (e.from === 'me' || e.to === 'me')) {
+    const kill = e.type === 'kill', F = cfg.feel;
+    stopLeft = Math.max(stopLeft, kill ? F.killStop : F.hitStop);
+    trauma = Math.min(1, trauma + (kill ? F.shakeKill : e.to === 'me' ? F.shakeTake : F.shakeGive));
   }
   if (e.type !== 'kill') return;
   // 노멀·하드의 봇은 입은 장비를 하나씩 반반 확률로 떨어뜨린다(봇 보상은 사람의 절반)
@@ -940,9 +1004,13 @@ renderer.setAnimationLoop((t) => {
   [fight.w.limit, fight.w.blocks] = [limit, blocks];
   Object.assign(me.input, { mx: input.x, mz: input.z, face, aim, attack, roll: rollNext && move > 0, jump: jumpNext && move > 0 });
   jumpNext = rollNext = false;
-  for (const e of fight.update(dt, time)) onFight(e);
+  const simDt = stopLeft > 0 ? dt * cfg.feel.slow : dt; // 멈칫하는 동안은 싸움과 몸짓만 느리게
+  stopLeft -= real;
+  for (const e of fight.update(simDt, time)) onFight(e);
   if (!voyage) {
-    player.position.set(me.x, me.y, me.z);
+    const j = fight.jolt('me');
+    player.position.set(me.x + j.x, me.y, me.z + j.z);
+    player.scale.set(j.sxz, j.sy, j.sxz);
     player.rotation.y = me.face;
   }
   if (!me.alive) {
@@ -956,12 +1024,13 @@ renderer.setAnimationLoop((t) => {
   }
   aimK += (+aiming - aimK) * Math.min(1, 12 * dt);
   crossEl.hidden = !aiming;
+  showAssist(isArena(place) && me.alive && !aiming && !voyage);
   hpEl.hidden = !isArena(place);
   hpEl.style.setProperty('--hp', `${me.hp}%`);
   setText('hpnum', `${ko.hp} ${me.hp}`);
   hurtEl.style.opacity = String(Math.max(0, hurtLeft -= dt) * 2);
 
-  animate(dt, time, (input.x || input.z) && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming);
+  animate(simDt, time, (input.x || input.z) && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);
@@ -1027,6 +1096,14 @@ renderer.setAnimationLoop((t) => {
     camera.position.lerp(back, show);
     camera.lookAt(hitAt.copy(pivot).multiplyScalar(1 - show));
   } else camera.lookAt(pivot);
+  // 화면 흔들림: 흔들림 값은 진짜 시간으로 줄고, 제곱만큼 흔든다(작은 흔들림은 아주 약하게)
+  if (trauma > 0) {
+    trauma = Math.max(0, trauma - cfg.feel.shakeDecay * real);
+    const k = trauma * trauma, F = cfg.feel;
+    camera.translateX(Math.sin(time * 37) * F.shakeMove * k);
+    camera.translateY(Math.sin(time * 53 + 1) * F.shakeMove * 0.7 * k);
+    camera.rotateZ(Math.sin(time * 29 + 2) * F.shakeRoll * k);
+  }
 
   const now = Date.now();
   farm.tiles.forEach((tile, i) => {

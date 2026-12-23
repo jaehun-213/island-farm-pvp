@@ -46,5 +46,7 @@
     "tileStep": 0.035,
     "tileRise": 0.14,
     "depth": 0.9
-  }
+  },
+  "assist": { "meleeExtra": 1.2, "meleeCone": 1.3, "bowReach": 26, "bowCone": 0.5, "touch": 1.6, "opacity": 0.22 },
+  "feel": { "hitStop": 0.06, "killStop": 0.13, "slow": 0.05, "shakeGive": 0.32, "shakeTake": 0.5, "shakeKill": 0.7, "shakeDecay": 2.2, "shakeMove": 0.14, "shakeRoll": 0.025, "lurch": 0.22, "squash": 0.14, "recover": 9, "spark": 0.14, "sparkSize": 1.3, "sparks": 6 }
 }
