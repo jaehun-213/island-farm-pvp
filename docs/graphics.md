@@ -17,6 +17,7 @@
 | places.ts | 장소별 소품 배치: 로비(`lobbyDecor`), PvP 섬(`arenaDecor`). 자리는 shared/place.ts에서 받는다 |
 | character.ts | 주인공, 갑옷 3등급, 검·활, 스카프 흔들림, 동작, 물고기 5종 |
 | fx.ts | 알갱이 효과, 떠다니는 꽃가루, 소리 |
+| music.ts | 배경 음악 연주(곡은 data/music.json) |
 | lite.ts | 그래픽카드 없는 PC를 알아내 가벼운 재질·모양을 쓰게 한다. 재질은 `std()`, 모양의 잘게 나눈 정도는 `seg()`로 만든다 |
 | view.ts | 화질 4단계, 빛 번짐·빛줄기·색 보정 |
 

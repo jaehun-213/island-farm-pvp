@@ -21,7 +21,7 @@
     #knob{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:rgba(255,250,240,.9);box-shadow:0 3px 10px rgba(0,0,0,.25)}
     #buttons{position:fixed;right:calc(20px + var(--r));bottom:calc(28px + var(--b));display:grid;grid-template-columns:repeat(3,56px);gap:10px}
     #buttons button{height:56px;border:2px solid rgba(255,255,255,.55);border-radius:50%;font-size:18px;font-weight:700;color:#fff;background:var(--glass)}
-    #buttons button[data-code=KeyE]{background:var(--red)}
+    #buttons button[data-code=KeyE],body.bite #buttons button[data-code=KeyF]{background:var(--red)}body.bite #buttons button[data-code=KeyE]{background:var(--glass)} /* 입질이면 누를 버튼을 바꿔 칠한다 */
     html.turn body{position:fixed;top:0;left:100vw;left:100dvw;width:100vh;width:100dvh;height:100vw;height:100dvw;transform:rotate(90deg);transform-origin:top left}
     #hud{position:fixed;top:calc(14px + var(--t));left:calc(16px + var(--l));color:#fff;font-size:12px;line-height:1.5;text-shadow:0 1px 3px rgba(0,0,0,.55);opacity:.88}
     #title{font-size:17px;letter-spacing:-.01em}
@@ -114,6 +114,7 @@
     @media(pointer:coarse){#help,#slots{display:none}#quality,#sound,#full,#log{padding:8px 13px}}
     @media(max-height:350px){#shop .page{font-size:15px;line-height:1.5}#shop .page p{margin:0 0 7px}#shop .page .next{font-size:14px;padding-top:7px}}
     @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:96px}}
+    @media(max-height:480px) and (pointer:coarse){#bar{--w:min(320px,100vw - 460px);width:var(--w);margin-left:calc(var(--w) / -2)}} /* 오른쪽 버튼을 덮지 않게 */
     @media(max-height:480px) and (pointer:fine){#bar{bottom:148px}} /* 씨앗 칸이 보이는 PC에서는 안내 글을 가리지 않게 위로 */
     @media(max-width:1000px){.arena #log,.arena #full,.arena #help{display:none}}
     @media(max-width:620px){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #hint{max-width:236px}.arena #sound,.arena #version{display:none}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 체력·구르기·막기 표시와 겹치지 않게 */

@@ -34,7 +34,7 @@ import { goalOf } from '../../shared/goal';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
-import { createMotes, createPuffs, createSound } from './look/fx';
+import { createMotes, createPuffs, createSound, type SoundMode } from './look/fx';
 import { type Armor, createPlayer, fishModel, type Weapon } from './look/character';
 import { createView, pickLevel } from './look/view';
 import { createFight, swingAct } from './fight';
@@ -280,6 +280,7 @@ const setMood = (to: PlaceId) => {
 let mine: Drop | null = null, thief = ''; // 내가 떨어뜨린 짐, 이미 알려 준 짐
 const enter = (to: PlaceId, from: PlaceId) => {
   place = to;
+  sound.place(to);
   view.hold();
   const home = isFarm(to);
   document.body.classList.toggle('away', !home);
@@ -521,6 +522,7 @@ const pressFish = () => {
     bobber.position.y = cfg.waterLevel;
     seaYaw = Math.atan2(-out.x, -out.z) + cfg.camera.seaAngle;
     fishing = { wait: waitSeconds(Math.random(), farm.rod) };
+    sound.cast();
     return;
   }
   if (!('pos' in fishing)) return;
@@ -530,9 +532,10 @@ const pressFish = () => {
     farm.inventory[id] = (farm.inventory[id] ?? 0) + 1;
     did('fish');
     save();
-    message = `${ko.fishCaught} ${names[id]}`;
+    const { price, rare } = fishCfg.table.find((t) => t.id === id)!;
+    message = `${ko.fishCaught} ${names[id]} (${won(price)})`;
     sound.splash();
-    sound.caught();
+    sound.caught(rare);
     const fish = fishModel(id);
     fish.scale.setScalar(1.15);
     player.rotation.y = turn.yaw; // 카메라를 보며 자랑한다
@@ -978,9 +981,18 @@ const view = createView(renderer, scene, camera, (l) => {
   land.setGrass(q.grass);
 }, water);
 const soundEl = document.getElementById('sound')!;
-soundEl.textContent = `${ko.sound}: ${ko.on}`;
+const SOUND_KEY = 'island-sound', modes: SoundMode[] = ['on', 'effects', 'off'];
+let soundMode: SoundMode = 'on';
+try { soundMode = modes.find((m) => m === localStorage.getItem(SOUND_KEY)) ?? 'on'; } catch {}
+const showSound = () => {
+  sound.setMode(soundMode);
+  soundEl.textContent = `${ko.sound}: ${ko.soundMode[soundMode]}`;
+};
+showSound();
 soundEl.onclick = () => {
-  soundEl.textContent = `${ko.sound}: ${sound.toggle() ? ko.on : ko.off}`;
+  soundMode = modes[(modes.indexOf(soundMode) + 1) % modes.length];
+  try { localStorage.setItem(SOUND_KEY, soundMode); } catch {}
+  showSound();
   soundEl.blur();
 };
 addEventListener('pointerdown', sound.start);
@@ -1475,6 +1487,7 @@ renderer.setAnimationLoop((t) => {
     fishing = { pos: 0, dir: 1, zone: Math.random() * (1 - fishCfg.zoneWidth) };
     splash(bobber.position);
     sound.splash();
+    sound.bite();
     puffs.burst({ at: bobber.position, count: 24, color: '#dff4ff', size: 0.05, speed: 0.9, up: 1.8, life: 0.6, gravity: 7 });
   }
   if (fishing && 'pos' in fishing) {
@@ -1486,6 +1499,7 @@ renderer.setAnimationLoop((t) => {
     markerEl.style.left = `${fishing.pos * 100}%`;
   }
   barEl.hidden = !(fishing && 'pos' in fishing);
+  document.body.classList.toggle('bite', !barEl.hidden);
   rodPivot.visible = bobber.visible = line.visible = !!fishing;
   if (fishing) {
     // 입질 중엔 찌가 위아래로 빠르게 까딱인다
