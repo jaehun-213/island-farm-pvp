@@ -22,9 +22,9 @@ test('입고 벗으면 능력치가 정확히 원래대로', () => {
   const bare = stats(f);
   const s = buyItem(f, 'sword', 2)!, a = buyItem(f, 'armor', 1)!, b = buyItem(f, 'bow', 3)!;
   equipItem(f, s.id); equipItem(f, a.id);
-  expect(stats(f)).toMatchObject({ attack: 30, defense: 25, weapon: 'sword' });
+  expect(stats(f)).toMatchObject({ attack: 19, defense: 25, weapon: 'sword' });
   equipItem(f, b.id); // 무기는 하나만
-  expect(stats(f)).toMatchObject({ attack: 50, weapon: 'bow' });
+  expect(stats(f)).toMatchObject({ attack: 21, weapon: 'bow' });
   unequip(f, 'weapon'); unequip(f, 'armor');
   expect(stats(f)).toEqual(bare);
 });
@@ -35,6 +35,13 @@ test('같은 등급끼리는 6~8대에 쓰러진다(변동 끝까지 포함)', (
     expect(hits).toBeGreaterThanOrEqual(6);
     expect(hits).toBeLessThanOrEqual(8);
   }
+});
+
+test('장비 차이: 3등급이 1등급을 때려도 맨몸 대결의 1.5배를 넘게 유리하지 않다', () => {
+  const [lo, hi] = [items.tiers[0], items.tiers[2]];
+  const edge = damage(hi.attack, lo.defense, 0.5) / damage(lo.attack, hi.defense, 0.5);
+  expect(edge).toBeGreaterThan(1.2);
+  expect(edge).toBeLessThan(1.5);
 });
 
 test('피해 변동은 ±10%, 방어력이 아무리 높아도 0이 되지 않는다', () => {

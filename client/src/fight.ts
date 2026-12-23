@@ -4,20 +4,22 @@ import P from '../../data/pvp.json';
 import items from '../../data/items.json';
 import scene_ from '../../data/scene.json';
 import ko from '../../lang/ko.json';
-import { type Event, type Fighter, type Weapon, type World, newFighter, revive, stepWorld } from '../../shared/combat';
+import { type Event, type Fighter, type Pack, type Weapon, type World, newFighter, revive, stepWorld } from '../../shared/combat';
 import { type Brain, botThink, newBrain } from '../../shared/bot';
 import { type Record, botCount, deathWait, newRecord } from '../../shared/pvp';
 import { tierOf } from '../../shared/items';
 import { type Drop, alive, pickUp } from '../../shared/drop';
 import { std } from './look/lite';
 import { join, solid } from './look/common';
-import { type Armor, createPlayer } from './look/character';
+import { type Act, type Armor, createPlayer } from './look/character';
 import type { createPuffs, createSound } from './look/fx';
 
 type Mode = 'easy' | 'normal' | 'hard';
 type Bot = { f: Fighter; brain: Brain; look: ReturnType<typeof createPlayer>; tag: HTMLElement; bar: HTMLElement; rec: Record; wake: number };
 const now = () => Date.now() / 1000;
 const F = scene_.feel;
+// 몇 번째 베기인지에 따라 몸짓이 다르다
+export const swingAct = (step: number): Act => (['swing', 'swing2', 'heavy'] as const)[step] ?? 'swing';
 
 // 맞은 자리의 번쩍임: 별 모양 빛을 몇 개 만들어 두고 돌려 쓴다
 const sparkTex = (() => {
@@ -73,12 +75,31 @@ const sackModel = (coins: boolean) => {
   return g;
 };
 
+// 야자열매: 쪼갠 열매와 초록 빛 고리(밟으면 체력이 찬다)
+const packModel = () => {
+  const g = new THREE.Group();
+  const half = new THREE.SphereGeometry(0.2, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
+  g.add(solid(join([
+    { g: half, c: '#6b4426', p: [0, 0.2, 0], r: [Math.PI, 0, 0] },
+    { g: new THREE.TorusGeometry(0.17, 0.03, 8, 22), c: '#fffaf0', p: [0, 0.2, 0], r: [Math.PI / 2, 0, 0] },
+    { g: new THREE.CylinderGeometry(0.15, 0.13, 0.03, 20), c: '#e9f7f4', p: [0, 0.18, 0] },
+    { g: half, c: '#7a4f2c', p: [0.3, 0.1, 0.06], r: [0.5, 0, -1.2] },
+    { g: new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), c: '#ff8a5a', p: [0.05, 0.33, 0], r: [0, 0, -0.3] },
+  ]), std({ vertexColors: true, roughness: 0.7 })));
+  const glow = (geo: THREE.BufferGeometry, opacity: number, map: THREE.Texture | null = null) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#8df07a', alphaMap: map, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const ring = glow(new THREE.RingGeometry(0.55, 0.66, 40).rotateX(-Math.PI / 2), 0.7), beam = glow(new THREE.CylinderGeometry(0.5, 0.6, 1.6, 24, 1, true), 0.28, fadeUp);
+  ring.position.y = 0.04;
+  beam.position.y = 0.8;
+  g.add(ring, beam);
+  return g;
+};
+
 // PvP 한 판(봇, 화살, 이름표, 피해 숫자). 내 캐릭터의 움직임도 여기서 같은 규칙으로 계산한다
 export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: ReturnType<typeof createPuffs>, sound: ReturnType<typeof createSound>) => {
   const me = newFighter('me', '', { attack: items.fist, defense: 0, weapon: 'none' }, { x: 0, z: 0 }, 0);
   const w: World = { fighters: [me], arrows: [], blocks: [], limit: 2, time: 0, peace: true, rand: Math.random };
   const myRec = { wake: 0 };
-  let bots: Bot[] = [], spawns: { x: number; z: number }[] = [];
+  let bots: Bot[] = [], spawns: { x: number; z: number }[] = [], packs: { p: Pack; look: THREE.Object3D }[] = [];
   const tags = document.getElementById('tags')!;
   const arrows: THREE.Object3D[] = [];
   const floats: { el: HTMLElement; at: THREE.Vector3; age: number }[] = [];
@@ -106,7 +127,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     tag.querySelector('i')!.textContent = ko.bot;
     tags.append(tag);
     w.fighters.push(f);
-    bots.push({ f, brain: newBrain(w.time), look, tag, bar: tag.querySelector('em')!, rec: newRecord(), wake: 0 });
+    bots.push({ f, brain: newBrain(w.time, mode), look, tag, bar: tag.querySelector('em')!, rec: newRecord(), wake: 0 });
   };
 
   const clear = () => {
@@ -119,13 +140,25 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     jolts.clear();
     for (const d of drops) scene.remove(d.look);
     drops = [];
+    for (const k of packs) scene.remove(k.look);
+    packs = [];
+    w.packs = [];
   };
 
   // 장소가 바뀔 때: PvP 섬이면 사람 수(지금은 나 1명)에 맞춰 봇을 채운다
-  const setPlace = (mode: Mode | null, at: { x: number; z: number }[] = []) => {
+  const setPlace = (mode: Mode | null, at: { x: number; z: number }[] = [], packAt: { x: number; z: number }[] = []) => {
     clear();
     [w.peace, spawns] = [!mode, at];
     if (!me.alive) revive(me, me, w.time);
+    if (mode) {
+      packs = packAt.map((q) => {
+        const look = packModel();
+        look.position.set(q.x, 0, q.z);
+        scene.add(look);
+        return { p: { ...q, at: 0 }, look };
+      });
+      w.packs = packs.map((k) => k.p);
+    }
     if (mode) for (let k = 0; k < botCount(1); k++) addBot(mode, k);
   };
   const setGear = (g: { attack: number; defense: number; weapon: string; armor: number }) =>
@@ -145,9 +178,15 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     m.visible = false;
     m.renderOrder = 3;
     scene.add(m);
-    return { m, age: 1 };
+    return { m, age: 1, size: 1 };
   });
   let nextSpark = 0;
+  const flash = (at: THREE.Vector3, color: string, size: number) => {
+    const sp = sparks[nextSpark++ % sparks.length];
+    sp.m.position.copy(at);
+    sp.m.material.color.set(color);
+    [sp.age, sp.size] = [0, size];
+  };
   // 맞은 몸: 때린 쪽 반대로 휘청였다가 찌그러짐과 함께 돌아온다(겉모습만)
   const jolts = new Map<string, { k: number; dx: number; dz: number }>();
   const jolt = (id: string) => {
@@ -162,9 +201,32 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     const events: Event[] = stepWorld(w, dt);
     for (const e of events) {
       if (e.type === 'swing' || e.type === 'shoot') {
-        lookOf(e.who)?.play(e.type);
-        if (e.who === 'me' || bots.some((b) => b.f.id === e.who && Math.hypot(b.f.x - me.x, b.f.z - me.z) < 14)) sound[e.type]();
-      } else if (e.type === 'roll') lookOf(e.who)?.play('roll');
+        lookOf(e.who)?.play(e.type === 'swing' ? swingAct(e.step) : 'shoot');
+        const by = w.fighters.find((f) => f.id === e.who)!, near = e.who === 'me' || Math.hypot(by.x - me.x, by.z - me.z) < 14;
+        if (near) sound[e.type]();
+        // 큰 베기는 칼끝이 붉게 번쩍이고 소리가 나서 보고 막거나 피할 수 있다
+        if (near && e.type === 'swing' && e.step === 2) {
+          flash(new THREE.Vector3(by.x, by.y + 2.05, by.z), e.who === 'me' ? '#ffd76a' : '#ff4a36', 1.2);
+          if (e.who !== 'me') sound.warn();
+        }
+      } else if (e.type === 'roll' || e.type === 'guard') lookOf(e.who)?.play(e.type);
+      else if (e.type === 'dodge') {
+        const f = w.fighters.find((f) => f.id === e.who)!;
+        if (e.who === 'me') float(ko.dodged, chest(f).setY(f.y + 2.1), 'word'), sound.dodge();
+        flash(chest(f), '#9ff0ff', 1);
+      } else if (e.type === 'parry') {
+        const [to, by] = [e.to, e.from].map((id) => w.fighters.find((f) => f.id === id)!);
+        if (Math.hypot(to.x - by.x, to.z - by.z) < 4) lookOf(e.from)?.play('daze');
+        const at = chest(to).lerp(chest(by), Math.min(0.4, 0.6 / Math.max(0.6, Math.hypot(to.x - by.x, to.z - by.z))));
+        flash(at, '#fff3c0', 2);
+        puffs.burst({ at, count: 26, color: '#ffe9a0', size: 0.05, speed: 3.4, up: 1.6, life: 0.4, gravity: 7 });
+        if (Math.hypot(to.x - me.x, to.z - me.z) < 16) sound.parry();
+        if (e.to === 'me' || e.from === 'me') float(e.to === 'me' ? ko.parried : ko.blocked, chest(to).setY(to.y + 2.1), e.to === 'me' ? 'word' : 'ouch');
+      } else if (e.type === 'heal') {
+        const f = w.fighters.find((f) => f.id === e.who)!;
+        puffs.burst({ at: chest(f), count: 16, color: '#8df07a', size: 0.07, speed: 0.7, up: 1.6, life: 0.7, gravity: -0.5 });
+        if (e.who === 'me') float(`+${e.hp}`, chest(f).setY(f.y + 2.0), 'heal'), sound.heal();
+      }
       else if (e.type === 'thud') {
         if (Math.hypot(e.x - me.x, e.z - me.z) < 12) sound.thud();
         puffs.burst({ at: new THREE.Vector3(e.x, e.y, e.z), count: 6, color: '#c9b48a', size: 0.06, speed: 0.6, up: 0.8, life: 0.4, gravity: 4 });
@@ -174,14 +236,13 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
         const by = w.fighters.find((f) => f.id === e.from)!, d = Math.hypot(to.x - by.x, to.z - by.z) || 1;
         jolts.set(e.to, { k: 1, dx: (to.x - by.x) / d, dz: (to.z - by.z) / d });
         if (e.dmg > 0 && Math.hypot(to.x - me.x, to.z - me.z) < 20) {
-          const sp = sparks[nextSpark++ % sparks.length];
-          sp.m.position.copy(chest(to)).add(new THREE.Vector3(-(to.x - by.x) / d, 0, -(to.z - by.z) / d).multiplyScalar(0.25));
-          sp.age = 0;
+          flash(chest(to).add(new THREE.Vector3(-(to.x - by.x) / d, e.head ? 0.35 : 0, -(to.z - by.z) / d).multiplyScalar(0.25)), e.crit || e.head ? '#ffc23c' : '#ffffff', e.crit || e.head || e.heavy ? 1.6 : 1);
         }
         if (e.dmg > 0) puffs.burst({ at: chest(to), count: 18, color: '#ffe0a0', size: 0.06, speed: 2.2, up: 1.2, life: 0.35, gravity: 6 });
         if (e.to === 'me' || e.from === 'me') {
           sound.hit(e.to === 'me');
-          float(`${e.dmg}`, chest(to).setY(to.y + 1.9), e.to === 'me' ? 'ouch' : '');
+          if (e.from === 'me' && (e.crit || e.head)) sound.crit();
+          float(`${e.head ? `${ko.headHit} ` : e.crit ? `${ko.critHit} ` : ''}${e.dmg}`, chest(to).setY(to.y + 1.9), e.to === 'me' ? 'ouch' : e.head ? 'head' : e.crit ? 'crit' : '');
         }
       } else if (e.type === 'kill') {
         const to = w.fighters.find((f) => f.id === e.to)!;
@@ -195,7 +256,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     // 봇 부활: 사람에게서 먼 곳에서
     for (const b of bots) if (!b.f.alive && w.time >= b.wake) {
       revive(b.f, far(b.f), w.time);
-      b.brain = newBrain(w.time);
+      b.brain = newBrain(w.time, b.brain.skill);
       b.look.play('stand');
     }
     // 꾸러미: 봇이 밟고 지나가면 봇이 줍는다. 60초가 지나면 사라지고, 마지막 10초는 깜빡인다
@@ -217,7 +278,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       r.position.set(f.x + j.x, f.y, f.z + j.z);
       r.scale.set(j.sxz, j.sy, j.sxz);
       r.rotation.y += Math.atan2(Math.sin(f.face - r.rotation.y), Math.cos(f.face - r.rotation.y)) * Math.min(1, 14 * dt);
-      b.look.animate(dt, time, f.alive && Math.hypot(f.vx, f.vz) > 0.4 ? 1 : 0, false, false, f.weapon === 'bow' && f.swing >= 0);
+      b.look.animate(dt, time, f.alive && Math.hypot(f.vx, f.vz) > 0.4 ? 1 : 0, false, false, f.draw > 0);
       // 머리 위 이름표: 이름, 봇 표시, 체력 막대
       v.set(f.x, f.y + 2.0, f.z).project(camera);
       const show = v.z < 1 && Math.hypot(f.x - me.x, f.z - me.z) < 30;
@@ -234,10 +295,15 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       const t = sp.age / F.spark;
       sp.m.visible = t < 1;
       if (t < 1) {
-        sp.m.scale.setScalar(F.sparkSize * (0.35 + t * 0.9));
+        sp.m.scale.setScalar(F.sparkSize * sp.size * (0.35 + t * 0.9));
         sp.m.material.opacity = 1 - t;
         sp.m.material.rotation = t * 0.6;
       }
+    }
+    for (const k of packs) {
+      k.look.visible = w.time >= k.p.at;
+      k.look.children[0].position.y = 0.12 + Math.sin(time * 2.4 + k.p.x) * 0.06;
+      k.look.children[0].rotation.y = time * 0.9;
     }
     // 화살
     while (arrows.length < w.arrows.length) { const a = arrowModel(); a.castShadow = true; scene.add(a); arrows.push(a); }

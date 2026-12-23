@@ -7,8 +7,8 @@ import { join, paint, rng, shared, solid, type Bit } from './common';
 // 주인공: 난파해 섬에 정착한 탐험가. 명세 2-1장
 export type Armor = 0 | 1 | 2 | 3; // 없음, 표류물, 철, 바다 유물
 export type Weapon = 'none' | 'sword' | 'bow';
-export type Act = 'harvest' | 'plant' | 'plow' | 'catch' | 'miss' | 'swing' | 'shoot' | 'hurt' | 'roll' | 'die' | 'stand';
-const FIGHT: Act[] = ['swing', 'shoot', 'hurt', 'roll', 'die'];
+export type Act = 'harvest' | 'plant' | 'plow' | 'catch' | 'miss' | 'swing' | 'swing2' | 'heavy' | 'guard' | 'daze' | 'shoot' | 'hurt' | 'roll' | 'die' | 'stand';
+const FIGHT: Act[] = ['swing', 'swing2', 'heavy', 'guard', 'daze', 'shoot', 'hurt', 'roll', 'die'];
 type V3 = [number, number, number];
 
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
@@ -54,7 +54,7 @@ const rimmed = (m: THREE.MeshStandardMaterial, power: number) => {
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
-      { float rim = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 3.0);
+      { float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * vec3(1.0, 0.82, 0.62) * rim * ${power.toFixed(2)}; }
       #include <opaque_fragment>`);
   };
@@ -489,11 +489,11 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
 
   let phase = 0, walk = 0, cast = 0, tug = 0, draw = 0, act: Act | null = null, at = 0, blink = 2;
   const smooth = THREE.MathUtils.smoothstep;
-  const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, catch: 1.9, miss: 1.1, swing: 0.5, shoot: 0.45, hurt: 0.32, roll: 0.45, die: 0.7, stand: 0 };
+  const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, catch: 1.9, miss: 1.1, swing: 0.5, swing2: 0.46, heavy: 0.95, guard: 0.5, daze: 0.9, shoot: 0.45, hurt: 0.32, roll: 0.45, die: 0.7, stand: 0 };
   // 행동 동작. 규칙은 이미 끝난 뒤라 움직이면 바로 끊긴다
   const play = (a: Act, item?: THREE.Object3D) => {
     if (act === 'die' && a !== 'stand') return; // 쓰러진 동안은 다른 동작을 하지 않는다
-    if (a === 'hurt' && act && act !== 'hurt') return; // 휘두르거나 구르는 중에는 움찔하지 않는다
+    if (a === 'hurt' && (act === 'roll' || act === 'daze')) return; // 구르거나 비틀거리는 중에는 움찔하지 않는다
     act = a === 'stand' ? null : a; at = 0;
     // 물고기는 가슴 앞에 안아 보이고, 작물은 머리 위로 든다
     if (a === 'catch') prize.position.set(0, 0.90, 0.44); else prize.position.set(0, 1.9, 0.1);
@@ -538,6 +538,22 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
       const up = smooth(at, 0, 0.28) * (1 - smooth(at, 0.28, 0.46)), cut = smooth(at, 0.28, 0.46) * (1 - smooth(at, 0.62, 1));
       armR += (-2.7 * up - 1.0 * cut - armR) * on; zR += (0.05 * up - 0.75 * cut - zR) * on;
       armL += (-0.5 * cut - armL) * on; twist = 0.45 * up - 0.7 * cut; bend += 0.22 * cut; squat = 0.05 * cut;
+    } else if (act === 'swing2') {
+      // 되돌려 베기: 왼쪽 아래에서 오른쪽 위로 가로지른다
+      const up = smooth(at, 0, 0.24) * (1 - smooth(at, 0.26, 0.46)), cut = smooth(at, 0.26, 0.46) * (1 - smooth(at, 0.62, 1));
+      armR += (-0.9 * up - 1.7 * cut - armR) * on; zR += (-0.95 * up + 0.7 * cut - zR) * on;
+      armL += (0.4 * cut - armL) * on; twist = -0.6 * up + 0.75 * cut; bend += 0.12 * cut;
+    } else if (act === 'heavy') {
+      // 크게 내려치기: 두 손으로 한껏 들었다가(보고 막을 틈) 온몸으로 내려친다
+      const up = smooth(at, 0, 0.3) * (1 - smooth(at, 0.4, 0.5)), cut = smooth(at, 0.4, 0.5) * (1 - smooth(at, 0.7, 1));
+      armR += (-3.0 * up - 0.7 * cut - armR) * on; armL += (-2.8 * up - 0.8 * cut - armL) * on; zR += (-0.15 - zR) * on; zL += (0.3 - zL) * on;
+      bend += -0.28 * up + 0.6 * cut; squat = 0.12 * up + 0.2 * cut; hop += 0.1 * up;
+    } else if (act === 'guard') {
+      // 막기: 무기를 몸 앞에 비스듬히 세운다
+      armR += (-1.45 - armR) * on; zR += (-0.75 - zR) * on; armL += (-1.2 - armL) * on; zL += (0.45 - zL) * on; squat = 0.08 * on; bend += 0.08 * on;
+    } else if (act === 'daze') {
+      const k = Math.min(1, (1 - at) * 4), sw = Math.sin(at * Math.PI * 5);
+      bend -= 0.22 * k; twist = 0.3 * sw * k; nod += 0.2 * sw * k; zL += 0.6 * k; zR -= 0.6 * k; squat = 0.07 * k;
     } else if (act === 'hurt') {
       const k = Math.sin(at * Math.PI);
       bend -= 0.32 * k; nod -= 0.25 * k; zL += 0.5 * k; zR -= 0.5 * k; armL -= 0.4 * k; armR -= 0.4 * k;
