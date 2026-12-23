@@ -593,5 +593,12 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
   void shared;
   // 장비를 바꿀 때 옛 모습을 치운다
   const dispose = () => scene.remove(...all);
-  return { root, animate, play, dispose };
+  // 물에 비칠 수 없는 섬 안쪽에서는 비침 그림에서 뺀다(겉모습은 같다)
+  let mirrored = true;
+  const mirror = (on: boolean) => {
+    if (on === mirrored) return;
+    mirrored = on;
+    all.forEach((o) => o.traverse((c) => (on ? c.layers.enable(1) : c.layers.disable(1))));
+  };
+  return { root, animate, play, dispose, mirror };
 };

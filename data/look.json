@@ -88,6 +88,7 @@
   "batch": {
     "cell": 24,
     "mirrorSize": 0.6,
+    "mirrorInland": 14,
     "shadowSize": 0.12
   },
   "minFps": 42,
