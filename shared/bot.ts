@@ -60,8 +60,11 @@ export function botThink(w: World, f: Fighter, b: Brain) {
   // 감지: 초당 5~10번
   if (now >= b.next) {
     b.next = now + B.thinkMin + w.rand() * (B.thinkMax - B.thinkMin);
-    const keep = w.fighters.find((t) => t.id === b.target && visible(w, f, t));
-    const near = keep ?? w.fighters.filter((t) => visible(w, f, t)).sort((a, c) => dist(f, a) - dist(f, c))[0];
+    // 한 사람에게 우르르 몰리지 않게, 이미 crowd명이 노리는 상대는 멀리 있는 것처럼 여긴다
+    const crowd = (t: Fighter) => w.fighters.filter((o) => o !== f && o.alive && o.foe === t.id).length >= B.crowd ? B.crowdGap : 0;
+    const keep = w.fighters.find((t) => t.id === b.target && visible(w, f, t) && !crowd(t));
+    const near = keep ?? w.fighters.filter((t) => visible(w, f, t)).sort((a, c) => dist(f, a) + crowd(a) - dist(f, c) - crowd(c))[0];
+    f.foe = near?.id;
     if (near) {
       if (near.id !== b.target) b.react = now + B.reactMin + w.rand() * (B.reactMax - B.reactMin);
       b.aimErr = (w.rand() - 0.5) * 2 * S.aim; // 손이 조금씩 흔들린다
@@ -131,6 +134,7 @@ export function botThink(w: World, f: Fighter, b: Brain) {
         else if (r < S.guard + S.roll) b.reply = { what: 'roll', at: now + S.react * (0.5 + w.rand()) };
       } else b.pokeAt = now;
     }
+    if (f.stun > 0 && b.stunned <= 0 && bow && w.rand() < B.escape) b.reply = { what: 'roll', at: now + S.react * w.rand() }; // 활은 붙잡히면 굴러 벗어난다
     b.stunned = f.stun;
     const far = t.weapon === 'bow'; // 활을 든 상대에게는 맴돌지 않고 파고든다
     const mine = !bow && (f.chain > 0 || (open && b.go) || now >= b.pokeAt || far); // 내가 칠 차례
@@ -180,7 +184,8 @@ export function botThink(w: World, f: Fighter, b: Brain) {
     if (lands && ready && (swung || flight > S.react)) { // 너무 가까이서 쏜 화살은 보고 반응할 수 없다
       const r = w.rand(), slowK = swung && t.chain < 2 ? B.guess : 1; // 앞의 두 번은 짐작
       if (w.rand() < S.calm) b.back = t.swings;
-      const what = r < S.guard * slowK && !bow ? 'guard' : r < (S.guard + S.roll) * slowK ? 'roll' : null;
+      const guard = bow ? 0 : S.guard;
+      const what = r < guard * slowK ? 'guard' : r < (guard + S.roll) * slowK ? 'roll' : null;
       // 쳐내기는 맞기 직전에, 반응이 늦으면 늦게(그러면 맞는다)
       if (what) b.reply = { what, at: now + Math.max(t.chain < 2 && swung ? 0 : S.react, lands - 0.2 - w.rand() * 0.08) };
     }

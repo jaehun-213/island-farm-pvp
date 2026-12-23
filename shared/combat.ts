@@ -16,7 +16,7 @@ export type Fighter = {
   draw: number; // 활을 당긴 시간
   stun: number; dazed: number; pushX: number; pushZ: number; pushLeft: number; // 움찔(공격 못 함), 쳐내기에 당해 비틀거림(아무것도 못 함), 밀려남
   guard: number; guardLock: number; guardCool: number; dodged: boolean; crit: number; // 쳐내기, 이번 구르기로 피했는지, 반격 기회
-  alive: boolean; spawnedAt: number; diedAt: number; input: Input;
+  alive: boolean; spawnedAt: number; diedAt: number; input: Input; foe?: string; // foe: 봇이 노리는 상대
 };
 export type Arrow = { x: number; y: number; z: number; vx: number; vy: number; vz: number; owner: string; life: number; stuck: number; power: number; passed?: string };
 export type Pack = { x: number; z: number; at: number }; // at: 다시 생기는 시각
@@ -106,7 +106,7 @@ export function stepWorld(w: World, dt: number) {
     if (i.roll && f.rollCool <= 0 && f.rolling <= 0 && !held && f.guard <= 0) {
       const len = Math.hypot(i.mx, i.mz);
       [f.rollX, f.rollZ] = len > 0.1 ? [i.mx / len, i.mz / len] : [Math.sin(f.face), Math.cos(f.face)];
-      Object.assign(f, { rolling: C.roll.seconds, rollCool: C.roll.cooldown, swing: -1, dodged: false, draw: 0, guardLock: 0 });
+      Object.assign(f, { rolling: C.roll.seconds, rollCool: C.weapons[f.weapon].roll, swing: -1, dodged: false, draw: 0, guardLock: 0 });
       out.push({ type: 'roll', who: f.id });
     }
     // 쳐내기: 아주 잠깐만 막는다. 빗나가면 잠시 빈틈이 생긴다. 활은 두 손을 써서 못 막고 거리와 구르기로 버틴다

@@ -1158,7 +1158,7 @@ renderer.setAnimationLoop((t) => {
   crossEl.hidden = !aiming;
   showAssist(isArena(place) && me.alive && !aiming && !voyage);
   hpEl.hidden = skillsEl.hidden = !isArena(place);
-  cooldown('cdRoll', 1 - me.rollCool / C.roll.cooldown);
+  cooldown('cdRoll', 1 - me.rollCool / C.weapons[me.weapon].roll);
   cooldown('cdGuard', 1 - me.guardCool / C.guard.cooldown);
   chanceEl.hidden = !(fighting && me.crit > 0);
   pullEl.hidden = !(fighting && me.draw > 0);

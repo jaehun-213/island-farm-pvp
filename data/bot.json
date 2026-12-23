@@ -24,15 +24,15 @@
   "pokeMax": 1.1,
   "skill": {
     "easy": {
-      "react": 0.42,
+      "react": 0.5,
       "guard": 0.05,
-      "roll": 0.14,
+      "roll": 0.18,
       "punish": 0.3,
       "finish": 0.5,
-      "aim": 0.06,
+      "aim": 0.055,
       "head": 0,
-      "draw": 0.6,
-      "calm": 0.35
+      "draw": 0.8,
+      "calm": 0
     },
     "normal": {
       "react": 0.32,
@@ -47,19 +47,22 @@
     },
     "hard": {
       "react": 0.26,
-      "guard": 0.3,
-      "roll": 0.32,
+      "guard": 0.45,
+      "roll": 0.4,
       "punish": 0.85,
       "finish": 0.75,
-      "aim": 0.042,
+      "aim": 0.035,
       "head": 0.2,
       "draw": 0.85,
-      "calm": 0.85
+      "calm": 0.25
     }
   },
   "strafeWeight": 0.5,
   "packSight": 14,
   "guess": 0.45,
+  "escape": 1,
+  "crowd": 1,
+  "crowdGap": 12,
   "fleeMax": 2.5,
   "fleeRest": 7
 }
