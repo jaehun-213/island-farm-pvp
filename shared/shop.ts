@@ -14,11 +14,11 @@ export function sellAll(f: Farm, id: string) {
   return n;
 }
 
-export function buySeed(f: Farm, crop: CropId) {
-  const price = crops[crop].seedPrice;
+export function buySeed(f: Farm, crop: CropId, n = 1) {
+  const price = crops[crop].seedPrice * n;
   if (f.money < price) return false;
   f.money -= price;
-  f.seeds[crop] = (f.seeds[crop] ?? 0) + 1;
+  f.seeds[crop] = (f.seeds[crop] ?? 0) + n;
   return true;
 }
 
