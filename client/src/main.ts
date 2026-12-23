@@ -624,15 +624,15 @@ const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTM
   shopEl.querySelectorAll('section').forEach((x, i) => (x.scrollTop = at[i] ?? 0));
 };
 // 대장간: 장비 사기(사면 비어 있는 자리에 바로 입는다), 입기·벗기
-const itemName = (kind: Kind, tier: number) => `${ko.items[kind]} ${tier}${ko.tier}`;
+const itemName = (kind: Kind, tier: number, found?: true) => `${found ? `${ko.found} ` : ''}${ko.items[kind]} ${tier}${ko.tier}`;
 const renderSmith = () => {
   const slot = (k: Kind) => (k === 'armor' ? 'armor' : 'weapon');
   const mine = farm.items.map((it) => {
     const on = farm.equip[slot(it.kind)] === it.id;
-    return row(`${itemName(it.kind, it.tier)} · ${ko.slots} ${'○'.repeat(it.slots.length)}${on ? ` (${ko.wearing})` : ''}`, on ? ko.takeOff : ko.wear, true, () => {
+    return row(`${itemName(it.kind, it.tier, it.found)} · ${ko.slots} ${'○'.repeat(it.slots.length)}${on ? ` (${ko.wearing})` : ''}`, on ? ko.takeOff : ko.wear, true, () => {
       if (on) unequip(farm, slot(it.kind)); else equipItem(farm, it.id);
       dress();
-    }, [`${ko.sellOne} ${won(sellPriceOf(it.tier))}`, !on, () => sellItem(farm, it.id)]); // 입은 것은 벗어야 판다
+    }, [`${ko.sellOne} ${won(sellPriceOf(it))}`, !on, () => sellItem(farm, it.id)]); // 입은 것은 벗어야 판다
   });
   const shelf = (['sword', 'bow', 'armor'] as Kind[]).flatMap((k) => ([1, 2, 3] as const).map((t) =>
     row(`${itemName(k, t)} (${k === 'armor' ? ko.defense : ko.attack} ${k === 'armor' ? tierOf(t).defense : tierOf(t).attack}) ${won(priceOf(t))}`, ko.buy, farm.money >= priceOf(t), () => {
@@ -650,10 +650,10 @@ const renderBank = () => {
   const bag = farm.items.filter((i) => i.id !== farm.equip.weapon && i.id !== farm.equip.armor);
   frame(`${ko.buildings.bank} · ${ko.money} ${won(farm.money)} · ${ko.banked} ${won(farm.bank)}`,
     [ko.bagSide, [...amounts.map((a) => row(label(a, ko.deposit), ko.deposit, farm.money > 0, () => deposit(farm, a))),
-      ...bag.map((i) => row(itemName(i.kind, i.tier), ko.deposit, true, () => storeItem(farm, i.id))),
+      ...bag.map((i) => row(itemName(i.kind, i.tier, i.found), ko.deposit, true, () => storeItem(farm, i.id))),
       ...goods(farm.inventory, ko.deposit, (k) => storeGoods(farm, k))]],
     [ko.storeSide, [...amounts.map((a) => row(label(a, ko.withdraw), ko.withdraw, farm.bank > 0, () => withdraw(farm, a))),
-      ...farm.storage.items.map((i) => row(itemName(i.kind, i.tier), ko.withdraw, true, () => takeItem(farm, i.id))),
+      ...farm.storage.items.map((i) => row(itemName(i.kind, i.tier, i.found), ko.withdraw, true, () => takeItem(farm, i.id))),
       ...goods(farm.storage.goods, ko.withdraw, (k) => takeGoods(farm, k))]]);
 };
 // 땅 목록(탐험선): 왼쪽은 열어 둔 땅으로 가기, 오른쪽은 아직 안 연 땅과 들어가는 조건
@@ -1180,7 +1180,7 @@ const showLost = (on: boolean) => {
   lostEl.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
 };
 // 꾸러미 줍기: 장비는 빈 자리면 바로 입는다
-const lootText = (l: Loot) => [...l.items.map((i) => itemName(i.kind, i.tier)), ...Object.entries(l.goods).map(([k, n]) => `${names[k]} ${n}`), ...(l.money ? [won(l.money)] : [])].join(' · ');
+const lootText = (l: Loot) => [...l.items.map((i) => itemName(i.kind, i.tier, i.found)), ...Object.entries(l.goods).map(([k, n]) => `${names[k]} ${n}`), ...(l.money ? [won(l.money)] : [])].join(' · ');
 const takeDrop = (d: Parameters<typeof pickUp>[0]) => {
   const loot = pickUp(d, 'me', Date.now() / 1000);
   if (!loot) return;
@@ -1221,7 +1221,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   const bot = fight.fighter(e.to)!;
   if (bot.bot && (place === 'normal' || place === 'hard')) {
     const items = !bot.tier ? [] : (bot.weapon === 'none' ? ['armor'] : [bot.weapon, 'armor']).filter(() => Math.random() < pvpCfg.botRate)
-      .map((kind) => ({ id: 'b', kind: kind as Loot['items'][number]['kind'], tier: bot.tier as 1, slots: [null, null, null] }));
+      .map((kind) => ({ id: 'b', kind: kind as Loot['items'][number]['kind'], tier: bot.tier as 1, slots: [null, null, null], found: true as const }));
     const mineToo = fight.takeBag(bot.id), loot = mergeLoot([...mineToo.map((d) => d.loot), { items, goods: {}, money: 0 }]);
     if (items.length || mineToo.length) {
       const d: Drop = { id: `${mineToo.length ? 'me' : bot.id}${Date.now()}`, x: bot.x, z: bot.z, at: Date.now() / 1000, loot, taken: null };
@@ -1266,7 +1266,7 @@ const cooldown = (id: string, k: number) => {
 };
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, arena, renderer, scene });
+(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, cropModels, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, arena, renderer, scene });
 
 if (trying) {
   const d = enter(tryLand as PlaceId, 'home');
@@ -1432,10 +1432,9 @@ renderer.setAnimationLoop((t) => {
   const fd = field();
   showCover(fd, now);
   const grown = isReady(fd, now); // 개간 중에는 덮개 아래라 작물이 안 보인다
-  fd.tiles.forEach((t, i) => {
-    const tile = grown ? t : null, stage = stageOf(tile, now);
+  cropModels.forEach((c, i) => { // 밭이 더 작은 섬으로 오면 남는 자리의 작물도 지운다
+    const tile = (grown && fd.tiles[i]) || null, stage = stageOf(tile, now);
     const key = tile ? `${tile.crop}${stage}` : '';
-    const c = cropModels[i];
     if (c.key === key) return;
     c.pop = c.key ? 0 : 1;
     c.key = key;

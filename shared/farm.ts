@@ -6,7 +6,7 @@ import { newRecord, type Record as PvpRecord } from './pvp';
 export type CropId = keyof typeof crops;
 export type Tile = { crop: CropId; plantedAt: number } | null;
 // 장비 하나: 종류, 등급(1~3), 추가 효과 칸 3개(인챈트용, 지금은 비어 있음)
-export type Item = { id: string; kind: 'sword' | 'bow' | 'armor'; tier: 1 | 2 | 3; slots: (string | null)[] };
+export type Item = { id: string; kind: 'sword' | 'bow' | 'armor'; tier: 1 | 2 | 3; slots: (string | null)[]; found?: true }; // found: 봇에게서 주운 것(싸게 팔린다)
 // 밭 하나: 넓힌 단계, 칸들, 개간이 끝나는 시각(null이면 아직 시작 전). 무인도 밭은 Farm 자체(land·tiles)에 있다
 export type Field = { land: number; tiles: Tile[]; readyAt?: number | null };
 export type Farm = {

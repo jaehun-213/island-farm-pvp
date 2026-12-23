@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest';
+import crops from '../data/crops.json';
 import items from '../data/items.json';
+import pvp from '../data/pvp.json';
 import { newFarm } from './farm';
 import { buyItem, damage, equipItem, sellItem, stats, unequip } from './items';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from './bank';
-import { dropOnDeath } from './drop';
+import { dropOnDeath, receive } from './drop';
 
 test('장비 가격 1,000 / 8,000 / 40,000원, 추가 효과 칸 3개는 비어 있다', () => {
   const f = newFarm(0);
@@ -77,6 +79,23 @@ test('입지 않은 장비만 산 값의 절반에 판다', () => {
   expect(sellItem(f, s.id)).toBe(8000 * items.sellRate);
   expect(f.money).toBe(4000);
   expect(f.items.map((i) => i.id)).toEqual([a.id]);
+});
+
+test('봇에게서 주운 장비는 훨씬 싸게 팔리고, 보관함·떨어뜨림을 거쳐도 비싸지지 않는다. 노멀에서 주워 팔기가 농사를 넘지 않는다', () => {
+  const f = newFarm(0);
+  receive(f, { items: [{ id: 'b', kind: 'sword', tier: 2, slots: [null, null, null], found: true }], goods: {}, money: 0 });
+  unequip(f, 'weapon');
+  storeItem(f, f.items[0].id);
+  takeItem(f, f.storage.items[0].id);
+  equipItem(f, f.items[0].id);
+  receive(f, dropOnDeath(f, 'normal', { x: 0, z: 0 }, 0, 'd')!.loot);
+  unequip(f, 'weapon');
+  const before = f.money;
+  expect(sellItem(f, f.items[0].id)).toBe(8000 * items.foundRate);
+  expect(f.money).toBe(before + 400);
+  // 봇 하나가 떨어뜨리는 장비의 평균 값 × 1분에 2명 × 60분 < 무인도 꽉 찬 호박밭 33칸의 1시간 수입 × 1.5
+  const [lo, hi] = pvp.bots.tier.normal, mean = (items.tiers[lo - 1].price + items.tiers[hi - 1].price) / 2;
+  expect(mean * 2 * pvp.botRate * items.foundRate * 120).toBeLessThan((crops.pumpkin.sellPrice * 3600 / crops.pumpkin.growSeconds) * 33 * 1.5);
 });
 
 test('보관함: 맡기고 찾아도 장비·작물 개수는 그대로, 입은 것은 못 맡기고, 노멀에서 쓰러져도 보관함은 안전', () => {

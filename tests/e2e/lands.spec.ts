@@ -9,7 +9,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => localStorage.getItem('island-farm') || localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
-      money: 31_000, rod: 0, land: 3, seeds: {}, inventory: {}, tiles: Array.from({ length: 33 }, () => null),
+      money: 31_000, rod: 0, land: 3, seeds: {}, inventory: {}, tiles: Array.from({ length: 33 }, () => ({ crop: 'pumpkin', plantedAt: 0 })),
     } })));
     await page.goto('/?q=min');
     await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
@@ -36,6 +36,8 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await expect(page.locator('.slot').first()).toHaveAttribute('aria-label', '대추야자 씨앗');
     // 밭은 텅 비어 있고, 우물을 파야 심을 수 있다고 알려 준다
     expect(await page.evaluate(() => (window as any).game.farm.fields.desert.tiles)).toEqual(Array(9).fill(null));
+    // 넓은 무인도 바깥 칸에 서 있던 작물이 작은 사막에 따라오지 않는다
+    await expect.poll(() => page.evaluate(() => (window as any).game.cropModels.filter((c: any) => c.group.children.length).length)).toBe(0);
     await page.evaluate(() => (window as any).game.player.position.set(0, 0, 0));
     await expect(page.locator('#hint')).toContainText('우물을 파세요');
     // 섬 오른쪽 위 구석에서 돈을 내고 판다
