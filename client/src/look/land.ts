@@ -42,7 +42,7 @@ export type Kit = {
   palm: (x: number, z: number, kind: number, ry: number) => THREE.Object3D;
   bush: (x: number, z: number, s: number, kind?: number) => THREE.Object3D;
 };
-export type Decor = (k: Kit) => { blockers?: THREE.Object3D[]; boats?: THREE.Object3D[]; smoke?: THREE.Vector3[]; flames?: THREE.Object3D[] } | void;
+export type Decor = (k: Kit) => { blockers?: THREE.Object3D[]; boats?: THREE.Object3D[]; smoke?: THREE.Vector3[]; flames?: THREE.Object3D[]; beach?: number[]; tick?: (time: number) => void } | void; // beach: 해변에 둘 작은 소품 종류(없으면 모두)
 
 export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: number, detail: number) => {
   const group = new THREE.Group();
@@ -248,12 +248,12 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     };
     const made = decor(kit) || {};
     const br = rng(71);
-    const many = Math.max(1, n / 7);
+    const many = Math.max(1, n / 7), litter = made.beach ?? [0, 1, 2, 3, 4];
     for (let i = 0, k = 0; i < 900 * many && k < (LITE ? 12 : 46) * many; i++) {
       const [x, z] = [(br() * 2 - 1) * (h + 3), (br() * 2 - 1) * (h + 3)];
       const d = shape.edge(x, z);
       if (d < 0.72 || d > 1.22) continue;
-      put(beachBits(k % 5), x, z, br() * 6, 0.7 + br() * 0.7, shape.height(x, z, d) - 0.008);
+      put(beachBits(litter[k % litter.length]), x, z, br() * 6, 0.7 + br() * 0.7, shape.height(x, z, d) - 0.008);
       k++;
     }
     // 큰 물체만 물에 비치고, 아주 작은 소품(조개·조약돌)은 그림자를 드리우지 않는다
@@ -270,7 +270,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     for (const b of made.blockers ?? []) batch(b, new Set(moving)); // 건물은 카메라가 피해야 하므로 건물마다 따로 합친다
     // 파도가 부딪히는 바위: 물보라가 튀는 자리
     const wetRocks = rocks.filter(([x, z]) => shape.height(x, z) < level - 0.1).map(([x, z, s]) => new THREE.Vector3(x, level + s * 0.3, z));
-    return { shape, tex: landTex, size, wetRocks, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], flames: made.flames ?? [] };
+    return { shape, tex: landTex, size, wetRocks, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], flames: made.flames ?? [], tick: made.tick };
   };
   return { rebuild, setGrass, stretch };
 };

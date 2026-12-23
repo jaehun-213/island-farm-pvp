@@ -176,7 +176,7 @@ let shape: Shape;
 let wetRocks: THREE.Vector3[] = [], blockers: THREE.Object3D[] = [];
 // 지금 있는 장소. 내 섬 말고는 밭·가판대를 숨기고 그 장소의 섬을 새로 짓는다
 let place: PlaceId = 'home';
-let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [], flames: THREE.Object3D[] = [];
+let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [], flames: THREE.Object3D[] = [], tick: ((time: number) => void) | undefined;
 // 밭 섬 오른쪽 탐험선: 타면 땅 목록 창이 열리고, 고른 땅으로 떠난다
 let explorer: Dock = { to: 'home', x: 0, z: 0, ox: 1, oz: 0 };
 let doors: { id: string; x: number; z: number }[] = [];
@@ -192,6 +192,7 @@ const setLand = (made: ReturnType<typeof land.rebuild>) => {
   boats = made.boats;
   smoke = made.smoke;
   flames = made.flames;
+  tick = made.tick;
   landSize = made.size;
   landTex = made.tex;
   water.setLand(landTex, landSize);
@@ -1314,6 +1315,7 @@ renderer.setAnimationLoop((t) => {
     smokeIn = 0.25;
     for (const at of smoke) puffs.burst({ at, count: 3, color: '#b8b0a8', size: 0.3, speed: 0.25, up: 0.9, life: 2.6, gravity: -0.15, spread: 0.2 });
   }
+  tick?.(time);
   flames.forEach((f, k) => f.scale.set(1, 0.8 + 0.3 * Math.sin(time * 13 + k * 2) + 0.15 * Math.sin(time * 29 + k), 1));
   blob.position.set(player.position.x, player.position.y + look.blob.lift, player.position.z);
   // 그림자는 플레이어 주변만 또렷하게
