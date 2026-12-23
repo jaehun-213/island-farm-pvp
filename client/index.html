@@ -22,6 +22,8 @@
     #buttons{position:fixed;right:calc(20px + var(--r));bottom:calc(28px + var(--b));display:grid;grid-template-columns:repeat(3,56px);gap:10px}
     #buttons button{height:56px;border:2px solid rgba(255,255,255,.55);border-radius:50%;font-size:18px;font-weight:700;color:#fff;background:var(--glass)}
     #buttons button[data-code=KeyE],body.bite #buttons button[data-code=KeyF]{background:var(--red)}body.bite #buttons button[data-code=KeyE]{background:var(--glass)} /* 입질이면 누를 버튼을 바꿔 칠한다 */
+    #buttons button{position:relative;padding:0;line-height:1.1}#buttons small{display:block;overflow:hidden;font-size:11px;letter-spacing:-.04em;white-space:nowrap}#buttons .dim{opacity:.55}#buttons [data-code=KeyF]{grid-column:2}#buttons [data-code=KeyE]{grid-column:3} /* 장소가 바뀌어도 엄지 자리는 그대로 */
+    #buttons svg{width:32px;height:32px;vertical-align:middle}#buttons b{position:absolute;right:-2px;bottom:-4px;min-width:20px;border-radius:99px;background:var(--ink);font-size:12px;line-height:20px}#buttons .on{border-color:#ffd76a;background:rgba(74,52,24,.66)}
     html.turn body{position:fixed;top:0;left:100vw;left:100dvw;width:100vh;width:100dvh;height:100vw;height:100dvw;transform:rotate(90deg);transform-origin:top left}
     #hud{position:fixed;top:calc(14px + var(--t));left:calc(16px + var(--l));color:#fff;font-size:12px;line-height:1.5;text-shadow:0 1px 3px rgba(0,0,0,.55);opacity:.88}
     #title{font-size:17px;letter-spacing:-.01em}
@@ -139,8 +141,8 @@
   <div id="touch" hidden>
     <div id="pad"><div id="knob"></div></div>
     <div id="buttons">
-      <button data-code="Digit1">1</button><button data-code="Digit2">2</button><button data-code="Digit3">3</button>
-      <button data-code="KeyR">R</button><button data-code="KeyF">F</button><button data-code="KeyE">E</button>
+      <button data-code="Digit1"></button><button data-code="Digit2"></button><button data-code="Digit3"></button>
+      <button data-code="KeyR">R<small></small></button><button data-code="KeyF">F<small></small></button><button data-code="KeyE">E<small></small></button>
       <button class="fight" data-code="Space"></button><button class="fight" data-code="ShiftLeft"></button><button class="fight" data-code="KeyQ"></button><button class="fight" data-code="Attack"></button>
     </div>
   </div>

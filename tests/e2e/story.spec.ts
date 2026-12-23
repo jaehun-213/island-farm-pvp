@@ -37,7 +37,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await shop.locator('.row', { hasText: '낯선 섬' }).getByRole('button').tap();
     await expect(shop).toContainText('노을 선장');
     await page.waitForTimeout(1000);
-    await shop.getByRole('button', { name: '계속' }).tap();
+    await shop.locator('.page').tap(); // 글 아무 데나 눌러도 넘어간다
     // 끄면 저절로 펼쳐지지 않고 일지에만 쌓인다
     await page.evaluate(() => (window as any).game.farm.story.deeds.push('fish'));
     await expect.poll(() => page.evaluate(() => (window as any).game.farm.story.seen), { timeout: 30_000 }).toContain('fish');

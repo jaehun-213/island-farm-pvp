@@ -41,6 +41,8 @@
     "equipment": "장비"
   },
   "hintFish": "F: 낚시",
+  "fishing": "낚시",
+  "plow": "갈아엎기",
   "fishWaiting": "입질을 기다리는 중... (움직이면 취소)",
   "fishBite": "입질! 막대가 초록 칸에 있을 때 F",
   "fishCaught": "잡았다:",

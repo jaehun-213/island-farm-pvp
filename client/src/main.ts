@@ -717,6 +717,7 @@ const renderPage = () => {
   next.className = 'next';
   const body = el('div', ...p.text.map((t) => el('p', t)), next);
   body.className = 'page';
+  body.onclick = () => performance.now() - openedAt > cfg.story.hold * 1000 && openShop(false); // 글 아무 데나 눌러도 넘어간다
   shopEl.replaceChildren(el('header', el('h3', p.title), ok), body);
 };
 const renderLog = () => {
@@ -919,6 +920,11 @@ document.querySelectorAll<HTMLButtonElement>('#buttons button').forEach((b) => {
   if (code === 'KeyE') for (const end of ['pointerup', 'pointercancel']) addEventListener(end, (e) => (e as PointerEvent).pointerId === finger && keys.delete(code));
 });
 for (const [code, text] of [['Space', ko.jump], ['ShiftLeft', ko.roll], ['KeyQ', ko.guard], ['Attack', ko.attack]]) document.querySelector(`#buttons [data-code=${code}]`)!.textContent = text;
+const keyLabel = (code: string, text: string, can: boolean) => {
+  const b = document.querySelector(`#buttons [data-code=${code}]`)!, small = b.querySelector('small')!;
+  b.classList.toggle('dim', !can);
+  if (small.textContent !== text) small.textContent = text;
+};
 const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
 document.getElementById('touch')!.hidden = !isTouch;
 
@@ -1029,9 +1035,16 @@ const slots = [0, 1, 2].map((i) => {
   document.getElementById('slots')!.append(b);
   return b;
 });
+const seedKeys = [1, 2, 3].map((n) => {
+  const b = document.querySelector(`#buttons [data-code=Digit${n}]`)!;
+  b.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true"></svg><b></b>';
+  return b;
+});
 const fillSlots = () => cropIds.forEach((c, i) => {
   slots[i].querySelector('svg')!.innerHTML = itemIcon[c];
   slots[i].setAttribute('aria-label', `${ko.crops[c]} ${ko.seed}`);
+  seedKeys[i].firstElementChild!.innerHTML = itemIcon[c]; // 핸드폰 씨앗 버튼도 같은 그림
+  seedKeys[i].setAttribute('aria-label', `${ko.crops[c]} ${ko.seed}`);
 });
 fillSlots();
 
@@ -1525,10 +1538,8 @@ renderer.setAnimationLoop((t) => {
 
   const i = tileUnder();
   const st = stageOf(fd.tiles[i], now), clearing = !isReady(fd, now);
-  const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting)
-    : fight.me.alive && fight.dropNear(places.range) ? `${ko.pick} · ${lootText(fight.dropNear(places.range)!.loot)}` // 꾸러미 위에서는 줍기 안내가 먼저
-    : messageLeft > 0 ? message
-    : voyage || !fight.me.alive ? ''
+  const pack = fight.me.alive && fight.dropNear(places.range); // 꾸러미 위에서는 줍기 안내가 먼저
+  const around = voyage || !fight.me.alive ? ''
     : nearStall() ? ko.hintShop
     : nearDock() === explorer ? ko.hintLands
     : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : ''}`
@@ -1539,6 +1550,12 @@ renderer.setAnimationLoop((t) => {
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
     : atWaterEdge() ? ko.hintFish
     : isArena(place) && fightTip > 0 ? (fight.me.weapon === 'bow' ? (isTouch ? ko.touchBowHint : ko.bowHint) : isTouch ? ko.touchHint : ko.fightHint) : '';
+  const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting) : pack ? `${ko.pick} · ${lootText(pack.loot)}` : messageLeft > 0 ? message : around;
+  // 핸드폰 버튼: E에는 지금 할 일을 적고, 할 수 없는 버튼은 흐리게
+  const todo = /E: ([^·→\d\n(]+)/.exec(pack ? ko.pick : around)?.[1].trim() ?? '';
+  keyLabel('KeyE', todo, !!todo);
+  keyLabel('KeyF', ko.fishing, !!fishing || atWaterEdge());
+  keyLabel('KeyR', ko.plow, i >= 0 && !!fd.tiles[i]);
   fightTip -= dt;
   showGoal(now);
   const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0);
@@ -1552,9 +1569,11 @@ renderer.setAnimationLoop((t) => {
   setText('seed', `${ko.seed} ${ko.crops[seed]} ${farm.seeds[seed] ?? 0}${ko.count}`);
   setText('hint', shopEl.hidden ? hint : '');
   cropIds.forEach((c, k) => {
-    slots[k].classList.toggle('on', c === seed);
-    const count = String(farm.seeds[c] ?? 0), el = slots[k].lastElementChild!;
-    if (el.textContent !== count) el.textContent = count;
+    const count = String(farm.seeds[c] ?? 0);
+    for (const b of [slots[k], seedKeys[k]]) {
+      b.classList.toggle('on', c === seed);
+      if (b.lastElementChild!.textContent !== count) b.lastElementChild!.textContent = count;
+    }
   });
 
   frames++;
