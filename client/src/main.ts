@@ -466,6 +466,7 @@ const tileUnder = () => {
 
 // 낚시: 대기(wait초) → 입질(막대가 오가는 동안 F로 초록 칸 맞히기)
 const names: Record<string, string> = { ...ko.crops, ...ko.fish };
+let seaYaw: number | null = null; // 찌를 던지면 바다 쪽으로 돌아갈 시점(직접 돌리면 멈춘다)
 let fishing: { wait: number } | { pos: number; dir: number; zone: number } | null = null;
 let message = '', messageLeft = 0;
 // 낚시 모습: 손에 든 낚싯대, 끝에서 찌까지 줄, 물에 뜬 찌, 물보라 알갱이
@@ -519,6 +520,7 @@ const pressFish = () => {
     // 모래사장이 넓은 곳에서는 물이 나올 때까지 더 멀리 던진다
     for (let k = 0; k < 20 && shape.height(bobber.position.x, bobber.position.z) > cfg.waterLevel - 0.35; k++) bobber.position.addScaledVector(out, 0.3);
     bobber.position.y = cfg.waterLevel;
+    seaYaw = Math.atan2(-out.x, -out.z) + cfg.camera.seaAngle;
     fishing = { wait: waitSeconds(Math.random(), farm.rod) };
     return;
   }
@@ -1020,6 +1022,7 @@ let ready = 0, walked = 0, sprayIn = 1, smokeIn = 0;
 // 시점 돌리기: PC는 화면을 한 번 누르면 마우스가 잠겨 움직이기만 해도 돈다(Esc로 풀림). 핸드폰은 빈 화면 끌기. 방향키(←→↑↓). 휠로 거리 조절
 const turn = { yaw: 0, pitch: Math.atan2(cfg.camera.height - cfg.camera.lookHeight, cfg.camera.distance), zoom: 1 };
 const rotateView = (dx: number, dy: number) => {
+  if (dx || dy) seaYaw = null;
   turn.yaw -= dx;
   turn.pitch = THREE.MathUtils.clamp(turn.pitch + dy, cfg.camera.pitchMin, cfg.camera.pitchMax);
 };
@@ -1287,6 +1290,8 @@ renderer.setAnimationLoop((t) => {
   const move = shopEl.hidden && !growing && !voyage ? 1 : 0;
   const held = (code: string) => +keys.has(code);
   if (move) rotateView((held('ArrowRight') - held('ArrowLeft')) * cfg.camera.keySpeed * dt, (held('ArrowUp') - held('ArrowDown')) * cfg.camera.keySpeed * 0.5 * dt);
+  if (!fishing) seaYaw = null;
+  if (seaYaw !== null) turn.yaw += Math.atan2(Math.sin(seaYaw - turn.yaw), Math.cos(seaYaw - turn.yaw)) * Math.min(1, cfg.camera.seaSpeed * dt);
   const side = (held('KeyD') - held('KeyA') || stick.x) * move;
   const ahead = (held('KeyS') - held('KeyW') || stick.z) * move;
   // 화면에서 보는 쪽이 앞이 되게 돌린다

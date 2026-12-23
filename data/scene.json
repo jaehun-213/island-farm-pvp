@@ -25,6 +25,8 @@
     "radius": 0.45,
     "liftSpeed": 6,
     "floor": 0.5,
+    "seaAngle": 0.45,
+    "seaSpeed": 3,
     "ghost": 0.22,
     "ghostSpeed": 10
   },

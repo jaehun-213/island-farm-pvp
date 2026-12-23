@@ -15,6 +15,8 @@ test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아
   const wait = await page.evaluate(() => (window as any).game.fishing().wait);
   expect(wait).toBeGreaterThan(4);
   expect(wait).toBeLessThanOrEqual(15);
+  // 시점이 바다 쪽(남쪽)으로 돌아 찌가 보인다
+  await expect.poll(() => page.evaluate(() => Math.cos((window as any).game.turn.yaw)), { timeout: 20000 }).toBeLessThan(-0.7);
   // 5~15초 대기는 단위 테스트로 확인했으니 여기선 바로 입질로 넘긴다
   await page.evaluate(() => ((window as any).game.fishing().wait = 0));
   await expect(page.locator('#bar')).toBeVisible();
