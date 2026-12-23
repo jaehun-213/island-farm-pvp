@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import C from '../../data/combat.json';
 import P from '../../data/pvp.json';
 import items from '../../data/items.json';
@@ -86,11 +87,11 @@ const packModel = () => {
     { g: half, c: '#7a4f2c', p: [0.3, 0.1, 0.06], r: [0.5, 0, -1.2] },
     { g: new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), c: '#ff8a5a', p: [0.05, 0.33, 0], r: [0, 0, -0.3] },
   ]), std({ vertexColors: true, roughness: 0.7 })));
-  const glow = (geo: THREE.BufferGeometry, opacity: number, map: THREE.Texture | null = null) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#8df07a', alphaMap: map, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-  const ring = glow(new THREE.RingGeometry(0.55, 0.66, 40).rotateX(-Math.PI / 2), 0.7), beam = glow(new THREE.CylinderGeometry(0.5, 0.6, 1.6, 24, 1, true), 0.28, fadeUp);
-  ring.position.y = 0.04;
-  beam.position.y = 0.8;
-  g.add(ring, beam);
+  // 바닥 고리와 빛기둥은 한 덩어리로 그린다(고리는 더 밝게)
+  const ring = new THREE.RingGeometry(0.55, 0.66, 40).rotateX(-Math.PI / 2).translate(0, 0.04, 0), beam = new THREE.CylinderGeometry(0.5, 0.6, 1.6, 24, 1, true).translate(0, 0.8, 0);
+  ring.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(ring.attributes.uv.count * 2).fill(0.02), 2));
+  for (const [geo, k] of [[ring, 1], [beam, 0.4]] as const) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(k), 3));
+  g.add(new THREE.Mesh(mergeGeometries([ring, beam]), new THREE.MeshBasicMaterial({ color: '#8df07a', vertexColors: true, alphaMap: fadeUp, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })));
   return g;
 };
 
