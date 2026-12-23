@@ -131,10 +131,11 @@ export const patternTexture = (size = 256) => {
 type V3 = [number, number, number];
 export type Bit = { g: THREE.BufferGeometry; c: THREE.ColorRepresentation | ((x: number, y: number, z: number) => THREE.Color); p?: V3; r?: V3; s?: V3 | number; sway?: number | ((x: number, y: number, z: number) => number) };
 export const join = (bits: Bit[]) => {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], sw: number[] = [];
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], sw: number[] = [], idx: number[] = [];
   const m = new THREE.Matrix4(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), q = new THREE.Quaternion();
   for (const b of bits) {
-    const g = b.g.index ? b.g.toNonIndexed() : b.g;
+    const g = b.g, base = pos.length / 3, tri = g.index; // 이웃 삼각형이 꼭짓점을 함께 써서 그래픽카드 일이 크게 준다
+    for (let i = 0, n = tri?.count ?? g.attributes.position.count; i < n; i++) idx.push(base + (tri ? tri.getX(i) : i));
     const s = typeof b.s === 'number' ? [b.s, b.s, b.s] : b.s ?? [1, 1, 1];
     m.compose(new THREE.Vector3(...(b.p ?? [0, 0, 0])), q.setFromEuler(new THREE.Euler(...(b.r ?? [0, 0, 0]))), new THREE.Vector3(...(s as V3)));
     nm.getNormalMatrix(m);
@@ -154,6 +155,7 @@ export const join = (bits: Bit[]) => {
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   out.setAttribute('sway', new THREE.Float32BufferAttribute(sw, 1));
+  out.setIndex(idx);
   return out;
 };
 
