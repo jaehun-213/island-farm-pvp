@@ -2,6 +2,7 @@
   "hp": 100,
   "fist": 8,
   "slots": 3,
+  "sellRate": 0.5,
   "variance": 0.1,
   "defenseHalf": 100,
   "tiers": [

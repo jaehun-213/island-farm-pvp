@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 import items from '../data/items.json';
 import { newFarm } from './farm';
-import { buyItem, damage, equipItem, stats, unequip } from './items';
-import { deposit, withdraw } from './bank';
+import { buyItem, damage, equipItem, sellItem, stats, unequip } from './items';
+import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from './bank';
+import { dropOnDeath } from './drop';
 
 test('장비 가격 1,000 / 8,000 / 40,000원, 추가 효과 칸 3개는 비어 있다', () => {
   const f = newFarm(0);
@@ -58,4 +59,39 @@ test('은행: 맡기고 찾아도 소지금+은행 합계는 늘 같고, 있는 
   expect(deposit(f, 1e9)).toBe(had);
   expect([f.money, f.bank]).toEqual([0, 12345]);
   expect(withdraw(f, 12345.7)).toBe(12345); // 원 단위만
+});
+
+test('입지 않은 장비만 산 값의 절반에 판다', () => {
+  const f = newFarm(0);
+  f.money = 9000;
+  const s = buyItem(f, 'sword', 2)!, a = buyItem(f, 'armor', 1)!;
+  equipItem(f, a.id);
+  expect(sellItem(f, a.id)).toBe(0); // 입은 것은 못 판다
+  expect(sellItem(f, s.id)).toBe(8000 * items.sellRate);
+  expect(f.money).toBe(4000);
+  expect(f.items.map((i) => i.id)).toEqual([a.id]);
+});
+
+test('보관함: 맡기고 찾아도 장비·작물 개수는 그대로, 입은 것은 못 맡기고, 노멀에서 쓰러져도 보관함은 안전', () => {
+  const f = newFarm(0);
+  f.money = 2000;
+  const s = buyItem(f, 'sword', 1)!, a = buyItem(f, 'armor', 1)!;
+  equipItem(f, a.id);
+  f.inventory = { wheat: 5, goldfish: 1 };
+  expect(storeItem(f, a.id)).toBe(false);
+  expect(storeItem(f, s.id)).toBe(true);
+  expect(storeGoods(f, 'wheat')).toBe(5);
+  expect(f.storage).toEqual({ items: [s], goods: { wheat: 5 } });
+  const d = dropOnDeath(f, 'normal', { x: 0, z: 0 }, 0, 'd')!;
+  expect(d.loot.items).toEqual([a]);
+  expect(d.loot.goods).toEqual({ goldfish: 1 });
+  expect(f.storage).toEqual({ items: [s], goods: { wheat: 5 } });
+  expect(takeItem(f, s.id)).toBe(true);
+  expect(takeGoods(f, 'wheat')).toBe(5);
+  expect(f.items).toEqual([s]);
+  expect(f.inventory).toEqual({ wheat: 5 });
+  expect(f.storage).toEqual({ items: [], goods: {} });
+  buyItem(Object.assign(f, { money: 1000 }), 'bow', 1);
+  storeItem(f, s.id);
+  expect(new Set([...f.items, ...f.storage.items].map((i) => i.id)).size).toBe(2); // 번호가 겹치지 않는다
 });
