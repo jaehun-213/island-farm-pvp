@@ -26,13 +26,13 @@ export function equipItem(f: Farm, id: string) {
 export function unequip(f: Farm, slot: 'weapon' | 'armor') {
   delete f.equip[slot];
 }
-// 팔기: 입지 않은 장비만, 산 값의 sellRate만큼 받는다
-export const sellPriceOf = (tier: number) => Math.floor(priceOf(tier) * items.sellRate);
+// 팔기: 입지 않은 장비만, 산 값의 sellRate만큼 받는다. 봇에게서 주운 것은 foundRate만큼
+export const sellPriceOf = (i: Item) => Math.floor(priceOf(i.tier) * (i.found ? items.foundRate : items.sellRate));
 export function sellItem(f: Farm, id: string) {
   const item = f.items.find((i) => i.id === id);
   if (!item || f.equip.weapon === id || f.equip.armor === id) return 0;
   f.items = f.items.filter((i) => i !== item);
-  const pay = sellPriceOf(item.tier);
+  const pay = sellPriceOf(item);
   f.money += pay;
   return pay;
 }

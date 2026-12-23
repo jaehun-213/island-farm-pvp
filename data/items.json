@@ -3,6 +3,7 @@
   "fist": 13,
   "slots": 3,
   "sellRate": 0.5,
+  "foundRate": 0.05,
   "variance": 0.1,
   "defenseHalf": 100,
   "tiers": [
