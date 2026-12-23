@@ -77,6 +77,7 @@ test('PC 활: 오른쪽 버튼으로 조준하면 십자선이 뜨고, 십자선
   const pinAhead = () => page.evaluate(() => {
     const g = (window as any).game, f = g.fight, b = f.bots()[0], c = g.camera.position, d = g.camera.getWorldDirection(c.clone());
     b.f.x = c.x + d.x * 10; b.f.z = c.z + d.z * 10; b.brain.next = 1e9; b.brain.state = 'idle';
+    for (const o of f.bots().slice(1)) { o.f.x = 30; o.f.z = -30; o.brain.next = 1e9; } // 다른 봇이 나를 쓰러뜨려 활시위가 풀리지 않게 멀리 둔다
     return b.f.hp;
   });
   // 누르고 있으면 당기고, 떼면 쏜다

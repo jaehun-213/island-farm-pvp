@@ -7,6 +7,7 @@ import type { Dock } from '../../../shared/place';
 import { deadTree, brazierModel } from './lobby';
 import { fbm, join, paint, rng, solid, type Bit } from './common';
 import type { LandId } from '../../../shared/lands';
+import { bonesModel, mesas, packIce, wildLand } from './wilds';
 
 // 다른 땅(사막·화산섬·남극)의 소품과 밭 섬 공용 배. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
@@ -156,6 +157,42 @@ const wellModel = () => solid(once('well', () => {
   return bits;
 }), main);
 
+// 개간할 자리(밭 오른쪽 위 구석). 0: 시작 전, 1: 일하는 중, 2: 끝남(우물·물길·모닥불)
+const digModel = (id: LandId, step: 0 | 1) => solid(once(`dig${id}${step}`, () => {
+  const r = rng(7), [mound, pit] = { desert: ['#d8a765', '#6b4524'], volcano: ['#4a3b36', '#ff6a1c'], polar: ['#eef7ff', '#8fc6e4'] }[id as 'desert'];
+  const bits: Bit[] = [{ g: new THREE.CircleGeometry(step ? 0.62 : 0.42, seg(18)).rotateX(-Math.PI / 2), c: pit, p: [0, 0.02, 0] }];
+  for (let i = 0; i < 9; i++) { // 파낸 흙(용암석·눈)이 빙 둘러 쌓여 있다
+    const a = (i / 9) * Math.PI * 2, s = (step ? 0.2 : 0.13) * (0.8 + r() * 0.5);
+    bits.push({ g: new THREE.IcosahedronGeometry(1, LITE ? 0 : 2), c: C(mound).multiplyScalar(0.85 + r() * 0.2), s: [s * 1.3, s * 0.7, s], p: [Math.cos(a) * 0.62, s * 0.3, Math.sin(a) * 0.62], r: [0, r() * 3, 0] });
+  }
+  // 선장이 박아 둔 말뚝과 헝겊
+  bits.push({ g: cyl(0.035, 0.05, 1.3, 7), c: '#7a5232', p: [-0.62, 0.62, -0.2], r: [0, 0, 0.06] });
+  bits.push({ g: new THREE.PlaneGeometry(0.46, 0.26, 6, 2).translate(0.24, 0, 0), c: '#e7563f', p: [-0.64, 1.1, -0.2], sway: (x) => Math.max(0, x + 0.6) * 0.12 });
+  // 부러진 삽
+  bits.push({ g: cyl(0.022, 0.022, 0.7, 6), c: '#a8784a', p: [0.55, 0.32, 0.3], r: [0.2, 0, -0.5] }, { g: new THREE.BoxGeometry(0.2, 0.26, 0.03), c: '#7f8890', p: [0.37, 0.05, 0.27], r: [0.4, 0.2, -0.5] });
+  if (id === 'polar') for (let i = 0; i < 7; i++) bits.push({ g: cyl(0.06, 0.07, 0.8, 8), c: C('#8a6038').lerp(C('#5f3c22'), r()), p: [Math.cos(i * 0.9) * 0.16, 0.36, Math.sin(i * 0.9) * 0.16], r: [Math.sin(i * 0.9) * 0.4, 0, -Math.cos(i * 0.9) * 0.4] });
+  if (id === 'volcano') for (let i = 0; i < 6; i++) bits.push({ g: new THREE.BoxGeometry(0.3, 0.16, 0.24), c: C('#8a7f78').lerp(C('#5d534e'), r()), p: [0.75 + i * 0.3, 0.07, (i % 2 ? 0.16 : -0.16)], r: [0, r() * 0.3, 0] });
+  if (step) { // 세 발 기둥과 도르래
+    for (let i = 0; i < 3; i++) bits.push({ g: cyl(0.035, 0.045, 2.1, 7), c: '#8a6038', p: [Math.cos(i * 2.09) * 0.36, 0.95, Math.sin(i * 2.09) * 0.36], r: [Math.sin(i * 2.09) * 0.36, 0, -Math.cos(i * 2.09) * 0.36] });
+    bits.push({ g: cyl(0.1, 0.1, 0.06, 12), c: '#5f3c22', p: [0, 1.8, 0], r: [Math.PI / 2, 0, 0] }, { g: cyl(0.01, 0.01, 1.5, 4), c: '#d8c39a', p: [0.08, 1.05, 0] }, { g: cyl(0.12, 0.09, 0.2, 10), c: '#7a5232', p: [0.08, 0.35, 0] });
+  }
+  return bits;
+}), main);
+// 화산섬: 바닷물을 끌어온 돌 물길과 물받이
+const channelModel = () => solid(once('channel', () => {
+  const r = rng(14), bits: Bit[] = [];
+  for (let i = 0; i < 12; i++) for (let row = 0; row < 2; row++) {
+    const a = ((i + row * 0.5) / 12) * Math.PI * 2;
+    bits.push({ g: new THREE.IcosahedronGeometry(1, LITE ? 0 : 1), c: C('#8d827b').lerp(C('#5a514d'), r()), s: [0.21, 0.14, 0.16], p: [Math.cos(a) * 0.62, 0.1 + row * 0.2, Math.sin(a) * 0.62], r: [r(), -a, r()] });
+  }
+  bits.push({ g: new THREE.CircleGeometry(0.54, seg(18)).rotateX(-Math.PI / 2), c: '#3fb7c4', p: [0, 0.3, 0] });
+  for (let i = 0; i < 7; i++) for (const s of [-1, 1]) bits.push({ g: new THREE.BoxGeometry(0.32, 0.22, 0.12), c: C('#8d827b').lerp(C('#5a514d'), r()), p: [0.78 + i * 0.32, 0.1, s * 0.2], r: [0, r() * 0.16, 0] });
+  bits.push({ g: new THREE.PlaneGeometry(2.3, 0.3).rotateX(-Math.PI / 2), c: '#46c3cf', p: [1.75, 0.13, 0] });
+  return bits;
+}), main);
+export const siteModel = (id: LandId, step: 0 | 1 | 2): { model: THREE.Object3D; flame?: THREE.Object3D } =>
+  step < 2 ? { model: digModel(id, step as 0 | 1) } : id === 'desert' ? { model: wellModel() } : id === 'volcano' ? { model: channelModel() } : brazierModel();
+
 // 모래 언덕·눈 더미: 낮고 넓게 부푼 둔덕
 const moundModel = (color: string, seed: number) => solid(once(`mound${color}${seed}`, () => {
   const g = new THREE.SphereGeometry(1, seg(24), seg(12), 0, Math.PI * 2, 0, Math.PI / 2);
@@ -286,12 +323,13 @@ const lavaPool = (seed: number) => {
 // 물에 잠기지 않은 땅인지(바닥 높이가 물보다 margin 넘게 높다)
 const dry = (k: Kit, x: number, z: number, margin: number) => k.shape.height(x, z) > k.level + margin;
 
-const desert: Decor = (k) => {
-  const { h, put, rock, palm, bush } = k;
+type Alive = (alive: boolean) => Decor; // alive: 개간이 끝나 살아난 땅
+const desert: Alive = (alive) => (k) => {
+  const { h, put, rock, palm } = k;
   const r = rng(21);
-  // 오아시스 야자수와 사암 바위, 선인장, 마른 덤불, 모래 언덕
-  ([[-h - 1.35, -h - 1.1, 0, 0.4], [h + 4.0, -h - 1.2, 1, 0.9], [-h - 2.6, h + 1.6, 2, 2.2]] as const).forEach(([x, z, kind, ry]) => palm(x, z, kind, ry));
-  for (const [x, z, s] of [[h + 0.6, -h - 2.4, 0.5], [h + 5.0, -h - 2.6, 0.8], [-h - 3.0, -h - 1.4, 0.6], [h + 1.9, h + 1.9, 0.45], [-h - 6.5, -h - 4.2, 1.4], [h + 8, -h - 6, 1.2], [h * 0.3, -h - 2.4, 0.2]]) tint(rock(x, z, s), '#ffc890');
+  // 우물을 판 뒤에만 오아시스 야자수가 있다. 사암 바위, 선인장, 마른 덤불, 모래 언덕
+  if (alive) ([[-h - 1.35, -h - 1.1, 0, 0.4], [h + 4.0, -h - 1.2, 1, 0.9], [-h - 2.6, h + 1.6, 2, 2.2]] as const).forEach(([x, z, kind, ry]) => palm(x, z, kind, ry));
+  for (const [x, z, s] of [[h + 0.6, -h - 2.4, 0.5], [h + 5.0, -h - 2.6, 0.8], [-h - 3.0, -h - 1.4, 0.6], [h + 1.9, h + 1.9, 0.45], [-h - 6.5, -h - 4.2, 1.4], [h + 8, -h - 6, 1.2], [h * 0.3, -h - 2.4, 0.2]]) tint(rock(x, z, s, 1, true), '#ffb070');
   for (let i = 0; i < 9; i++) {
     const a = r() * Math.PI * 2, d = h + 1.8 + r() * 2.6;
     const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
@@ -299,17 +337,17 @@ const desert: Decor = (k) => {
     if ((x < -h && Math.abs(z) < 2) || !dry(k, x, z, 0.2)) continue; // 나룻배 앞, 물속
     put(cactusModel(i % 4), x, z, r() * 6, 0.8 + r() * 0.4);
   }
-  [[h + 0.9, -h - 1.5, 0.8], [-h - 0.8, -h - 1.6, 0.7], [h + 1.2, -h * 0.2, 0.6]].forEach(([x, z, s], i) => tint(bush(x, z, s, i), '#c8a65a'));
-  for (const [x, z, s] of [[h + 9, h * 0.5 + 5, 4], [-h - 8, h + 6, 5], [h + 3, -h - 9, 3.5]]) put(moundModel('#e8c18a', x), x, z, r() * 6, s, k.shape.height(x, z) - 0.6);
+  [[h + 0.9, -h - 1.5, 0.3], [-h - 0.8, -h - 1.6, 0.26], [h + 1.2, -h * 0.2, 0.24], [-h - 0.7, h * 0.8, 0.22]].forEach(([x, z, s], i) => tint(put(deadTree(i + 60), x, z, i, s), '#ffd9a0')); // 바싹 마른 덤불
+  put(bonesModel(), h * 0.1, h + 0.75, 0.15, 0.8);
+  k.group.add(wildLand('desert', h, k.pattern), mesas(h));
   const tent = put(tentModel(), h + 2.4, -h - 1.9, -0.4);
-  put(wellModel(), -h - 1.6, h + 1.4, 0.3);
   return { blockers: [tent] };
 };
 
-const volcano: Decor = (k) => {
+const volcano: Alive = () => (k) => {
   const { h, put, rock } = k;
   const r = rng(31);
-  for (const [x, z, s] of [[h + 0.4, -h - 2.4, 0.6], [h + 4.6, -h - 1.4, 0.9], [-h - 2.8, -h - 1.4, 0.7], [-h - 1.6, h * 0.6 + 1.5, 0.4], [h + 1.9, h + 2, 0.5], [-h - 6, -h - 5.4, 1.5], [h + 7.4, -h - 6.4, 1.3], [h * 0.4, -h - 2.4, 0.22]]) tint(rock(x, z, s, 1.3), '#4a3e3c');
+  for (const [x, z, s] of [[h + 0.4, -h - 2.4, 0.6], [h + 4.6, -h - 1.4, 0.9], [-h - 2.8, -h - 1.4, 0.7], [-h - 1.6, h * 0.6 + 1.5, 0.4], [h + 1.9, h + 2, 0.5], [-h - 6, -h - 5.4, 1.5], [h + 7.4, -h - 6.4, 1.3], [h * 0.4, -h - 2.4, 0.22]]) tint(rock(x, z, s, 1.3, true), '#4a3e3c');
   for (let i = 0; i < 7; i++) {
     const a = r() * Math.PI * 2, d = h + 2 + r() * 2.5;
     const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
@@ -326,19 +364,21 @@ const volcano: Decor = (k) => {
   const { model: mountain, plume } = volcanoModel();
   mountain.position.set(h + 30, 0, -h - 38);
   k.group.add(mountain);
+  k.group.add(wildLand('volcano', h, k.pattern));
   return { flames: [flame, plume], smoke: [new THREE.Vector3(h + 30, 17, -h - 38)] };
 };
 
-const polar: Decor = (k) => {
+const polar: Alive = () => (k) => {
   const { h, put } = k;
   const r = rng(41);
   // 해변의 얼음덩이와 눈 더미, 바다에 뜬 빙산
   for (const [x, z, s] of [[h + 0.5, -h - 2.2, 0.5], [h + 4.6, -h - 1.6, 0.8], [-h - 2.8, -h - 1.4, 0.6], [-h - 1.5, h * 0.6 + 1.4, 0.4], [h + 1.8, h + 1.9, 0.45], [h * 0.3, -h - 2.3, 0.22], [-h * 0.5, -h - 1.4, 0.15]])
     put(iceModel(Math.round(x * 10)), x, z, r() * 6, s, k.shape.height(x, z) + s * 0.3);
-  for (const [x, z, s] of [[h + 2.4, h + 0.4, 1.1], [-h - 2.6, -h - 2.6, 1.4], [h + 6, -h - 3.4, 1.6], [-h - 4, h + 2.6, 1.2], [-h - 1.2, -h - 3.6, 0.9]]) put(moundModel('#f4faff', x), x, z, r() * 6, s, k.shape.height(x, z) - 0.15);
+  for (const [x, z, s] of [[-h - 2.0, -h - 2.0, 1.3], [h + 4.4, -h - 3.4, 1.5], [h + 0.9, -h - 2.9, 0.9]]) put(moundModel('#f4faff', x), x, z, r() * 6, s, k.shape.height(x, z) - 0.05).scale.set(s * 1.25, s * 0.42, s * 0.9);
   for (const [x, z, s] of [[h + 16, -h - 12, 4.5], [-h - 18, -h - 8, 6], [h + 7, h + 17, 3.2], [-h - 10, h + 20, 5], [h + 26, h * 0.5, 3.8]]) put(iceModel(Math.round(s * 7)), x, z, r() * 6, s, -0.6);
+  k.group.add(wildLand('polar', h, k.pattern), packIce(h, (x, z) => z < -h || (x > 0 && Math.abs(z - h * 0.5) < 4.5) || (x < 0 && Math.abs(z) < 4.5)));
   const igloo = put(iglooModel(), h + 2.4, -h - 1.8, -0.5);
   return { blockers: [igloo] };
 };
 
-export const biomeDecor = (id: LandId): Decor => ({ desert, volcano, polar } as Record<LandId, Decor>)[id];
+export const biomeDecor = (id: LandId, alive: boolean): Decor => ({ desert, volcano, polar } as Record<LandId, Alive>)[id](alive);

@@ -16,8 +16,9 @@ import { type Loot, canEnter, dropOnDeath, pickUp, receive } from '../../shared/
 import pvpCfg from '../../data/pvp.json';
 import C from '../../data/combat.json';
 import { type Block, type Dock, type PlaceId, arenaLayout, isArena, isFarm, lobbyLayout } from '../../shared/place';
-import { type LandId, canOpen, cropsOf, expandCost, fieldOf, isReady, landIds, needsOf, openLand } from '../../shared/lands';
+import { type LandId, canOpen, cropsOf, expandCost, fieldOf, digCost, isLand, isReady, landIds, needsOf, openLand, startDig } from '../../shared/lands';
 import landCfg from '../../data/lands.json';
+import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/story';
 import { rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type Kind, buyItem, equipItem, priceOf, sellItem, sellPriceOf, stats, tierOf, unequip, worn } from '../../shared/items';
@@ -27,7 +28,7 @@ import { join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
 import { createFarIslands, createLand, homeDecor, type Shape } from './look/land';
-import { biomeDecor, coverMaterial, farmBoats, mastModel } from './look/biomes';
+import { biomeDecor, coverMaterial, farmBoats, mastModel, siteModel } from './look/biomes';
 import { cropIcon } from './look/icons';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { createGulls, cropModel, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
@@ -122,10 +123,18 @@ player.rotation.y = Math.PI; // 처음엔 카메라 반대쪽(앞)을 본다
 
 // 밭: 브라우저에 저장. 심은 시각을 저장하므로 닫아 둔 동안에도 자란다
 const SAVE_KEY = 'island-farm';
+// 주소 뒤에 ?try=desert(volcano, polar)를 붙이면 그 땅에 막 도착한 상태를 저장 없이 해 볼 수 있다
+const tryLand = new URLSearchParams(location.search).get('try') ?? '', trying = isLand(tryLand) && tryLand !== 'home';
 const loadFarm = (): Farm => {
+  if (trying) {
+    const f = newFarm(Date.now());
+    [f.land, f.money, f.story.seen] = [3, 5e6, ['wake', 'ship']];
+    for (const id of landIds.slice(1, landIds.indexOf(tryLand) + 1) as Exclude<LandId, 'home'>[]) f.fields[id] = { land: id === tryLand ? 0 : 3, readyAt: id === tryLand ? null : 0, tiles: Array(9).fill(null) };
+    return f;
+  }
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, fields: {}, equip: {}, pvp: newRecord(), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -144,6 +153,7 @@ const dress = () => {
 };
 dress();
 const save = () => {
+  if (trying) return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({ version: farmCfg.saveVersion, farm }));
   } catch {} // 저장이 막힌 브라우저에서도 게임은 된다
@@ -186,21 +196,28 @@ const setLand = (made: ReturnType<typeof land.rebuild>) => {
   landTex = made.tex;
   water.setLand(landTex, landSize);
 };
-// 땅마다 풀의 양(사막·화산섬은 드문드문, 남극은 없음)
+// 땅마다 풀의 양(개간이 끝나야 돋는다. 화산섬은 드문드문, 남극은 없음)
 const grassOf: Record<LandId, number> = { home: 1, desert: 0.16, volcano: 0.07, polar: 0 };
+let alive = true; // 지금 땅의 개간이 끝났는지
+const site = new THREE.Group(); // 우물(물길·모닥불) 자리
+scene.add(site);
+let siteKey = '';
 const sparse = (x: number, z: number) => {
   const k = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-  return k - Math.floor(k) > grassOf[here];
+  return !alive || k - Math.floor(k) > grassOf[here];
 };
 const coverOf: Partial<Record<LandId, THREE.Material>> = {};
 const layout = () => {
+  alive = isReady(field(), Date.now());
   coords = tileCoords(field().tiles.length);
   n = islandSize(coords.length);
   limit = n / 2 - cfg.player.radius;
   const farmSet = new Set(coords.map(String));
+  site.position.set((n - 1) / 2, 0, -(n - 1) / 2); // 섬 오른쪽 위 모서리
+  siteKey = '';
   stall.position.set(-(n - 1) / 2, 0, -(n - 1) / 2); // 섬 왼쪽 위 모서리
   const { x: sx, z: sz } = stall.position;
-  const decor = here === 'home' ? homeDecor : biomeDecor(here);
+  const decor = here === 'home' ? homeDecor : biomeDecor(here, alive);
   // 섬 왼쪽 나룻배, 오른쪽 탐험선 앞
   explorer = { to: here, x: limit, z: n * 0.25 + 0.3, ox: 1, oz: 0 };
   docks = [{ to: places.home.boatTo as PlaceId, x: -limit, z: n * 0.01 - 0.3, ox: -1, oz: 0 }, explorer];
@@ -234,7 +251,7 @@ const layout = () => {
 layout();
 
 // 장소 분위기: 내 섬·로비는 늦은 오후, PvP는 이지 → 노멀 → 하드로 갈수록 어둡고 붉게
-const calm = { dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0 };
+const calm = { dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, ripple: 0, mote: [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
 const setMood = (to: PlaceId) => {
   const m = { ...calm, ...(places.moods as Record<string, Partial<typeof calm>>)[to] };
   shared.uSandLo.value.fromArray(m.ground.sand[0]);
@@ -243,6 +260,10 @@ const setMood = (to: PlaceId) => {
   shared.uFieldHi.value.fromArray(m.ground.field[1]);
   shared.uFarTint.value.fromArray(m.far);
   shared.uFarSnow.value = m.snow;
+  shared.uFarGray.value = m.gray;
+  shared.uRipple.value = m.ripple;
+  shared.uMote.value.fromArray(m.mote);
+  shared.uMoteMove.value.fromArray(m.moteMove);
   shared.uTint.value.fromArray(m.tint);
   shared.uDry.value = m.dry;
   shared.uSunColor.value.fromArray(m.sun);
@@ -276,7 +297,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
     setLand(land.rebuild(arena.size, inRuin, arenaDecor(to, arena.ruins, arena.dock, ko.places.lobby), places.arena.lobes));
     [blocks, docks, doors, limit] = [arena.blocks, [arena.dock], [], arena.size / 2 - cfg.player.radius];
   }
-  for (const o of [stall, soil!, ...cropModels.map((c) => c.group)]) o.visible = home;
+  for (const o of [stall, site, soil!, ...cropModels.map((c) => c.group)]) o.visible = home;
   if (cover) cover.visible = home;
   // PvP 섬에는 봇이 들어온다. 다른 곳은 싸움이 없다
   document.body.classList.toggle('arena', isArena(to));
@@ -418,7 +439,7 @@ const showGrow = (dt: number) => {
 const showCover = (fd: Field, now: number) => {
   if (!cover) return;
   const total = ((landCfg as Record<string, { openSeconds?: number }>)[here].openSeconds ?? 1) * 1000;
-  const left = THREE.MathUtils.clamp(((fd.readyAt ?? 0) - now) / total, 0, 1);
+  const left = fd.readyAt === null ? 1 : THREE.MathUtils.clamp(((fd.readyAt ?? 0) - now) / total, 0, 1);
   cover.visible = left > 0 && isFarm(place);
   if (!cover.visible) return;
   const m = cover.material as THREE.MeshStandardMaterial;
@@ -502,6 +523,7 @@ const pressFish = () => {
     splash(bobber.position);
     const id = rollFish(Math.random(), farm.rod);
     farm.inventory[id] = (farm.inventory[id] ?? 0) + 1;
+    did('fish');
     save();
     message = `${ko.fishCaught} ${names[id]}`;
     sound.splash();
@@ -564,7 +586,7 @@ shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
 // 창 하나를 상점·대장간·은행이 같이 쓴다
-type Win = 'shop' | 'smith' | 'bank' | 'lands';
+type Win = 'shop' | 'smith' | 'bank' | 'lands' | 'story' | 'log';
 let win: Win = 'shop';
 const openShop = (open: boolean, kind: Win = win) => {
   win = kind;
@@ -637,19 +659,97 @@ const needText = (id: LandId) => needsOf(farm, id).map((q) => {
 const renderLands = () => {
   const now = Date.now();
   const open = landIds.filter((id) => fieldOf(farm, id)).map((id) => {
-    const fd = fieldOf(farm, id)!, wait = isReady(fd, now) ? '' : ` · ${ko.clearing[id as 'desert']} ${clock(Math.ceil((fd.readyAt! - now) / 1000))}`;
+    const fd = fieldOf(farm, id)!, wait = isReady(fd, now) ? '' : fd.readyAt === null ? ` · ${ko.dig[id as 'desert']} ${ko.before}` : ` · ${ko.clearing[id as 'desert']} ${clock(Math.ceil((fd.readyAt! - now) / 1000))}`;
     return row(`${ko.places[id]} · ${ko.landsAbout[id]}${wait}`, id === place ? ko.here : ko.go, id !== place, () => goLand(id));
   });
   const fresh = landIds.filter((id) => !fieldOf(farm, id)).map((id) =>
     row(`${ko.places[id]} · ${ko.landsAbout[id]} · ${needText(id)}`, ko.open, canOpen(farm, id), () => {
-      if (openLand(farm, id, Date.now())) [message, messageLeft] = [`${ko.places[id]} ${ko.opened}`, 3];
+      if (openLand(farm, id)) [message, messageLeft] = [`${ko.places[id]} ${ko.opened}`, 3];
     }));
   frame(`${ko.lands} · ${ko.money} ${won(farm.money)}`, [ko.landsOpen, open], [ko.landsNew, fresh]);
+};
+// 항해일지: 어떤 일을 처음 하면 한 쪽이 펼쳐진다(shared/story.ts). 끄면 일지에만 쌓인다
+const STORY_KEY = 'island-story'; // 'off'면 저절로 펼치지 않는다
+const storyOn = () => { try { return localStorage.getItem(STORY_KEY) !== 'off'; } catch { return true; } };
+let pageOpen: PageId = 'wake', openedAt = 0, storyIn = 0;
+const showPage = (id: PageId) => {
+  [pageOpen, openedAt] = [id, performance.now()];
+  openShop(true, 'story');
+};
+const renderPage = () => {
+  const p = ko.story[pageOpen], ok = el('button', ko.goOn);
+  ok.onclick = () => openShop(false);
+  const next = el('p', p.next);
+  next.className = 'next';
+  const body = el('div', ...p.text.map((t) => el('p', t)), next);
+  body.className = 'page';
+  shopEl.replaceChildren(el('header', el('h3', p.title), ok), body);
+};
+const renderLog = () => {
+  const { seen } = farm.story, left = pageIds.filter((id) => !seen.includes(id));
+  const auto = row(ko.storyAuto, storyOn() ? ko.turnOff : ko.turnOn, true, () => { try { localStorage.setItem(STORY_KEY, storyOn() ? 'off' : 'on'); } catch {} });
+  const todo = left.map((id) => { const d = el('div', `??? · ${ko.story[id].when}`); d.className = 'empty'; return d; });
+  frame(`${ko.storyLog} ${seen.length}/${pageIds.length}`,
+    [ko.pagesRead, pageIds.filter((id) => seen.includes(id)).map((id) => row(ko.story[id].title, ko.read, true, () => showPage(id)))],
+    [ko.pagesLeft, [auto, ...todo]]);
+};
+const logEl = document.getElementById('log')!;
+logEl.textContent = ko.storyShort;
+logEl.onclick = () => { logEl.blur(); logEl.classList.remove('new'); if (!voyage && !growing) openShop(true, 'log'); };
+// 새 쪽이 열릴 때가 됐는지 본다. 다른 일을 하는 중에는 기다린다
+const storyStep = (real: number) => {
+  if ((storyIn -= real) > 0 || ready < 1 || !shopEl.hidden || growing || voyage || fishing || !fight.me.alive) return;
+  storyIn = cfg.story.gap;
+  const id = nextPage(farm, place, Date.now());
+  if (!id) return;
+  readPage(farm, id);
+  save();
+  logEl.classList.add('new');
+  if (storyOn()) showPage(id);
+};
+const did = (what: string) => {
+  deed(farm, what);
+  storyIn = Math.max(storyIn, cfg.story.wait); // 방금 한 일의 몸짓을 보여 준 뒤에 펼친다
+};
+
+// 우물 자리: E로 돈을 내고 개간을 시작한다. 단계가 바뀌면 모습을 새로 놓는다
+const nearSite = () => isFarm(place) && !alive && tileUnder() < 0 && Math.hypot(player.position.x - site.position.x, player.position.z - site.position.z) < shopCfg.range;
+const siteStep = (now: number) => {
+  if (!isFarm(place) || growing) return;
+  const fd = field(), done = isReady(fd, now);
+  if (done && !alive) { // 개간이 끝나는 순간: 섬이 살아난다
+    layout();
+    findBoxes();
+    [message, messageLeft] = [ko.digDone[here as 'desert'], 5];
+    sound.harvest();
+    for (let i = 0; i < coords.length; i++) dust(i);
+    puffs.burst({ at: site.position.clone().setY(0.6), count: 90, color: here === 'polar' ? '#ffd9a0' : '#bfeaf5', size: 0.1, speed: 1.2, up: 4.2, life: 1.3, gravity: 6, spread: 0.5 });
+  }
+  const step = here === 'home' ? '' : done ? 2 : fd.readyAt === null ? 0 : 1, key = `${here}${step}`;
+  if (key === siteKey) return;
+  siteKey = key;
+  site.clear();
+  if (step === '') return;
+  const { model, flame } = siteModel(here, step);
+  model.position.set(0, 0, 0);
+  site.add(model);
+  if (flame) flames = [...flames, flame];
+};
+const pressSite = () => {
+  if (field().readyAt !== null) return;
+  if (!startDig(farm, here, Date.now())) return void ([message, messageLeft] = [`${ko.needMoney} (${won(digCost(here))})`, 3]);
+  if (trying) field().readyAt = Date.now() + 1000 * cfg.story.tryDig;
+  save();
+  sound.plant();
+  play('plow');
+  puffs.burst({ at: site.position, count: 50, color: here === 'desert' ? '#d8a765' : here === 'polar' ? '#eef7ff' : '#7a6a62', size: 0.12, speed: 1.4, up: 2.4, life: 0.9, gravity: 5, spread: 0.6 });
 };
 const renderShop = () => {
   if (win === 'smith') return renderSmith();
   if (win === 'bank') return renderBank();
   if (win === 'lands') return renderLands();
+  if (win === 'log') return renderLog();
+  if (win === 'story') return renderPage();
   const close = el('button', ko.close);
   close.onclick = () => openShop(false);
   const next = fishCfg.rods[farm.rod + 1];
@@ -689,6 +789,8 @@ const press = (code: string) => {
   if (voyage || !fight.me.alive) return;
   if (code === 'Space' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
   if (code === 'KeyQ' && isArena(place) && shopEl.hidden) return void (guardNext = true);
+  if (code === 'KeyE' && !shopEl.hidden && win === 'story' && performance.now() - openedAt < cfg.story.hold * 1000) return; // 수확하던 E가 막 펼쳐진 쪽을 넘기지 않게
+  if (code === 'KeyJ' && (shopEl.hidden || win === 'log')) return void (growing || openShop(!!shopEl.hidden, 'log'));
   if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
     return openShop(!!shopEl.hidden, 'shop');
   }
@@ -700,6 +802,7 @@ const press = (code: string) => {
   if (code === 'KeyE' && dock && !canEnter(farm, dock.to)) return void ([message, messageLeft] = [ko.needHard, 3]);
   if (code === 'KeyE' && dock) return sail(dock);
   if (code === 'KeyE' && door) return useDoor(door.id);
+  if (code === 'KeyE' && nearSite()) return pressSite();
   if (code === 'KeyF') return pressFish();
   const i = tileUnder();
   const digit = cropIds[+code.replace('Digit', '') - 1];
@@ -709,6 +812,8 @@ const press = (code: string) => {
     save();
     sound.harvest();
     const crop = field().tiles[i]!.crop;
+    did('harvest');
+    if (crop === 'iceflower') did('iceflower');
     play('harvest', cropPrize(crop));
     const at = new THREE.Vector3(coords[i][0], 0.35, coords[i][1]);
     puffs.burst({ at, count: 34, color: crops[crop].color, size: 0.075, speed: 1.5, up: 2.6, life: 0.85, gravity: 6, spread: 0.6 });
@@ -1069,9 +1174,11 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   const [from, to] = [fight.fighter(e.from)!, fight.fighter(e.to)!];
   const nameOf = (f: typeof from) => (f.id === 'me' ? ko.me : f.name);
   feed(`${nameOf(from)} ⚔ ${nameOf(to)}`);
+  if (e.from === 'me') did('kill'), place === 'hard' && did('champion');
   if (e.to === 'me') {
     play('die');
     fight.down(farm.pvp);
+    did('down');
     const d = dropOnDeath(farm, place, fight.me, Date.now() / 1000, `me${Date.now()}`);
     if (d) {
       fight.addDrop(d);
@@ -1101,6 +1208,11 @@ const cooldown = (id: string, k: number) => {
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
 (window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, arena, renderer, scene });
+
+if (trying) {
+  const d = enter(tryLand as PlaceId, 'home');
+  player.position.set(d.x, 0, d.z);
+}
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
@@ -1138,7 +1250,8 @@ renderer.setAnimationLoop((t) => {
   jumpNext = rollNext = guardNext = false;
   const simDt = stopLeft > 0 ? dt * cfg.feel.slow : dt; // 멈칫하는 동안은 싸움과 몸짓만 느리게
   stopLeft -= real;
-  for (const e of fight.update(simDt, time)) onFight(e);
+  storyStep(real);
+  if (shopEl.hidden || win !== 'story') for (const e of fight.update(simDt, time)) onFight(e); // 이야기를 읽는 동안 결투는 멈춘다(봇뿐이라 가능)
   if (!voyage) {
     const j = fight.jolt('me');
     player.position.set(me.x + j.x, me.y, me.z + j.z);
@@ -1253,6 +1366,7 @@ renderer.setAnimationLoop((t) => {
   }
 
   const now = Date.now();
+  siteStep(now);
   const fd = field();
   showCover(fd, now);
   const grown = isReady(fd, now); // 개간 중에는 덮개 아래라 작물이 안 보인다
@@ -1314,7 +1428,9 @@ renderer.setAnimationLoop((t) => {
     : nearDock() === explorer ? ko.hintLands
     : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}`
     : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
-    : i >= 0 && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
+    : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
+    : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
+    : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
     : atWaterEdge() ? ko.hintFish
     : isArena(place) && fightTip > 0 ? (fight.me.weapon === 'bow' ? (isTouch ? ko.touchBowHint : ko.bowHint) : isTouch ? ko.touchHint : ko.fightHint) : '';
