@@ -335,6 +335,8 @@
   "turnOff": "끄기",
   "newPage": "항해일지에 새 쪽이 생겼어요 (일지 버튼)",
   "needMoney": "돈이 모자라요",
+  "keep": "뱃길을 열 때 필요해요",
+  "digLater": "도착 뒤 따로:",
   "dig": {
     "desert": "우물 파기",
     "volcano": "용암 식히기",

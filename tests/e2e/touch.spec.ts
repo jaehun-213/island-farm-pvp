@@ -71,7 +71,7 @@ test.describe('핸드폰', () => {
     await page.locator('button[data-code="KeyE"]').tap();
     const shop = page.locator('#shop');
     await expect(shop).toContainText('100,000원'); // 상점을 여는 터치로 물건이 사지지 않는다
-    for (const name of ['밀 씨앗', '당근 씨앗', '호박 씨앗', '낚싯대 2단계', '땅 확장 1단계']) await shop.locator('.row', { hasText: name }).getByRole('button').tap();
+    for (const name of ['밀 씨앗', '당근 씨앗', '호박 씨앗', '낚싯대 2단계', '땅 확장 1단계']) await shop.locator('.row', { hasText: name }).getByRole('button', { name: '사기' }).tap();
     for (const name of ['밀 1개', '황금물고기']) await shop.locator('.row', { hasText: name }).getByRole('button').tap();
     const farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.seeds).toEqual({ wheat: 1, carrot: 1, pumpkin: 1 });

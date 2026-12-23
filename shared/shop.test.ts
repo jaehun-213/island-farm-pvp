@@ -43,3 +43,12 @@ test('낚싯대는 2,000원 → 1만 원 순서로 한 단계씩, 3단계가 끝
   f.money = 1e9;
   expect(buyRod(f)).toBe(false);
 });
+
+test('씨앗 여러 개를 한 번에 산다', () => {
+  const f = newFarm(0);
+  f.money = 200 * 8 - 1;
+  expect(buySeed(f, 'pumpkin', 8)).toBe(false); // 여덟 개 값이 안 되면 하나도 사지 않는다
+  f.money += 1;
+  expect(buySeed(f, 'pumpkin', 8)).toBe(true);
+  expect([f.money, f.seeds.pumpkin]).toEqual([0, 8]);
+});

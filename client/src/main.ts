@@ -651,7 +651,7 @@ const goLand = (id: LandId) => {
   sail(explorer);
 };
 const needText = (id: LandId) => needsOf(farm, id).map((q) => {
-  const ok = q.have >= q.n ? '✓' : '✗';
+  const ok = q.have >= q.n ? '✓' : '✕';
   if (q.kind === 'land') return `${ok} ${ko.places[q.id as LandId]} ${ko.landNeed} ${q.n}${ko.rodLevel}`;
   if (q.kind === 'give') return `${ok} ${names[q.id]} ${q.n}${ko.count} (${ko.now} ${q.have}${ko.count})`;
   return `${ok} ${ko.pay} ${won(q.n)}`;
@@ -663,7 +663,7 @@ const renderLands = () => {
     return row(`${ko.places[id]} · ${ko.landsAbout[id]}${wait}`, id === place ? ko.here : ko.go, id !== place, () => goLand(id));
   });
   const fresh = landIds.filter((id) => !fieldOf(farm, id)).map((id) =>
-    row(`${ko.places[id]} · ${ko.landsAbout[id]} · ${needText(id)}`, ko.open, canOpen(farm, id), () => {
+    row(`${ko.places[id]} · ${ko.landsAbout[id]}\n${needText(id)}\n${ko.digLater} ${ko.dig[id as 'desert']} ${won(digCost(id))}`, ko.open, canOpen(farm, id), () => {
       if (openLand(farm, id)) [message, messageLeft] = [`${ko.places[id]} ${ko.opened}`, 3];
     }));
   frame(`${ko.lands} · ${ko.money} ${won(farm.money)}`, [ko.landsOpen, open], [ko.landsNew, fresh]);
@@ -744,6 +744,11 @@ const pressSite = () => {
   play('plow');
   puffs.burst({ at: site.position, count: 50, color: here === 'desert' ? '#d8a765' : here === 'polar' ? '#eef7ff' : '#7a6a62', size: 0.12, speed: 1.4, up: 2.4, life: 0.9, gravity: 5, spread: 0.6 });
 };
+// 아직 안 연 땅에 내야 하는 물건이면 팔기 전에 알려 준다
+const keepFor = (id: string) => {
+  const land = landIds.find((l) => !fieldOf(farm, l) && needsOf(farm, l).some((q) => q.kind === 'give' && q.id === id));
+  return land ? `\n${ko.places[land]} ${ko.keep}` : '';
+};
 const renderShop = () => {
   if (win === 'smith') return renderSmith();
   if (win === 'bank') return renderBank();
@@ -755,13 +760,14 @@ const renderShop = () => {
   const next = fishCfg.rods[farm.rod + 1];
   const fd = field(), landCost = expandCost(here, fd.land);
   const goods = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) =>
-    row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}`, ko.sellAll, true, () => sellAll(farm, id)));
+    row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}${keepFor(id)}`, ko.sellAll, true, () => sellAll(farm, id)));
   const empty = el('div', ko.nothingToSell);
   empty.className = 'empty';
   const cols = el('div',
     el('section', el('h4', ko.sell), ...(goods.length ? goods : [empty])),
     el('section', el('h4', ko.buy),
-      ...cropIds.map((c) => row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c))),
+      ...cropIds.map((c) => row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
+        [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)])), // 한 번 넓힌 만큼 한꺼번에
       next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
         : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
       // 땅 넓히기는 그 땅의 가판대에서만(로비 상점에는 없다)

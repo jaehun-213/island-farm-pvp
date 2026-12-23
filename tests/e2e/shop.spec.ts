@@ -28,7 +28,7 @@ test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로
   await shop.locator('.row', { hasText: '황금물고기' }).getByRole('button').click();
   await expect(shop).toContainText('2,021원');
 
-  await shop.locator('.row', { hasText: '당근 씨앗' }).getByRole('button').click();
+  await shop.locator('.row', { hasText: '당근 씨앗' }).getByRole('button', { name: '사기' }).click();
   await expect(shop).toContainText('1,971원');
   await expect(shop.locator('.row', { hasText: '낚싯대 2단계' }).getByRole('button')).toBeDisabled(); // 1,971 < 2,000
 
