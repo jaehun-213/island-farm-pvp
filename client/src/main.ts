@@ -29,7 +29,7 @@ import { createSky } from './look/sky';
 import { createWater } from './look/water';
 import { createFarIslands, createLand, homeDecor, type Shape } from './look/land';
 import { biomeDecor, coverMaterial, farmBoats, mastModel, siteModel } from './look/biomes';
-import { cropIcon } from './look/icons';
+import { itemIcon } from './look/icons';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { createGulls, cropModel, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
@@ -575,6 +575,14 @@ const row = (label: string, button: string, ok: boolean, act: () => unknown, ...
   }
   return div;
 };
+const bagEl = document.getElementById('bag')!;
+let bagShown = '';
+const icon = (id: string) => `<svg viewBox="0 0 32 32" aria-hidden="true">${itemIcon[id]}</svg>`;
+// 작물·물고기 줄은 앞에 그림을 붙인다
+const pic = (id: string, div: HTMLElement) => {
+  div.insertAdjacentHTML('afterbegin', icon(id));
+  return div;
+};
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, ...inside: (Node | string)[]) => {
   const e = document.createElement(tag);
   e.append(...inside);
@@ -635,7 +643,7 @@ const renderBank = () => {
   const amounts = [100, 1000, 10000, Infinity];
   const label = (a: number, what: string) => `${a === Infinity ? ko.allMoney : won(a)} ${what}`;
   const goods = (from: Record<string, number>, what: string, act: (k: string) => unknown) =>
-    Object.entries(from).filter(([, n]) => n > 0).map(([k, n]) => row(`${names[k]} ${n}${ko.count}`, what, true, () => act(k)));
+    Object.entries(from).filter(([, n]) => n > 0).map(([k, n]) => pic(k, row(`${names[k]} ${n}${ko.count}`, what, true, () => act(k))));
   const bag = farm.items.filter((i) => i.id !== farm.equip.weapon && i.id !== farm.equip.armor);
   frame(`${ko.buildings.bank} · ${ko.money} ${won(farm.money)} · ${ko.banked} ${won(farm.bank)}`,
     [ko.bagSide, [...amounts.map((a) => row(label(a, ko.deposit), ko.deposit, farm.money > 0, () => deposit(farm, a))),
@@ -761,14 +769,14 @@ const renderShop = () => {
   const next = fishCfg.rods[farm.rod + 1];
   const fd = field(), landCost = expandCost(here, fd.land);
   const goods = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) =>
-    row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}${keepFor(id)}`, ko.sellAll, true, () => sellAll(farm, id)));
+    pic(id, row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}${keepFor(id)}`, ko.sellAll, true, () => sellAll(farm, id))));
   const empty = el('div', ko.nothingToSell);
   empty.className = 'empty';
   const cols = el('div',
     el('section', el('h4', ko.sell), ...(goods.length ? goods : [empty])),
     el('section', el('h4', ko.buy),
-      ...cropIds.map((c) => row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
-        [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)])), // 한 번 넓힌 만큼 한꺼번에
+      ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
+        [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)]))), // 한 번 넓힌 만큼 한꺼번에
       next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
         : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
       // 땅 넓히기는 그 땅의 가판대에서만(로비 상점에는 없다)
@@ -977,7 +985,7 @@ const slots = [0, 1, 2].map((i) => {
   return b;
 });
 const fillSlots = () => cropIds.forEach((c, i) => {
-  slots[i].querySelector('svg')!.innerHTML = cropIcon[c];
+  slots[i].querySelector('svg')!.innerHTML = itemIcon[c];
   slots[i].setAttribute('aria-label', `${ko.crops[c]} ${ko.seed}`);
 });
 fillSlots();
@@ -1444,9 +1452,14 @@ renderer.setAnimationLoop((t) => {
     : atWaterEdge() ? ko.hintFish
     : isArena(place) && fightTip > 0 ? (fight.me.weapon === 'bow' ? (isTouch ? ko.touchBowHint : ko.bowHint) : isTouch ? ko.touchHint : ko.fightHint) : '';
   fightTip -= dt;
-  const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) => `${names[id]} ${c}`).join(' · ');
+  const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0);
+  const bagKey = JSON.stringify(bag);
+  if (bagKey !== bagShown) {
+    bagShown = bagKey;
+    bagEl.setAttribute('aria-label', bag.length ? `${ko.bag} ${bag.map(([id, c]) => `${names[id]} ${c}`).join(' · ')}` : '');
+    bagEl.innerHTML = bag.map(([id, c]) => `<span>${icon(id)}${c}</span>`).join('');
+  }
   setText('money', `${ko.money} ${farm.money.toLocaleString()}${ko.won}`);
-  setText('bag', bag && `${ko.bag} ${bag}`);
   setText('seed', `${ko.seed} ${ko.crops[seed]} ${farm.seeds[seed] ?? 0}${ko.count}`);
   setText('hint', shopEl.hidden ? hint : '');
   cropIds.forEach((c, k) => {

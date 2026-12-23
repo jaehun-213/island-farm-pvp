@@ -29,7 +29,10 @@
     #quality,#sound,#full,#log{margin-left:6px;padding:5px 11px;border:0;border-radius:99px;background:var(--glass);color:#fff;font-size:12px}
     #money,#bag{position:fixed;right:calc(16px + var(--r));padding:7px 14px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(30,20,10,.22)}
     #money{top:calc(14px + var(--t))}
-    #bag{top:calc(58px + var(--t));font-size:13px;font-weight:600;background:var(--glass);color:#fff;box-shadow:none}
+    #bag{top:calc(58px + var(--t));font-size:13px;font-weight:600;background:var(--glass);color:#fff;box-shadow:none;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 8px;max-width:min(250px,32vw);border-radius:16px}
+    #bag span{display:flex;align-items:center;gap:2px}#bag svg{width:22px;height:22px}
+    #shop .row svg{flex:none;width:30px;height:30px}
+    @media (max-width:700px){#bag{max-width:164px;padding:5px 8px;font-size:11px;gap:0 6px}#bag svg{width:17px;height:17px}}
     #bag:empty,#hint:empty{display:none}
     #dock{position:fixed;left:50%;bottom:calc(16px + var(--b));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
     #hint{padding:9px 18px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:700;font-size:16px;white-space:nowrap;box-shadow:0 3px 14px rgba(30,20,10,.28)}
@@ -50,7 +53,7 @@
     #shop .cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px}
     #shop section{min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
     #shop .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
-    #shop .row span{flex:1;min-width:0;white-space:pre-line}
+    #shop .row span{flex:1;min-width:0;white-space:pre-line;word-break:keep-all}
     /* 항해일지 한 쪽 */
     #shop .page{overflow:auto;padding:4px 2px 2px;font-size:17px;line-height:1.6;word-break:keep-all}#shop .page p{margin:0 0 10px}#shop .page .next{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line);color:#2f7f5a;font-weight:700;font-size:15px}
     #log.new::after{content:'';display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:#ffd76a}
