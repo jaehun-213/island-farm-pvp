@@ -52,7 +52,7 @@ test('시간이 지난 만큼 자라 있다(닫았다 다시 연 경우)', () =>
   expect(stageOf(f.tiles[0], 3 * 60 * 1000)).toBe(2);
 });
 
-test('땅 확장 1~3단계: 500 / 1,500 / 4,000원, 1회 8칸, 새 칸에 심을 수 있다', () => {
+test('땅 확장: 500 / 1,500 / 4,000원 뒤로 2배씩 끝없이, 1회 8칸, 새 칸에 심을 수 있다', () => {
   const f = newFarm(0);
   f.money = 6000;
   expect(expand(f)).toBe(true);
@@ -64,10 +64,12 @@ test('땅 확장 1~3단계: 500 / 1,500 / 4,000원, 1회 8칸, 새 칸에 심을
   expect(f.money).toBe(0);
   expect(f.tiles).toHaveLength(33);
   expect(f.land).toBe(3);
-  f.money = 1e9;
-  expect(expand(f)).toBe(false); // 무인도는 3단계까지. 더 넓은 밭은 다음 땅(사막)에서
+  f.money = 8000;
+  expect(expand(f)).toBe(true); // 4단계부터는 직전 값의 2배, 상한 없음
+  expect(f.money).toBe(0);
+  expect(f.tiles).toHaveLength(41);
   f.seeds.pumpkin = 1;
-  expect(plant(f, 32, 'pumpkin', 0)).toBe(true);
+  expect(plant(f, 40, 'pumpkin', 0)).toBe(true);
 });
 
 test('돈이 모자라면 확장되지 않는다', () => {
