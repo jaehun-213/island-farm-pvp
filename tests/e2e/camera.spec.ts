@@ -53,3 +53,29 @@ test('오두막 옆 구석에서 뒤가 막혀도 카메라가 캐릭터 얼굴 
   });
   await expect.poll(gap, { timeout: 20000 }).toBeGreaterThan(2.5);
 });
+
+test('PvP 섬에서 기둥이 바로 뒤에 있어도 시점 각도와 거리가 그대로이고, 기둥이 비쳐 보인다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.evaluate(() => (window as any).game.go('normal'));
+  // 기둥에서 gap만큼 앞에 서서 기둥을 등진다(gap이 크면 가리는 것이 없다)
+  const stand = (gap: number) => page.evaluate((gap) => {
+    const g = (window as any).game, p = g.arena.ruins.find((r: any) => r.kind === 'pillar');
+    for (const o of g.fight.bots()) o.f.x = 35, o.f.z = -35, o.brain.next = 1e9;
+    g.turn.yaw = 0;
+    g.player.position.set(p.x - 0.5, 0, p.z - gap);
+  }, gap);
+  const view = () => page.evaluate(() => {
+    const g = (window as any).game, c = g.camera.position, p = g.player.position;
+    let ghost = false;
+    g.scene.traverse((o: any) => (ghost ||= !!o.userData.ghost && o.material === o.userData.ghost));
+    return { up: c.y, back: c.z - p.z, ghost };
+  });
+  await stand(0.9);
+  await expect.poll(async () => (await view()).ghost, { timeout: 30_000 }).toBe(true);
+  await page.waitForTimeout(2000);
+  const v = await view();
+  expect(v.up).toBeLessThan(3.6); // 예전에는 머리 위로 올라가거나 1.2m까지 붙었다
+  expect(v.back).toBeGreaterThan(4.5);
+});

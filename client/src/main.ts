@@ -914,8 +914,23 @@ canvas.addEventListener('wheel', (e) => {
   turn.zoom = THREE.MathUtils.clamp(turn.zoom * Math.exp(e.deltaY * 0.001), cfg.camera.zoomMin, cfg.camera.zoomMax);
 }, { passive: false });
 // 카메라와 캐릭터 사이를 오두막·가판대가 가리면 카메라를 앞으로 당긴다
-let blockerList: THREE.Object3D[] = [];
-const findBoxes = () => (blockerList = isFarm(place) ? [stall, ...blockers] : blockers);
+// PvP 섬에서는 시점이 흔들리면 싸울 수 없으므로 카메라는 그대로 두고, 가리는 기둥·벽·바위를 비쳐 보이게 한다
+let blockerList: THREE.Object3D[] = [], ruinList: THREE.Object3D[] = [];
+const findBoxes = () => {
+  blockerList = isArena(place) ? [] : isFarm(place) ? [stall, ...blockers] : blockers;
+  ruinList = isArena(place) ? blockers : [];
+};
+// 비쳐 보이게 하는 재질은 처음 가릴 때 물체마다 하나씩 만든다
+const seeThru = (o: THREE.Mesh, hides: boolean, dt: number) => {
+  const u = o.userData as { solid?: THREE.Material; ghost?: THREE.Material };
+  if (!hides && !u.ghost) return;
+  if (!u.ghost) {
+    const m = (u.solid = o.material as THREE.Material);
+    u.ghost = Object.assign(m.clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey, transparent: true });
+  }
+  u.ghost.opacity += ((hides ? cfg.camera.ghost : 1) - u.ghost.opacity) * Math.min(1, cfg.camera.ghostSpeed * dt);
+  o.material = u.ghost.opacity > 0.98 ? u.solid! : u.ghost;
+};
 findBoxes();
 const hitAt = new THREE.Vector3();
 let lift = 0; // 가림 때문에 카메라를 위로 든 각도
@@ -1059,7 +1074,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
 };
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, renderer, scene });
+(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, arena, renderer, scene });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
@@ -1175,6 +1190,15 @@ renderer.setAnimationLoop((t) => {
   lift += (Math.min(want, cfg.camera.pitchMax - turn.pitch) - lift) * Math.min(1, cfg.camera.liftSpeed * dt);
   const far = Math.max(cfg.camera.near, clearAt(turn.pitch + lift));
   camera.position.copy(pivot).addScaledVector(back, far);
+  if (ruinList.length) {
+    const hides = new Set<THREE.Object3D>();
+    for (const o of [zero, camSide, camUp, camSide.clone().negate(), camUp.clone().negate()]) {
+      caster.set(from.copy(pivot).add(o), back);
+      caster.far = far;
+      for (const hit of caster.intersectObjects(ruinList, false)) hides.add(hit.object);
+    }
+    for (const o of ruinList) seeThru(o as THREE.Mesh, hides.has(o), dt);
+  }
   camera.position.y = Math.max(camera.position.y, cfg.camera.floor);
   const show = showGrow(real);
   if (show) {
