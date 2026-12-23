@@ -62,9 +62,11 @@ test('화산섬은 수박 30개, 남극은 황금물고기 1마리를 내야 한
   expect(f.inventory.goldfish).toBe(0);
 });
 
-test('땅 넓히기 값은 땅마다 따로이고, 남극만 상한 없이 매번 2배가 된다', () => {
-  expect([0, 1, 2, 3].map((s) => expandCost('home', s))).toEqual([500, 1500, 4000, undefined]);
-  expect(expandCost('volcano', 3)).toBeUndefined();
+test('땅 넓히기 값은 땅마다 따로이고, 정해 둔 3단계 뒤로는 모든 땅이 상한 없이 매번 2배가 된다', () => {
+  expect([0, 1, 2, 3, 4].map((s) => expandCost('home', s))).toEqual([500, 1500, 4000, 8000, 16000]);
+  expect([3, 4].map((s) => expandCost('desert', s))).toEqual([100000, 200000]);
+  expect(expandCost('volcano', 3)).toBe(800000);
+  for (const id of landIds) expect(expandCost(id, 40)).toBeGreaterThan(0);
   expect([3, 4, 10].map((s) => expandCost('polar', s))).toEqual([5e6, 1e7, 2.5e6 * 2 ** 8]);
   const f = newFarm(0);
   f.money = 1e12;

@@ -14,7 +14,7 @@ export const fieldOf = (f: Farm, id: LandId): Field | undefined => (id === 'home
 // 개간(우물 파기·용암 식히기·얼음 녹이기)이 끝나야 밭을 쓴다
 export const isReady = (fd: Field | undefined, now: number) => !!fd && now >= (fd.readyAt ?? 0);
 
-// 땅 넓히기 값: 정해 둔 단계 뒤로는 endless가 있는 땅(남극)만 매번 그 배수로 끝없이 넓힌다
+// 땅 넓히기 값: 정해 둔 단계 뒤로는 매번 endless 배씩 비싸지며 끝없이 넓힌다
 export const expandCost = (id: LandId, stage: number) => {
   const { expandCosts: c, endless } = land(id);
   return stage < c.length ? c[stage] : endless ? c[c.length - 1] * endless ** (stage - c.length + 1) : undefined;
