@@ -16,7 +16,7 @@ const leafy = paint({ roughness: 0.62, side: THREE.DoubleSide }, 0.5);
 // 잎 한 장: 가운데가 접힌 뾰족한 잎
 const leaf = (len: number, w: number, droop: number) => {
   const pos: number[] = [];
-  const N = LITE ? 2 : 5;
+  const N = LITE ? 2 : 3;
   const at = (i: number, s: number) => {
     const t = i / N;
     const ww = w * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) * s;
@@ -33,7 +33,7 @@ const leaf = (len: number, w: number, droop: number) => {
 
 // 흙칸: 고랑과 이랑
 export const soilGeometry = () => {
-  const g = new THREE.PlaneGeometry(1, 1, seg(40), seg(40)).rotateX(-Math.PI / 2);
+  const g = new THREE.PlaneGeometry(1, 1, seg(28), seg(28)).rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   const c = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
@@ -117,7 +117,7 @@ const cropBits = (crop: string, stage: number): Bit[] => {
     vines(big ? 11 : 8, 0);
     const melon = crop === 'melon';
     if (big) for (const [x, z, s, ry] of melon ? [[0, 0.03, 0.25, 0.5]] : [[-0.02, 0.02, 0.27, 0.3], [0.29, 0.25, 0.14, 1.2]]) {
-      const g = new THREE.SphereGeometry(1, LITE ? 20 : 48, LITE ? 8 : 24);
+      const g = new THREE.SphereGeometry(1, LITE ? 20 : s < 0.2 ? 30 : 40, LITE ? 8 : s < 0.2 ? 12 : 18);
       const p = g.attributes.position;
       for (let k = 0; k < p.count; k++) {
         const t = Math.atan2(p.getZ(k), p.getX(k)), y = p.getY(k);
