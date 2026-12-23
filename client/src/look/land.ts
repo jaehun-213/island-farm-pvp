@@ -44,6 +44,12 @@ export type Kit = {
 };
 export type Decor = (k: Kit) => { blockers?: THREE.Object3D[]; boats?: THREE.Object3D[]; smoke?: THREE.Vector3[]; flames?: THREE.Object3D[]; beach?: number[]; tick?: (time: number) => void } | void; // beach: 해변에 둘 작은 소품 종류(없으면 모두)
 
+// 늘 가려지는 깊은 바닥의 삼각형을 뺀다: 세 꼭짓점이 모두 bottom보다 낮은 것
+const dropDeep = (g: THREE.BufferGeometry, bottom: number) => {
+  const at = Array.from(g.index!.array), y = g.attributes.position;
+  g.setIndex(at.filter((_, i) => { const t = i - (i % 3); return [0, 1, 2].some((k) => y.getY(at[t + k]) > bottom); }));
+};
+
 export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: number, detail: number) => {
   const group = new THREE.Group();
   scene.add(group);
@@ -123,8 +129,8 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   const palmGeos = [makePalm(3, 4.4, 1.3), makePalm(8, 3.6, -1.0), makePalm(12, 5.0, 0.8)];
   const flowerGeo = join([
     { g: new THREE.CylinderGeometry(0.006, 0.008, 0.2, 4), c: palette.grassDark, p: [0, 0.1, 0] },
-    ...Array.from({ length: 6 }, (_, i): Bit => ({ g: new THREE.SphereGeometry(0.024, 6, 4), c: '#ffffff', s: [1, 0.35, 0.62], p: [Math.cos(i * 1.047) * 0.028, 0.2, Math.sin(i * 1.047) * 0.028], r: [0, -i * 1.047, 0] })),
-    { g: new THREE.SphereGeometry(0.014, 6, 5), c: palette.wheat, p: [0, 0.206, 0] },
+    ...Array.from({ length: 6 }, (_, i): Bit => ({ g: new THREE.SphereGeometry(0.024, 6, 2), c: '#ffffff', s: [1, 0.35, 0.62], p: [Math.cos(i * 1.047) * 0.028, 0.2, Math.sin(i * 1.047) * 0.028], r: [0, -i * 1.047, 0] })),
+    { g: new THREE.SphereGeometry(0.014, 6, 3), c: palette.wheat, p: [0, 0.206, 0] },
   ]);
 
   let grassKeep = 1;
@@ -167,6 +173,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, shape.height(p.getX(i), p.getZ(i)) - 0.012);
     g.computeVertexNormals();
+    dropDeep(g, B.floor + 0.05); // 이보다 깊은 곳은 바다 밑 원판(water.ts)이 가린다
     terrain = new THREE.Mesh(g, ground);
     terrain.receiveShadow = true;
     group.add(terrain);
@@ -431,6 +438,7 @@ export const createFarIslands = (scene: THREE.Scene, detail: number) => {
       c.set([k.r, k.g, k.b], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    dropDeep(g, -1.99);
     const m = new THREE.Mesh(g, mat);
     m.position.set(x, -0.3, z);
     m.layers.enable(1);
