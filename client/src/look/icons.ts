@@ -13,3 +13,18 @@ export const cropIcon: Record<string, string> = {
   cabbage: '<ellipse cx="16" cy="19" rx="13" ry="10" fill="#7fbf9a"/><ellipse cx="16" cy="17" rx="9" ry="8" fill="#bfe8d4"/><path d="M16 10v14M10 13c3 3 3 8 0 11M22 13c-3 3-3 8 0 11" stroke="#8fcfae" stroke-width="1.4" fill="none"/><path d="M5 15c3-2 6-2 8 0M19 15c2-2 5-2 8 0" stroke="#fff" stroke-width="1.4" opacity=".8" fill="none"/>',
   iceflower: '<path d="M16 30V17" stroke="#5aa8a0" stroke-width="2"/><g fill="#9fe6ff" stroke="#e8fbff" stroke-width=".8"><path d="M16 15L13 4h6z"/><path d="M16 15L5 9l4-4z"/><path d="M16 15l11-6-4-4z"/><path d="M16 15L6 21l1-5z"/><path d="M16 15l10 6-1-5z"/></g><circle cx="16" cy="14" r="2.5" fill="#fff"/>',
 };
+
+// 물고기 그림: 몸 색·등 색·길이·통통함만 다르고 희귀할수록 크다(캐릭터가 들고 자랑하는 물고기와 같은 색)
+const fish = (body: string, back: string, len: number, fat: number, mark = '') => {
+  const l = 15 - len, r = 15 + len;
+  return `<path d="M${r - 2} 16l7-6c-1 4-1 8 0 12z" fill="${back}"/><path d="M${l} 16Q15 ${16 - fat * 2} ${r} 16Q15 ${16 + fat * 2} ${l} 16z" fill="${body}"/>`
+    + `<path d="M${l} 16Q15 ${16 - fat * 2} ${r} 16Q15 ${16 - fat * 0.9} ${l} 16z" fill="${back}"/>${mark}<circle cx="${l + 4}" cy="15.5" r="1.7" fill="#fff"/><circle cx="${l + 3.8}" cy="15.5" r=".9" fill="#22262a"/>`;
+};
+export const itemIcon: Record<string, string> = {
+  ...cropIcon,
+  minnow: fish('#cfe4ea', '#5f8fa3', 8, 3.6),
+  carp: fish('#d9b36a', '#7d5a2c', 10, 6.5, '<path d="M14 13c2 2 2 4 0 6M18 13c2 2 2 4 0 6" stroke="#7d5a2c" fill="none"/>'),
+  bass: fish('#a9c87a', '#3f6b43', 11, 6.5, '<path d="M12 16.5h11" stroke="#2f4f33" stroke-width="2" stroke-dasharray="3 1.5"/>'),
+  salmon: fish('#ff9a7a', '#7d8fa0', 12, 5.2, '<g fill="#5a6a78"><circle cx="13" cy="13.8" r=".8"/><circle cx="17" cy="13" r=".8"/><circle cx="20" cy="14.4" r=".8"/></g>'),
+  goldfish: fish('#ffd24a', '#ff8a1f', 11, 8, '<path d="M26 4l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" fill="#fff3a8" stroke="#f0b52a" stroke-width=".6"/>'),
+};
