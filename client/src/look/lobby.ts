@@ -242,10 +242,15 @@ export const dockModel = (len: number, wide: number, flag: string, label: string
   light.scale.set(0.09, 0.12, 0.09);
   light.position.set(wide / 2 - 0.42, 1.86, len - 0.2);
   g.add(light);
-  const s = sign(label, 1.3, 0.42);
-  s.position.set(wide / 2 + 0.35, 1.0, 0.25);
-  s.rotation.y = Math.PI; // 섬 쪽에서 읽힌다
-  const post = solid(join([{ g: cyl(0.05, 0.05, 1.0, 6), c: '#5f3c22', p: [0, -0.5, -0.02] }]), main);
+  const s = sign(label, 1.1, 0.36);
+  // 섬 쪽에서도, 배에서 내릴 때도 읽힌다. 내린 사람 앞을 가리지 않게 길 옆으로 비켜 세운다
+  const back = s.children[1].clone();
+  back.position.z = -0.031;
+  back.rotation.y = Math.PI;
+  s.add(back);
+  s.position.set(wide / 2 + 0.95, 0.85, 0.3);
+  s.rotation.y = Math.PI;
+  const post = solid(join([{ g: cyl(0.05, 0.05, 1.0, 6), c: '#5f3c22', p: [0, -0.62, 0] }]), main);
   s.add(post);
   g.add(s);
   const boat = boatModel();
