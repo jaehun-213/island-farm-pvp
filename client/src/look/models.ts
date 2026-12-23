@@ -224,10 +224,33 @@ const cropBits = (crop: string, stage: number): Bit[] => {
   }
   return bits;
 };
-export const cropModel = (crop: string, stage: number) => {
-  const key = stage === 0 ? 'sprout' : crop + stage;
-  if (!cropGeos.has(key)) cropGeos.set(key, join(cropBits(crop, stage)));
-  return solid(cropGeos.get(key)!, leafy);
+// 밭의 작물: 모양이 같은 것은 한 번에 그린다. 바뀐 것이 있을 때만 draw를 부른다
+export type Crop = { crop: string; stage: number; x: number; z: number; wide: number; tall: number };
+export const createCropField = () => {
+  const group = new THREE.Group(), meshes = new Map<string, THREE.InstancedMesh>(), m = new THREE.Matrix4();
+  const draw = (crops: Crop[]) => {
+    const kinds = new Map<string, Crop[]>();
+    for (const c of crops) {
+      const key = c.stage === 0 ? 'sprout' : c.crop + c.stage;
+      kinds.has(key) ? kinds.get(key)!.push(c) : kinds.set(key, [c]);
+    }
+    for (const [key, o] of meshes) o.visible = kinds.has(key);
+    for (const [key, list] of kinds) {
+      if (!cropGeos.has(key)) cropGeos.set(key, join(cropBits(list[0].crop, list[0].stage)));
+      let o = meshes.get(key);
+      if (!o || o.instanceMatrix.count < list.length) {
+        if (o) group.remove(o), o.dispose();
+        meshes.set(key, o = new THREE.InstancedMesh(cropGeos.get(key)!, leafy, list.length));
+        Object.assign(o, { castShadow: true, receiveShadow: true, customDepthMaterial: leafy.userData.depth });
+        group.add(o);
+      }
+      o.count = list.length;
+      list.forEach((c, i) => o.setMatrixAt(i, m.makeScale(c.wide, c.tall, c.wide).setPosition(c.x, 0, c.z)));
+      o.instanceMatrix.needsUpdate = true;
+      o.computeBoundingSphere();
+    }
+  };
+  return { group, draw };
 };
 
 // 상점 가판대

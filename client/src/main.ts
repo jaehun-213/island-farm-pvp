@@ -32,7 +32,7 @@ import { biomeDecor, coverMaterial, farmBoats, mastModel, siteModel } from './lo
 import { itemIcon } from './look/icons';
 import { goalOf } from '../../shared/goal';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
-import { createGulls, cropModel, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
+import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound } from './look/fx';
 import { type Armor, createPlayer, fishModel, type Weapon } from './look/character';
@@ -165,7 +165,9 @@ let here: LandId = 'home';
 const field = () => fieldOf(farm, here)!;
 let cropIds = cropsOf(here);
 let seed: CropId = cropIds[0];
-const cropModels: { key: string; group: THREE.Group; pop: number }[] = [];
+const cropModels: (Crop & { key: string; pop: number })[] = []; // key가 비면 빈 칸
+const cropField = createCropField();
+scene.add(cropField.group);
 const stall = stallModel();
 stall.layers.enable(1);
 scene.add(stall);
@@ -243,11 +245,8 @@ const layout = () => {
     scene.add(cover);
   }
   while (cropModels.length < coords.length) {
-    const group = new THREE.Group();
     const [x, z] = coords[cropModels.length];
-    group.position.set(x, 0, z);
-    scene.add(group);
-    cropModels.push({ key: '', group, pop: 1 });
+    cropModels.push({ key: '', crop: '', stage: 0, x, z, wide: 1, tall: 1, pop: 1 });
   }
 };
 layout();
@@ -300,7 +299,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
     setLand(land.rebuild(arena.size, inRuin, arenaDecor(to, arena.ruins, arena.dock, ko.places.lobby), places.arena.lobes));
     [blocks, docks, doors, limit] = [arena.blocks, [arena.dock], [], arena.size / 2 - cfg.player.radius];
   }
-  for (const o of [stall, site, soil!, ...cropModels.map((c) => c.group)]) o.visible = home;
+  for (const o of [stall, site, soil!, cropField.group]) o.visible = home;
   if (cover) cover.visible = home;
   // PvP 섬에는 봇이 들어온다. 다른 곳은 싸움이 없다
   document.body.classList.toggle('arena', isArena(to));
@@ -645,16 +644,19 @@ const renderSmith = () => {
 };
 // 은행: 왼쪽은 가진 것(돈·입지 않은 장비·작물·물고기)을 맡기고, 오른쪽은 맡긴 것을 찾는다
 const renderBank = () => {
-  const amounts = [100, 1000, 10000, Infinity];
-  const label = (a: number, what: string) => `${a === Infinity ? ko.allMoney : won(a)} ${what}`;
+  // 돈은 한 줄에 버튼 여러 개로 두어, 아래 보관함이 바로 보인다. 가진 것보다 큰 금액은 못 누른다
+  const cash = (have: number, act: (a: number) => unknown) => {
+    const [first, ...more] = [...shopCfg.bankAmounts.map((a): Act => [won(a), have >= a, () => act(a)]), [ko.allMoney, have > 0, () => act(have)] as Act];
+    return row(ko.money, ...first, ...more);
+  };
   const goods = (from: Record<string, number>, what: string, act: (k: string) => unknown) =>
     Object.entries(from).filter(([, n]) => n > 0).map(([k, n]) => pic(k, row(`${names[k]} ${n}${ko.count}`, what, true, () => act(k))));
   const bag = farm.items.filter((i) => i.id !== farm.equip.weapon && i.id !== farm.equip.armor);
   frame(`${ko.buildings.bank} · ${ko.money} ${won(farm.money)} · ${ko.banked} ${won(farm.bank)}`,
-    [ko.bagSide, [...amounts.map((a) => row(label(a, ko.deposit), ko.deposit, farm.money > 0, () => deposit(farm, a))),
+    [ko.bagSide, [cash(farm.money, (a) => deposit(farm, a)),
       ...bag.map((i) => row(itemName(i.kind, i.tier, i.found), ko.deposit, true, () => storeItem(farm, i.id))),
       ...goods(farm.inventory, ko.deposit, (k) => storeGoods(farm, k))]],
-    [ko.storeSide, [...amounts.map((a) => row(label(a, ko.withdraw), ko.withdraw, farm.bank > 0, () => withdraw(farm, a))),
+    [ko.storeSide, [cash(farm.bank, (a) => withdraw(farm, a)),
       ...farm.storage.items.map((i) => row(itemName(i.kind, i.tier, i.found), ko.withdraw, true, () => takeItem(farm, i.id))),
       ...goods(farm.storage.goods, ko.withdraw, (k) => takeGoods(farm, k))]]);
 };
@@ -1450,22 +1452,24 @@ renderer.setAnimationLoop((t) => {
   const fd = field();
   showCover(fd, now);
   const grown = isReady(fd, now); // 개간 중에는 덮개 아래라 작물이 안 보인다
+  let redraw = false;
   cropModels.forEach((c, i) => { // 밭이 더 작은 섬으로 오면 남는 자리의 작물도 지운다
     const tile = (grown && fd.tiles[i]) || null, stage = stageOf(tile, now);
     const key = tile ? `${tile.crop}${stage}` : '';
     if (c.key === key) return;
     c.pop = c.key ? 0 : 1;
-    c.key = key;
-    c.group.clear();
-    if (tile) c.group.add(cropModel(tile.crop, stage));
+    Object.assign(c, { key, crop: tile?.crop, stage, wide: 1, tall: 1 });
+    redraw = true;
   });
   // 자라거나 수확할 때 통통 튀는 효과
   for (const c of cropModels) if (c.pop < 1) {
     c.pop = Math.min(1, c.pop + dt * 2.2);
     const k = 1 - Math.exp(-c.pop * 6) * Math.cos(c.pop * 14);
-    c.group.scale.set(2 - k, Math.max(0.05, k), 2 - k).clampScalar(0.05, 1.4);
-    if (c.pop === 1) c.group.scale.setScalar(1);
+    c.wide = c.pop === 1 ? 1 : THREE.MathUtils.clamp(2 - k, 0.05, 1.4);
+    c.tall = c.pop === 1 ? 1 : THREE.MathUtils.clamp(k, 0.05, 1.4);
+    redraw = true;
   }
+  if (redraw) cropField.draw(cropModels.filter((c) => c.key));
   if (fishing && 'wait' in fishing && (fishing.wait -= dt) <= 0)
   {
     fishing = { pos: 0, dir: 1, zone: Math.random() * (1 - fishCfg.zoneWidth) };

@@ -92,14 +92,18 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await openAt(page, 'bank', '은행');
     const shop = page.locator('#shop');
     const left = shop.locator('section').first(), right = shop.locator('section').nth(1);
-    await left.locator('.row', { hasText: '10,000원 맡기기' }).getByRole('button').tap();
-    await left.locator('.row', { hasText: '100원 맡기기' }).first().getByRole('button').tap();
-    await expect(shop).toContainText('맡긴 돈 10,100원');
-    await right.locator('.row', { hasText: '1,000원 찾기' }).first().getByRole('button').tap();
-    await left.locator('.row', { hasText: '전부 맡기기' }).getByRole('button').tap();
+    const money = (side: typeof left) => side.locator('.row').first();
+    await expect(money(right).getByRole('button')).toHaveText(['1,000원', '10,000원', '전부']);
+    for (const b of await money(right).getByRole('button').all()) await expect(b).toBeDisabled(); // 맡긴 돈이 없다
+    await money(left).getByRole('button', { name: '10,000원' }).tap();
+    await expect(money(left).getByRole('button', { name: '10,000원' })).toBeDisabled(); // 2,345원 남음
+    await money(left).getByRole('button', { name: '1,000원' }).tap();
+    await expect(shop).toContainText('맡긴 돈 11,000원');
+    await money(right).getByRole('button', { name: '1,000원' }).tap();
+    await money(left).getByRole('button', { name: '전부' }).tap();
     let farm = await page.evaluate(() => (window as any).game.farm);
     expect([farm.money, farm.bank]).toEqual([0, 12_345]);
-    await right.locator('.row', { hasText: '전부 찾기' }).getByRole('button').tap();
+    await money(right).getByRole('button', { name: '전부' }).tap();
     farm = await page.evaluate(() => (window as any).game.farm);
     expect([farm.money, farm.bank]).toEqual([12_345, 0]);
   });
