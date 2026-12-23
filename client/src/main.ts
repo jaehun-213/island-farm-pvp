@@ -30,6 +30,7 @@ import { createWater } from './look/water';
 import { createFarIslands, createLand, homeDecor, type Shape } from './look/land';
 import { biomeDecor, coverMaterial, farmBoats, mastModel, siteModel } from './look/biomes';
 import { itemIcon } from './look/icons';
+import { goalOf } from '../../shared/goal';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { createGulls, cropModel, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
@@ -658,6 +659,18 @@ const goLand = (id: LandId) => {
   openShop(false);
   explorer.to = id;
   sail(explorer);
+};
+// 화면 왼쪽 위 다음 목표: 얼마나 모았는지 칩이 차오른다
+const goalEl = document.getElementById('goal')!;
+const showGoal = (now: number) => {
+  const g = goalOf(farm, now);
+  const what = !g ? '' : g.kind === 'give' ? `${ko.places[g.land]} ${ko.goalFor} ${names[g.id!]}` : g.kind === 'dig' ? `${ko.places[g.land]} ${ko.dig[g.land as 'desert']}`
+    : g.kind === 'clear' ? ko.clearing[g.land as 'desert'] : g.kind === 'flower' ? `${ko.crops.iceflower} ${ko.goalFlower}`
+    : g.kind === 'open' ? `${ko.places[g.land]} ${ko.goalOpen}` : `${ko.places[g.land]} ${ko.goalExpand} ${g.stage}${ko.goalStage}`;
+  const count = !g || g.kind === 'clear' || g.kind === 'flower' ? '' : g.have >= g.n ? ` · ${ko.goalReady[g.kind as 'open']}`
+    : ` ${g.have.toLocaleString()}/${g.n.toLocaleString()}${g.kind === 'give' ? ko.count : ko.won}`;
+  setText('goal', what && `${ko.goal}: ${what}${count}`);
+  goalEl.style.setProperty('--p', `${g ? Math.min(100, Math.floor((g.have / g.n) * 100)) : 0}%`);
 };
 const needText = (id: LandId) => needsOf(farm, id).map((q) => {
   const ok = q.have >= q.n ? '✓' : '✕';
@@ -1452,6 +1465,7 @@ renderer.setAnimationLoop((t) => {
     : atWaterEdge() ? ko.hintFish
     : isArena(place) && fightTip > 0 ? (fight.me.weapon === 'bow' ? (isTouch ? ko.touchBowHint : ko.bowHint) : isTouch ? ko.touchHint : ko.fightHint) : '';
   fightTip -= dt;
+  showGoal(now);
   const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0);
   const bagKey = JSON.stringify(bag);
   if (bagKey !== bagShown) {

@@ -160,6 +160,13 @@
     "polar": "얼음 녹는 중"
   },
   "opened": "뱃길을 열었어요",
+  "goal": "다음",
+  "goalOpen": "뱃길 열기",
+  "goalExpand": "땅 넓히기",
+  "goalStage": "단계",
+  "goalFor": "뱃길에 쓸",
+  "goalFlower": "수확하기",
+  "goalReady": { "open": "탐험선에서", "expand": "가판대에서", "dig": "그 땅에서 시작" },
   "landMax": "최고 단계",
   "now": "지금",
   "story": {
