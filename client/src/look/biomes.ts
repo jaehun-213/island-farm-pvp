@@ -7,7 +7,7 @@ import type { Dock } from '../../../shared/place';
 import { deadTree, brazierModel } from './lobby';
 import { fbm, join, paint, rng, solid, type Bit } from './common';
 import type { LandId } from '../../../shared/lands';
-import { bonesModel, mesas, packIce, wildLand } from './wilds';
+import { duneShrubs, bonesModel, mesas, packIce, wildLand } from './wilds';
 
 // 다른 땅(사막·화산섬·남극)의 소품과 밭 섬 공용 배. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
@@ -257,15 +257,20 @@ const iglooModel = () => {
 
 // 화산: 바다에서 솟은 검은 산, 빛나는 분화구와 흘러내린 용암, 피어오르는 연기
 const lavaMat = std({ color: '#ff6a1c', emissive: '#ff4a10', emissiveIntensity: 2.4, roughness: 0.6 });
-const smokeTex = (() => {
+const smokeTex = (() => { // 둥근 덩어리가 겹친 뭉게연기: 위는 밝고 아래는 어둡다
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!, grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!, r = rng(12);
+  for (let i = 0; i < 26; i++) {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 34, [x, y, s] = [64 + Math.cos(a) * d, 70 - i * 0.5 + Math.sin(a) * d, 14 + r() * 12];
+    const grad = g.createRadialGradient(x - s * 0.2, y - s * 0.35, 0, x, y, s), v = Math.round(150 + i * 3.5);
+    grad.addColorStop(0, `rgba(${v + 15},${v + 12},${v + 10},0.75)`);
+    grad.addColorStop(0.7, `rgba(${v - 40},${v - 45},${v - 45},0.35)`);
+    grad.addColorStop(1, `rgba(${v - 60},${v - 65},${v - 65},0)`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+  }
+  return Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace });
 })();
 const volcanoModel = () => {
   const g = new THREE.Group();
@@ -281,14 +286,16 @@ const volcanoModel = () => {
     }
     pts.push(new THREE.Vector2(...profile[profile.length - 1] as [number, number]));
     src.dispose();
-    return new THREE.LatheGeometry(pts, seg(72));
+    return new THREE.LatheGeometry(pts, seg(144));
   };
   const lathe = sub(geo);
   const p = lathe.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)], r = Math.hypot(x, z);
     if (r < 3.3) continue;
-    const bump = (fbm(x * 0.15 + 5, z * 0.15 + y * 0.1, 4) - 0.45) * 2.4 * Math.min(1, r / 8);
+    // 빗물에 파인 골이 꼭대기에서 아래로 부챗살처럼 퍼진다
+    const gully = Math.abs(Math.sin(Math.atan2(z, x) * 13 + fbm(x * 0.1, z * 0.1, 3) * 5)) * 1.5 * THREE.MathUtils.smoothstep(r, 4, 11);
+    const bump = (fbm(x * 0.15 + 5, z * 0.15 + y * 0.1, 4) - 0.45) * 2.4 * Math.min(1, r / 8) + gully - 0.7;
     p.setXYZ(i, x + (x / r) * bump, y + bump * 0.5, z + (z / r) * bump);
   }
   lathe.computeVertexNormals();
@@ -296,7 +303,7 @@ const volcanoModel = () => {
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
     const streak = Math.pow(Math.abs(Math.sin(Math.atan2(z, x) * 4 + fbm(x * 0.15, z * 0.15, 3) * 3)), 40) * THREE.MathUtils.smoothstep(y, H * 0.25, H * 0.8);
-    const k = C('#221a18').lerp(C('#4e403a'), fbm(x * 0.3, z * 0.3 + y * 0.2, 4)).lerp(C('#ff5a14'), streak).lerp(C('#ff7a2a'), THREE.MathUtils.smoothstep(y, H - 1.2, H - 0.4) * 0.9);
+    const k = C('#221a18').lerp(C('#4e403a'), fbm(x * 0.3, z * 0.3 + y * 0.2, 4)).lerp(C('#6e3526'), THREE.MathUtils.smoothstep(y, H * 0.5, H * 0.85) * 0.6).lerp(C('#ff5a14'), streak).lerp(C('#ff7a2a'), THREE.MathUtils.smoothstep(y, H - 1.2, H - 0.4) * 0.9);
     col.set([k.r, k.g, k.b], i * 3);
   }
   lathe.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -307,16 +314,21 @@ const volcanoModel = () => {
   const glow = new THREE.Mesh(new THREE.CircleGeometry(2.5, seg(16)).rotateX(-Math.PI / 2), lavaMat);
   glow.position.y = H - 1.6;
   g.add(glow);
-  // 연기: 부드러운 회색 덩어리 여러 개
-  const plume = new THREE.Group();
-  for (let i = 0; i < 9; i++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: i < 2 ? '#7a5a50' : '#8f8a86', transparent: true, opacity: 0.55 - i * 0.04, depthWrite: false, fog: true }));
-    s.position.set(Math.sin(i * 1.7) * (1 + i * 0.5) + i * 1.2, H + 1 + i * 2.6, Math.cos(i * 2.3) * (1 + i * 0.4));
-    s.scale.setScalar(5 + i * 2.2);
-    plume.add(s);
-  }
-  g.add(plume);
-  return { model: g, plume };
+  // 연기: 분화구에서 피어올라 바람 쪽으로 기울며 커지고 옅어진다
+  const plume = Array.from({ length: LITE ? 7 : 12 }, (_, i) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, rotation: i * 2.1 }));
+    g.add(s);
+    return s;
+  });
+  const tick = (time: number) => plume.forEach((s, i) => {
+    const u = (i / plume.length + time * 0.012) % 1;
+    s.position.set(u * u * 16 + Math.sin(i * 1.7) * u * 2.5, H - 0.5 + u * 24, Math.cos(i * 2.3) * u * 2.5);
+    s.scale.setScalar(4.5 + u * 15);
+    s.material.opacity = Math.min(1, u * 8) * Math.pow(1 - u, 0.8) * 0.95;
+    s.material.color.setRGB(1, 0.62 + 0.38 * Math.min(1, u * 5), 0.45 + 0.55 * Math.min(1, u * 5)); // 바닥은 용암 빛을 받는다
+  });
+  tick(0);
+  return { model: g, tick };
 };
 
 // 용암 웅덩이: 해변 바깥쪽에 빛나는 갈라진 자국
@@ -352,7 +364,7 @@ const desert: Alive = (alive) => (k) => {
   }
   [[h + 0.9, -h - 1.5, 0.3], [-h - 0.8, -h - 1.6, 0.26], [h + 1.2, -h * 0.2, 0.24], [-h - 0.7, h * 0.8, 0.22]].forEach(([x, z, s], i) => tint(put(deadTree(i + 60), x, z, i, s), '#ffd9a0')); // 바싹 마른 덤불
   put(bonesModel(), h * 0.1, h + 0.75, 0.15, 0.8);
-  k.group.add(wildLand('desert', h, k.pattern), mesas(h));
+  k.group.add(wildLand('desert', h, k.pattern), mesas(h), duneShrubs(h));
   const tent = put(tentModel(), h + 2.4, -h - 1.9, -0.4);
   return { blockers: [tent] };
 };
@@ -374,11 +386,11 @@ const volcano: Alive = () => (k) => {
   }
   const { model, flame } = brazierModel();
   put(model, -h - 0.9, -h - 1.9, 0);
-  const { model: mountain, plume } = volcanoModel();
+  const { model: mountain, tick } = volcanoModel();
   mountain.position.set(h + 30, 0, -h - 38);
   k.group.add(mountain);
   k.group.add(wildLand('volcano', h, k.pattern));
-  return { flames: [flame, plume], smoke: [new THREE.Vector3(h + 30, 17, -h - 38)] };
+  return { flames: [flame], tick, beach: [2, 2, 3] };
 };
 
 const polar: Alive = () => (k) => {
@@ -391,7 +403,7 @@ const polar: Alive = () => (k) => {
   for (const [x, z, s] of [[h + 16, -h - 12, 4.5], [-h - 18, -h - 8, 6], [h + 7, h + 17, 3.2], [-h - 10, h + 20, 5], [h + 26, h * 0.5, 3.8]]) put(iceModel(Math.round(s * 7)), x, z, r() * 6, s, -0.6);
   k.group.add(wildLand('polar', h, k.pattern), packIce(h, (x, z) => z < -h || (x > 0 && Math.abs(z - h * 0.5) < 4.5) || (x < 0 && Math.abs(z) < 4.5)));
   const igloo = put(iglooModel(), h + 2.4, -h - 1.8, -0.5);
-  return { blockers: [igloo] };
+  return { blockers: [igloo], beach: [2] }; // 언 바닷가에는 자갈뿐
 };
 
 export const biomeDecor = (id: LandId, alive: boolean): Decor => ({ desert, volcano, polar } as Record<LandId, Alive>)[id](alive);

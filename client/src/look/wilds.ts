@@ -8,6 +8,9 @@ const C = (c: THREE.ColorRepresentation) => new THREE.Color(c);
 const ss = THREE.MathUtils.smoothstep;
 const ridge = (x: number, z: number) => 1 - Math.abs(noise2(x, z) * 2 - 1);
 
+// 빙하 앞면의 갈라진 얼음 기둥. 0(틈)~1(기둥)
+const crag = (x: number, z: number) => ridge(x * 0.42 + 7, z * 0.42) * 0.55 + ridge(x * 0.95, z * 0.95 + 3) * 0.45;
+
 // 모래 언덕 한 줄: 바람 받는 쪽은 완만하게 오르고, 마루를 넘으면 가파르게 떨어진다. 0~1
 const dune = (x: number, z: number, len: number, seed: number) => {
   const bend = (fbm(x / len * 0.4 + seed, z / len * 0.4, 2) - 0.37) * 1.9; // 마루가 초승달처럼 굽는다
@@ -32,9 +35,18 @@ const wilds = (h: number): Record<'desert' | 'volcano' | 'polar', Wild> => ({
       return Math.max(line(h + 9, h + 29, 1.7), line(-h - 13, h + 24, 1.1)) * ss(y, -0.35, 0.2);
     },
   },
+  // 실제 빙하 사진처럼: 앞면은 세로로 갈라진 톱니 절벽이고 틈은 짙은 파랑, 뒤는 검은 바위가 드러난 설산
   polar: {
-    height: (x, z, far) => 0.2 + ss(far + (fbm(x * 0.12, z * 0.12, 3) - 0.45) * 0.16, 0.05, 0.085) * 3.1 + fbm(x * 0.05, z * 0.05, 4) * 1.2 + ss(far, 0.7, 2.2) * Math.pow(ridge(x * 0.028 + 3, z * 0.028) * 0.62 + ridge(x * 0.07, z * 0.07 + 5) * 0.28 + ridge(x * 0.16, z * 0.16) * 0.1, 2.2) * 34,
-    color: (y, slope, x, z) => C('#eaf4fc').lerp(C('#ffffff'), fbm(x * 0.1, z * 0.1, 3)).lerp(C(y < 4.5 ? '#6fb9dc' : '#7d8ea3'), ss(slope, 0.16, 0.42) * 0.85),
+    height: (x, z, far) => {
+      const edge = ss(far + (fbm(x * 0.12, z * 0.12, 3) - 0.45) * 0.16 + (crag(x, z) - 0.5) * 0.045, 0.05, 0.085);
+      return 0.2 + edge * (2.3 + Math.pow(crag(x, z), 1.6) * 3 * (1 - ss(far, 0.12, 0.5))) + fbm(x * 0.05, z * 0.05, 4) * 1.2
+        + ss(far, 0.7, 2.2) * Math.pow(ridge(x * 0.028 + 3, z * 0.028) * 0.62 + ridge(x * 0.07, z * 0.07 + 5) * 0.28 + ridge(x * 0.16, z * 0.16) * 0.1, 2.2) * 34;
+    },
+    color: (y, slope, x, z) => {
+      const ice = C('#f3faff').lerp(C('#0f6fc4'), ss(slope, 0.08, 0.35) * (1 - ss(crag(x, z), 0.42, 0.72))).lerp(C('#a9dcf2'), ss(slope, 0.3, 0.7) * 0.3);
+      const bare = ss(slope + (fbm(x * 0.22, z * 0.22, 3) - 0.4) * 0.5, 0.2, 0.36) * (1 - ss(y, 16, 30) * 0.45);
+      return ice.lerp(C('#f6faff').lerp(C('#3a4250'), bare), ss(y, 6.5, 9.5));
+    },
   },
 });
 
@@ -54,7 +66,7 @@ const wildMat = (id: 'desert' | 'volcano' | 'polar', pattern: THREE.Texture) => 
           normal = normalize(normal + (viewMatrix * vec4(-b.x, 0.0, -b.y, 0.0)).xyz); }`)
       .replace('#include <emissivemap_fragment>', id !== 'volcano' ? '' : `
         { float cell = texture2D(uPattern, vWP.xz * 0.06).b, warm = texture2D(uPattern, vWP.xz * 0.013 + 0.3).a;
-          float crack = smoothstep(0.72, 0.98, cell) * smoothstep(0.54, 0.7, warm);
+          float crack = smoothstep(0.72, 0.98, cell) * smoothstep(0.54, 0.7, warm) * smoothstep(0.1, 0.5, vWP.y); // 물에 잠긴 틈은 식어 있다
           float skin = texture2D(uPattern, vWP.xz * 0.11 + vec2(0.0, uTime * 0.004)).b;
           float flow = clamp(vHot, 0.0, 1.0) * (0.35 + 0.9 * skin);
           diffuseColor.rgb *= 1.0 - clamp(vHot, 0.0, 1.0) * 0.8;
@@ -66,17 +78,20 @@ const wildMat = (id: 'desert' | 'volcano' | 'polar', pattern: THREE.Texture) => 
 };
 
 // 섬을 안은 넓은 만: 타원 바깥이 땅이다. 좌우 끝은 바다로 가라앉아 배가 다닐 물길이 남는다
+const bay = (h: number) => [14, h + 42, h + 17.6];
+const spot = (w: Wild, h: number, t: number, far: number) => { // t: 왼쪽 끝 0 ~ 오른쪽 끝 1, far: 물가에서 떨어진 정도
+  const [cz, rx, rz] = bay(h), a = Math.PI * (0.88 + t * 1.24);
+  const [x, z] = [Math.cos(a) * rx * (1 + far), cz + Math.sin(a) * rz * (1 + far * 1.5)];
+  const end = ss(Math.min(t, 1 - t), 0, 0.13); // 양 끝
+  const shore = ss(far + (fbm(x * 0.2 + 9, z * 0.2, 3) - 0.45) * 0.07, 0, 0.07);
+  return [x, -1.6 + (w.height(x, z, far) + 1.6) * shore * end, z];
+};
 export const wildLand = (id: LandId, h: number, pattern: THREE.Texture) => {
   const w = wilds(h)[id as 'desert'];
   const [A, R] = LITE ? [90, 34] : [230, 90];
-  const [cz, rx, rz] = [14, h + 42, h + 17.6];
   const pos: number[] = [], idx: number[] = [], hot: number[] = [];
   for (let j = 0; j <= R; j++) for (let i = 0; i <= A; i++) {
-    const a = Math.PI * (0.88 + (i / A) * 1.24), far = 3.6 * Math.pow(j / R, 1.9);
-    const [x, z] = [Math.cos(a) * rx * (1 + far), cz + Math.sin(a) * rz * (1 + far * 1.5)];
-    const end = ss(Math.min(i, A - i) / A, 0, 0.13); // 양 끝
-    const shore = ss(far + (fbm(x * 0.2 + 9, z * 0.2, 3) - 0.45) * 0.07, 0, 0.07);
-    const y = -1.6 + (w.height(x, z, far) + 1.6) * shore * end;
+    const [x, y, z] = spot(w, h, i / A, 3.6 * Math.pow(j / R, 1.9));
     pos.push(x, y, z);
     hot.push(w.hot?.(x, z, y) ?? 0);
     if (i < A && j < R) { const o = j * (A + 1) + i; idx.push(o, o + 1, o + A + 1, o + 1, o + A + 2, o + A + 1); }
@@ -120,6 +135,20 @@ export const mesaModel = (seed: number, R: number, H: number) => {
 export const mesas = (h: number) => solid(join(([[-58, -78, 15, 21, 1], [-22, -128, 18, 30, 2], [40, -96, 10, 27, 3], [88, -74, 16, 19, 4], [-100, -34, 14, 17, 5]] as const)
   .map(([x, z, R, H, s]): Bit => ({ ...mesaModel(s, R, H), p: [x, 1.5, z - h] }))), paint({ roughness: 1 }));
 
+// 모래 언덕에 드문드문 난 마른 덤불
+export const duneShrubs = (h: number) => {
+  const r = rng(88), bits: Bit[] = [], w = wilds(h).desert;
+  for (let i = 0; i < (LITE ? 16 : 46); i++) {
+    const [x, y, z] = spot(w, h, 0.16 + r() * 0.68, 0.06 + r() * r() * 0.55), s = 0.5 + r() * 0.7;
+    if (y < 0.4) continue;
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4, lean = 0.25 + r() * 0.75;
+      bits.push({ g: new THREE.ConeGeometry(0.09, 1, 4).translate(0, 0.5, 0), c: (_x, q) => C('#4d4527').lerp(C('#a39655'), ss(q - y, 0, s)), p: [x, y - 0.05, z], s: [s, s * (0.7 + r() * 0.5), s], r: [Math.cos(a) * lean, 0, Math.sin(a) * lean] });
+    }
+  }
+  return solid(join(bits), paint({ roughness: 1 }));
+};
+
 // 바람에 드러난 큰 짐승의 갈비뼈
 export const bonesModel = () => solid(join([
   ...Array.from({ length: 6 }, (_, i) => [-1, 1].map((s): Bit => {
@@ -134,9 +163,10 @@ export const bonesModel = () => solid(join([
 // 바다에 뜬 얼음판: 깨진 접시처럼 모난 얇은 판. clear에 걸리는 자리(뱃길)는 비운다
 export const packIce = (h: number, clear: (x: number, z: number) => boolean) => {
   const r = rng(77), bits: Bit[] = [];
-  for (let i = 0, n = 0; i < 300 && n < (LITE ? 22 : 60); i++) {
-    const a = r() * Math.PI * 2, d = h + 7 + Math.pow(r(), 0.8) * 36, [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
-    const s = 0.7 + r() * 2.2;
+  const big = LITE ? 22 : 60, all = LITE ? 50 : 230; // 큰 판 사이에 잘게 부서진 얼음
+  for (let i = 0, n = 0; i < 700 && n < all; i++) {
+    const a = r() * Math.PI * 2, d = h + (n < big ? 7 : 5) + Math.pow(r(), 0.8) * 36, [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
+    const s = n < big ? 0.7 + r() * 2.2 : 0.14 + r() * 0.4;
     if (clear(x, z)) continue;
     n++;
     const sides = 5 + Math.floor(r() * 4), rad = Array.from({ length: sides }, () => 0.75 + r() * 0.35);

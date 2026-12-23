@@ -11,7 +11,18 @@ const main = paint({ side: THREE.DoubleSide });
 const cloth = paint({ side: THREE.DoubleSide, roughness: 0.9 }, 0.25);
 export const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: 2.6 });
 const fire = std({ color: '#ffc04a', emissive: '#ff8a1a', emissiveIntensity: 2.4 });
-const flameCore = std({ color: '#fff0a0', emissive: '#ffd35a', emissiveIntensity: 3 });
+// 불꽃: 물방울 모양 혀 여러 개가 휘어 오른다. 뿌리는 밝은 노랑, 끝은 붉은 주황
+const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.9, 1.9, 1.9) });
+const flameGeo = () => {
+  const r = rng(23);
+  return join(Array.from({ length: LITE ? 4 : 7 }, (_, i): Bit => {
+    const [H, R, a, lean] = i ? [0.3 + r() * 0.28, 0.07 + r() * 0.04, i * 2.4, 0.13] : [0.78, 0.13, 0, 0];
+    const g = new THREE.LatheGeometry(Array.from({ length: 9 }, (_, k) => new THREE.Vector2(Math.pow(k / 8, 0.5) * Math.pow(1 - k / 8, 0.9) * R * 2.3, (k / 8) * H)), seg(9));
+    const p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) { const t = p.getY(k) / H; p.setX(k, p.getX(k) + Math.sin(t * 4 + i) * 0.05 * t); p.setZ(k, p.getZ(k) + Math.cos(t * 3 + i * 2) * 0.05 * t); }
+    return { g, c: (_x, y) => C('#fff0a8').lerp(C('#ffa526'), THREE.MathUtils.smoothstep(y, 0.02, 0.3)).lerp(C('#ff4a10'), THREE.MathUtils.smoothstep(y, 0.25, 0.72)), p: [Math.cos(a) * lean, 0, Math.sin(a) * lean], r: [Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12] };
+  }));
+};
 const cyl = (a: number, b: number, h: number, s = 10) => new THREE.CylinderGeometry(a, b, h, seg(s));
 const box = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 1, r);
 const ball = (n = 12) => new THREE.SphereGeometry(1, seg(n), Math.max(4, Math.round(seg(n) * 0.7)));
@@ -344,12 +355,8 @@ export const brazierModel = () => {
     ...[0, 1, 2].map((i): Bit => ({ g: cyl(0.03, 0.03, 1.0, 6), c: '#2e2a28', p: [Math.cos(i * 2.1) * 0.22, 0.5, Math.sin(i * 2.1) * 0.22], r: [Math.sin(i * 2.1) * 0.2, 0, -Math.cos(i * 2.1) * 0.2] })),
     { g: new THREE.LatheGeometry([[0.1, 0], [0.36, 0.08], [0.4, 0.3], [0.33, 0.3], [0.1, 0.1]].map(([a, b]) => new THREE.Vector2(a, b)), seg(16)), c: '#3a3430', p: [0, 0.95, 0] },
   ]), main));
-  const f = new THREE.Group();
-  const outer = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.6, seg(9)), fire);
-  const core = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.38, seg(7)), flameCore);
-  core.position.y = -0.06;
-  f.add(outer, core);
-  f.position.y = 1.45;
+  const f = new THREE.Mesh(flameGeo(), flameMat);
+  f.position.y = 1.15;
   g.add(f);
   return { model: g, flame: f };
 };
