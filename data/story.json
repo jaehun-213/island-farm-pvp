@@ -1,0 +1,20 @@
+[
+  { "id": "wake", "when": "start" },
+  { "id": "harvest", "when": "deed:harvest" },
+  { "id": "fish", "when": "deed:fish" },
+  { "id": "lobby", "when": "place:lobby" },
+  { "id": "ship", "when": "land:home:3" },
+  { "id": "desert", "when": "place:desert" },
+  { "id": "desertDone", "when": "ready:desert" },
+  { "id": "volcano", "when": "place:volcano" },
+  { "id": "volcanoDone", "when": "ready:volcano" },
+  { "id": "polar", "when": "place:polar" },
+  { "id": "polarDone", "when": "ready:polar" },
+  { "id": "end", "when": "deed:iceflower" },
+  { "id": "easy", "when": "place:easy" },
+  { "id": "kill", "when": "deed:kill" },
+  { "id": "down", "when": "deed:down" },
+  { "id": "normal", "when": "place:normal" },
+  { "id": "hard", "when": "place:hard" },
+  { "id": "champion", "when": "deed:champion" }
+]

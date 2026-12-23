@@ -26,7 +26,7 @@
     #hud{position:fixed;top:calc(14px + var(--t));left:calc(16px + var(--l));color:#fff;font-size:12px;line-height:1.5;text-shadow:0 1px 3px rgba(0,0,0,.55);opacity:.88}
     #title{font-size:17px;letter-spacing:-.01em}
     #help{max-width:420px;display:block;animation:bye 1s 14s forwards}@keyframes bye{to{opacity:0}}
-    #quality,#sound,#full{margin-left:6px;padding:5px 11px;border:0;border-radius:99px;background:var(--glass);color:#fff;font-size:12px}
+    #quality,#sound,#full,#log{margin-left:6px;padding:5px 11px;border:0;border-radius:99px;background:var(--glass);color:#fff;font-size:12px}
     #money,#bag{position:fixed;right:calc(16px + var(--r));padding:7px 14px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(30,20,10,.22)}
     #money{top:calc(14px + var(--t))}
     #bag{top:calc(58px + var(--t));font-size:13px;font-weight:600;background:var(--glass);color:#fff;box-shadow:none}
@@ -51,6 +51,9 @@
     #shop section{min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
     #shop .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
     #shop .row span{flex:1;min-width:0}
+    /* 항해일지 한 쪽 */
+    #shop .page{overflow:auto;padding:4px 2px 2px;font-size:17px;line-height:1.6;word-break:keep-all}#shop .page p{margin:0 0 10px}#shop .page .next{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line);color:#2f7f5a;font-weight:700;font-size:15px}
+    #log.new::after{content:'';display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:#ffd76a}
     #shop .empty{padding:12px 0;border-top:1px solid var(--line);color:#8a7558}
     #shop button{flex:none;min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--leaf);color:#fff;font-weight:700}
     #shop button:disabled{background:#e3d6bd;color:#80694a;cursor:default}
@@ -103,14 +106,18 @@
     body.arena #buttons [data-code=KeyF]{display:none}
     body.arena #buttons [data-code=KeyE]{grid-area:1/1}body.arena #buttons [data-code=Space]{grid-area:1/2}body.arena #buttons [data-code=KeyQ]{grid-area:1/3}body.arena #buttons [data-code^=Shift]{grid-area:2/2}body.bow #buttons [data-code=KeyQ]{visibility:hidden}
     body.arena #buttons [data-code=Attack]{grid-area:2/3;width:72px;height:72px;margin:-8px 0 0 -8px;background:#e8803a}
-    @media(pointer:coarse){#help,#slots{display:none}#quality,#sound,#full{padding:8px 13px}}
+    @media(pointer:coarse){#help,#slots{display:none}#quality,#sound,#full,#log{padding:8px 13px}}
+    @media(max-height:350px){#shop .page{font-size:15px;line-height:1.5}#shop .page p{margin:0 0 7px}#shop .page .next{font-size:14px;padding-top:7px}}
     @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:96px}}
+    @media(max-height:480px) and (pointer:fine){#bar{bottom:148px}} /* 씨앗 칸이 보이는 PC에서는 안내 글을 가리지 않게 위로 */
+    @media(max-width:1000px){.arena #log,.arena #full,.arena #help{display:none}}
+    @media(max-width:620px){.arena #sound{display:none}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 체력·구르기·막기 표시와 겹치지 않게 */
   </style>
 </head>
 <body>
   <div id="tags"></div>
   <div id="hurt"></div>
-  <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><button id="quality"></button><button id="sound"></button><button id="full"></button><br><span id="help"></span></div>
+  <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><button id="quality"></button><button id="sound"></button><button id="full"></button><button id="log"></button><br><span id="help"></span></div>
   <div id="status"><span id="money"></span><span id="bag"></span><div id="dock"><span id="hint"></span><span id="seed"></span><div id="slots"></div></div></div>
   <div id="hp" hidden><span id="hpnum"></span></div>
   <div id="skills" hidden><span id="cdRoll"></span><span id="cdGuard"></span></div>

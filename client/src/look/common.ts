@@ -18,6 +18,10 @@ export const shared = {
   uFieldHi: { value: new THREE.Color().fromArray(look.ground.field[1]) },
   uFarTint: { value: new THREE.Color(1, 1, 1) }, // 먼 섬 색
   uFarSnow: { value: 0 }, // 먼 섬이 눈에 덮인 정도(남극)
+  uFarGray: { value: 0 }, // 먼 섬의 초록을 뺀 정도(나무 없는 땅)
+  uRipple: { value: 0 }, // 바람이 모래(눈)에 새긴 물결 자국의 세기
+  uMote: { value: new THREE.Color(1.3, 1.07, 0.62) }, // 떠다니는 알갱이: 꽃가루, 모래 먼지, 재, 눈
+  uMoteMove: { value: new THREE.Vector3(0.22, 0, 0.1) },
 };
 
 // 하늘색: 해와의 각도, 높이로 계산한다. 물 반사와 먼 안개도 같은 식을 쓴다
@@ -38,6 +42,15 @@ vec3 skyBase(vec3 d, vec3 sun){
 }
 vec2 skyUv(vec3 d){ return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, sqrt(clamp(d.y, 0.0, 1.0))); }
 `;
+
+// 바람 자국: 마루가 구불구불한 잔물결의 기울기. 멀어지면 지운다(자글거림 방지)
+export const rippleGLSL = /* glsl */ `
+vec2 ripple(vec2 p, float dist){
+  float w = sin(p.x * 0.9 + p.y * 0.43) * 1.1 + sin(p.x * 2.3 - p.y * 1.1) * 0.6 + sin(p.x * 5.1 + p.y * 2.7) * 0.22;
+  float a = p.y * 21.0 + p.x * 6.0 + w * 2.6;
+  float some = 0.45 + 0.55 * sin(p.x * 0.7 + 1.3) * sin(p.y * 0.55 + p.x * 0.3);
+  return vec2(0.26, 0.96) * some * (cos(a) + 0.35 * cos(a * 2.0 + 0.6)) * (1.0 - smoothstep(7.0, 26.0, dist));
+}`;
 
 // 난수: 새로고침해도 같은 섬이 나오게 씨앗을 고정한다
 export const rng = (seed: number) => () => {

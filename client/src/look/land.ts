@@ -4,7 +4,7 @@ import { LITE, std } from './lite';
 import look from '../../../data/look.json';
 import palette from '../../../data/palette.json';
 import { bushModel, hutModel, beachBits } from './props';
-import { fbm, join, noise2, paint, rng, shared, solid, windGLSL, type Bit } from './common';
+import { fbm, join, noise2, paint, rippleGLSL, rng, shared, solid, windGLSL, type Bit } from './common';
 
 const B = look.beach;
 const col = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
@@ -37,7 +37,8 @@ export type Shape = ReturnType<typeof islandShape>;
 export type Kit = {
   shape: Shape; h: number; level: number; group: THREE.Group;
   put: (o: THREE.Object3D, x: number, z: number, ry?: number, s?: number, y?: number) => THREE.Object3D;
-  rock: (x: number, z: number, s: number, tall?: number) => THREE.Object3D;
+  pattern: THREE.Texture;
+  rock: (x: number, z: number, s: number, tall?: number, bare?: boolean) => THREE.Object3D; // bare: 이끼 없는 바위
   palm: (x: number, z: number, kind: number, ry: number) => THREE.Object3D;
   bush: (x: number, z: number, s: number, kind?: number) => THREE.Object3D;
 };
@@ -54,7 +55,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry; uniform vec3 uSandLo, uSandHi, uFieldLo, uFieldHi; float wet;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry, uRipple; uniform vec3 uSandLo, uSandHi, uFieldLo, uFieldHi; float wet;' + rippleGLSL)
       .replace('#include <color_fragment>', `
         vec2 q = vWP.xz; float dEdge = texture2D(uLand, q / uLandSize + 0.5).g;
         vec4 n1 = texture2D(uPattern, q * 0.11), n2 = texture2D(uPattern, q * 0.53), n3 = texture2D(uPattern, q * 1.9);
@@ -74,7 +75,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, wet);')
       .replace('#include <normal_fragment_maps>', `
         { vec2 r1 = texture2D(uPattern, vWP.xz * 0.42).rg - 0.5, r2 = texture2D(uPattern, vWP.xz * 1.3).rg - 0.5;
-          vec2 b = (r1 * 0.55 + r2 * 0.4) * (1.0 - wet * 0.8);
+          vec2 b = ((r1 * 0.55 + r2 * 0.4) * (1.0 - uRipple * 0.5) + ripple(vWP.xz, length(vViewPosition)) * uRipple * (1.0 - smoothstep(0.0, 0.3, -vWP.y))) * (1.0 - wet * 0.8);
           normal = normalize(normal + (viewMatrix * vec4(-b.x, 0.0, -b.y, 0.0)).xyz); }`);
   };
   let terrain: THREE.Mesh | null = null;
@@ -118,7 +119,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
 
   const leafMat = paint({ roughness: 0.6, side: THREE.DoubleSide }, 0.55);
   const paintMat = paint();
-  const rockGeo = makeRock();
+  const rockGeo = makeRock(true), bareGeo = makeRock(false);
   const palmGeos = [makePalm(3, 4.4, 1.3), makePalm(8, 3.6, -1.0), makePalm(12, 5.0, 0.8)];
   const flowerGeo = join([
     { g: new THREE.CylinderGeometry(0.006, 0.008, 0.2, 4), c: palette.grassDark, p: [0, 0.1, 0] },
@@ -235,10 +236,10 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     const rr = rng(33);
     const rocks: [number, number, number][] = [];
     const kit: Kit = {
-      shape, h, level, group, put,
-      rock: (x, z, sz, tall = 1) => {
+      shape, h, level, group, put, pattern,
+      rock: (x, z, sz, tall = 1, bare = false) => {
         rocks.push([x, z, sz]);
-        const o = put(solid(rockGeo, paintMat), x, z, rr() * 6, 1, Math.max(shape.height(x, z), level - sz * 0.35) + sz * 0.12);
+        const o = put(solid(bare ? bareGeo : rockGeo, paintMat), x, z, rr() * 6, 1, Math.max(shape.height(x, z), level - sz * 0.35) + sz * 0.12);
         o.scale.set(sz * (0.9 + rr() * 0.4), sz * (0.6 + rr() * 0.35) * tall, sz * (0.9 + rr() * 0.3));
         return o;
       },
@@ -304,7 +305,7 @@ const batch = (group: THREE.Object3D, keep: Set<THREE.Object3D>) => {
   }
 };
 
-const makeRock = () => {
+const makeRock = (mossy: boolean) => {
   const g = new THREE.IcosahedronGeometry(1, LITE ? 3 : 7);
   const p = g.attributes.position;
   const v = new THREE.Vector3();
@@ -331,7 +332,7 @@ const makeRock = () => {
   const [dark, pale, moss] = [col('#5d564f'), col('#a89c8b'), col('#66803a')];
   return join([{ g, c: (x, y, z) => {
     const t = fbm(x * 4 + 3, z * 4 + y * 3, 4);
-    return dark.clone().lerp(pale, t * 1.1).lerp(moss, THREE.MathUtils.smoothstep(y + (t - 0.5) * 0.9, 0.5, 0.75) * 0.75).multiplyScalar(0.6 + 0.4 * THREE.MathUtils.smoothstep(y, -0.6, 0.4));
+    return dark.clone().lerp(pale, t * 1.1).lerp(moss, mossy ? THREE.MathUtils.smoothstep(y + (t - 0.5) * 0.9, 0.5, 0.75) * 0.75 : 0).multiplyScalar(0.6 + 0.4 * THREE.MathUtils.smoothstep(y, -0.6, 0.4));
   } }]);
 };
 
@@ -403,8 +404,8 @@ export const createFarIslands = (scene: THREE.Scene, detail: number) => {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFarY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFarY = position.y;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFarY; uniform vec3 uFarTint; uniform float uFarSnow;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * uFarTint, vec3(0.9, 0.94, 1.0), uFarSnow * smoothstep(0.5, 5.0, vFarY));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFarY; uniform vec3 uFarTint; uniform float uFarSnow, uFarGray;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(1.0, 1.2, 0.4))), uFarGray) * uFarTint, vec3(0.9, 0.94, 1.0), uFarSnow * smoothstep(0.5, 5.0, vFarY));');
   };
   const make = (x: number, z: number, R: number, H: number, seed: number) => {
     const N = Math.round(110 * detail);

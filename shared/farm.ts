@@ -7,13 +7,14 @@ export type CropId = keyof typeof crops;
 export type Tile = { crop: CropId; plantedAt: number } | null;
 // 장비 하나: 종류, 등급(1~3), 추가 효과 칸 3개(인챈트용, 지금은 비어 있음)
 export type Item = { id: string; kind: 'sword' | 'bow' | 'armor'; tier: 1 | 2 | 3; slots: (string | null)[] };
-// 밭 하나: 넓힌 단계, 칸들, 개간이 끝나는 시각. 무인도 밭은 Farm 자체(land·tiles)에 있다
-export type Field = { land: number; tiles: Tile[]; readyAt?: number };
+// 밭 하나: 넓힌 단계, 칸들, 개간이 끝나는 시각(null이면 아직 시작 전). 무인도 밭은 Farm 자체(land·tiles)에 있다
+export type Field = { land: number; tiles: Tile[]; readyAt?: number | null };
 export type Farm = {
   money: number; rod: number; land: number; seeds: Record<string, number>; inventory: Record<string, number>; tiles: Tile[];
   fields: Partial<Record<Exclude<LandId, 'home'>, Field>>; // 사막·화산섬·남극 밭
   bank: number; items: Item[]; equip: { weapon?: string; armor?: string }; pvp: PvpRecord;
   storage: { items: Item[]; goods: Record<string, number> }; // 은행 보관함: 쓰러져도 떨어뜨리지 않는다
+  story: { seen: string[]; deeds: string[] }; // 읽은 일지, 해 본 일(shared/story.ts)
 };
 
 export const newFarm = (now: number): Farm => ({
@@ -25,6 +26,7 @@ export const newFarm = (now: number): Farm => ({
   bank: 0,
   items: [],
   storage: { items: [], goods: {} },
+  story: { seen: [], deeds: [] },
   fields: {},
   equip: {},
   pvp: newRecord(),
