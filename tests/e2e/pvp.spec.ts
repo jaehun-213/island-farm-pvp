@@ -140,7 +140,7 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
   await page.evaluate(() => {
     const f = (window as any).game.fight, [a, b] = f.bots(), up = f.update;
     f.update = (dt: number, t: number) => {
-      if (f.drops().some((d: any) => d.id.startsWith('me'))) a.f.input.attack = false, Object.assign(a.f, { x: 35, z: -35 }), Object.assign(b.f, { x: 35, z: -35 }); // 또 줍지 못하게
+      if (f.drops().some((d: any) => d.id.startsWith('me'))) { for (const o of f.bots()) o.f.input.attack = false, Object.assign(o.f, { x: -30, z: 30 }); } // 밀려난 봇이 또 줍지 못하게 모두 멀리
       else if (b.f.alive) Object.assign(b.f, { hp: 1, x: a.f.x, z: a.f.z + 1, spawnedAt: -999 }), Object.assign(a.f, { weapon: 'sword', face: 0 }), Object.assign(a.f.input, { attack: true, face: 0, mx: 0, mz: 0 });
       return up(dt, t);
     };
