@@ -6,7 +6,7 @@ import { fbm, join, paint, rng, solid, type Bit } from './common';
 
 const sphere = (n = 18, d = seg(n)) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
 const capsule = (r: number, l: number) => new THREE.CapsuleGeometry(r, l, 6, 14);
-const rbox = (x: number, y: number, z: number, r = 0.03) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 3, r);
+const rbox = (x: number, y: number, z: number, r = 0.03) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
 const cyl = (a: number, b: number, h: number, s = 12) => new THREE.CylinderGeometry(a, b, h, seg(s, 3));
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const main = paint();

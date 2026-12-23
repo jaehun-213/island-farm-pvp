@@ -96,12 +96,14 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     const m = look.quality[level].mirror;
     water.setMirror(m && w * m, m && h * m);
   };
-  let slow = 0;
+  let slow = 0, wait = 0;
   return {
+    hold() { [slow, wait] = [0, look.holdSeconds]; },
     get level() { return level; },
     apply, resize,
     // 1초마다: 3초 내리 느리면 한 단계 낮춘다
     report(fps: number) {
+      if (wait > 0) return void wait--; // 장소를 옮긴 직후는 섬을 짓느라 잠깐 느리므로 세지 않는다
       slow = fps < look.minFps ? slow + 1 : 0;
       const i = order.indexOf(level);
       if (!fixed && slow >= 3 && i > 0) {

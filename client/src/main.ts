@@ -218,6 +218,7 @@ const setMood = (to: PlaceId) => {
 // 다른 장소로: 섬을 새로 짓고, 떠나온 곳으로 가는 부두에 내린다
 const enter = (to: PlaceId, from: PlaceId) => {
   place = to;
+  view.hold();
   const home = to === 'home';
   document.body.classList.toggle('away', !home);
   if (home) layout();
@@ -906,7 +907,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
 };
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, fight });
+(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, fight, renderer, scene });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
