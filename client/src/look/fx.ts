@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { shared } from './common';
+import { createMusic } from './music';
+import musicCfg from '../../../data/music.json';
 
 // 알갱이 효과 한 묶음: 물보라, 흙먼지, 수확 반짝임. 자리를 돌려 쓴다
 type Puff = { at: THREE.Vector3; count: number; color: THREE.ColorRepresentation; size: number; speed: number; up: number; life: number; gravity: number; spread?: number };
@@ -69,17 +71,25 @@ export const createMotes = (scene: THREE.Scene, count: number) => {
 };
 
 // 소리도 파일 없이 만든다. 브라우저 규칙상 첫 입력 뒤에 시작한다
+export type SoundMode = 'on' | 'effects' | 'off'; // 모두, 효과음만(음악 끔), 끔
 export const createSound = () => {
-  let ctx: AudioContext | null = null, out: GainNode, noise: AudioBuffer;
-  let on = true;
+  let ctx: AudioContext | null = null, out: GainNode, tune: GainNode, noise: AudioBuffer, music: ReturnType<typeof createMusic>;
+  let mode: SoundMode = 'on', at = 'home';
+  const level = () => {
+    if (!ctx) return;
+    out.gain.value = mode === 'off' ? 0 : musicCfg.master;
+    tune.gain.value = mode === 'on' ? 1 : 0;
+  };
   const start = () => {
-    if (ctx) return void (ctx.state === 'suspended' && ctx.resume());
+    if (ctx) return void (ctx.state === 'suspended' && !document.hidden && ctx.resume());
     try {
       ctx = new AudioContext();
     } catch { return; }
     out = ctx.createGain();
-    out.gain.value = on ? 0.6 : 0;
-    out.connect(ctx.destination);
+    // 여러 소리가 겹쳐도 찢어지지 않게 마지막에 눌러 준다
+    out.connect(new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 8, attack: 0.003, release: 0.2 })).connect(ctx.destination);
+    tune = ctx.createGain();
+    tune.connect(out);
     noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -93,7 +103,13 @@ export const createSound = () => {
       s.connect(f).connect(g).connect(out);
       s.start(); lfo.start();
     }
+    level();
+    music = createMusic(ctx, tune, noise);
+    music.place(at);
+    setInterval(() => ctx!.state === 'running' && mode === 'on' && music.fill(ctx!.currentTime + musicCfg.ahead), 60);
   };
+  // 다른 앱이나 탭으로 가면 소리를 멈춘다
+  document.addEventListener('visibilitychange', () => document.hidden ? ctx?.suspend() : ctx?.resume());
   const tone = (freqs: number[], gap: number, len: number, type: OscillatorType = 'triangle', vol = 0.18) => {
     if (!ctx) return;
     freqs.forEach((hz, i) => {
@@ -112,12 +128,15 @@ export const createSound = () => {
   };
   return {
     start,
-    toggle: () => { on = !on; start(); if (ctx) out.gain.value = on ? 0.6 : 0; return on; },
+    setMode: (to: SoundMode) => { mode = to; level(); },
+    place: (id: string) => { at = id; if (ctx) music.place(id); },
     harvest: () => { hiss(2600, 0.14, 0.25); tone([523, 784], 0.07, 0.22); },
     plant: () => { hiss(700, 0.16, 0.35); tone([330], 0, 0.14, 'sine', 0.14); },
     step: () => hiss(1500, 0.07, 0.05),
+    cast: () => hiss(1700, 0.28, 0.14),
     splash: () => hiss(1100, 0.45, 0.32),
-    caught: () => tone([523, 659, 784, 1047], 0.09, 0.35),
+    bite: () => tone([880, 1175, 880, 1175], 0.08, 0.16, 'triangle', 0.14),
+    caught: (rare = false) => tone(rare ? [523, 659, 784, 1047, 1319, 1568, 2093] : [523, 659, 784, 1047], 0.09, rare ? 0.6 : 0.35),
     missed: () => tone([330, 247], 0.13, 0.25, 'sine'),
     coin: () => tone([988, 1319], 0.07, 0.3, 'square', 0.05),
     // 전투: 휘두름, 활 시위, 맞음, 쓰러짐, 화살이 박힘

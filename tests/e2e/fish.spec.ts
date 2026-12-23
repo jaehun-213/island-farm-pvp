@@ -36,6 +36,14 @@ test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아
   await expect(page.locator('#status')).toContainText('잡았다');
   await expect(page.locator('#bar')).toBeHidden();
   expect(Object.keys(await page.evaluate(() => (window as any).game.farm.inventory))).toHaveLength(1);
+  // 소리 버튼: 켜짐 → 음악 끔 → 꺼짐, 새로 열어도 그대로
+  await expect(page.locator('#sound')).toHaveText('소리: 켜짐');
+  await page.locator('#sound').click();
+  await expect(page.locator('#sound')).toHaveText('소리: 음악 끔');
+  await page.reload();
+  await expect(page.locator('#sound')).toHaveText('소리: 음악 끔', { timeout: 30_000 });
+  await page.locator('#sound').click();
+  await expect(page.locator('#sound')).toHaveText('소리: 꺼짐');
   expect(errors).toEqual([]);
 });
 

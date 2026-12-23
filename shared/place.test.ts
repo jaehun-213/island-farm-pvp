@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { arenaLayout, lobbyLayout } from './place';
 import { pushOut, seeThrough, step } from './move';
 import P from '../data/places.json';
+import M from '../data/music.json';
 
 test('로비: 부두 4곳(내 섬, 이지·노멀·하드)과 건물 4채', () => {
   const l = lobbyLayout(0.3);
@@ -38,4 +39,14 @@ test('벽 너머는 보이지 않는다', () => {
   expect(seeThrough({ x: -3, z: 0 }, { x: 3, z: 0 }, [wall])).toBe(false);
   expect(seeThrough({ x: -3, z: 3 }, { x: 3, z: 3 }, [wall])).toBe(true);
   expect(seeThrough({ x: -3, z: 0 }, { x: 3, z: 0 }, [{ x: 0, z: 0, r: 1 }])).toBe(false);
+});
+
+test('음악: 모든 장소에 곡이 있고, PvP 곡이 섬 곡보다 빠르며, 악보에 빈 마디가 없다', () => {
+  const songs = M.songs as Record<string, { bpm: number; chords: number[][]; leads: number[][][] }>;
+  const bpm = (id: string) => songs[(M.places as Record<string, { song: string }>)[id].song].bpm;
+  for (const pvp of ['easy', 'normal', 'hard']) for (const calm of ['home', 'desert', 'volcano', 'polar', 'lobby']) expect(bpm(pvp)).toBeGreaterThan(bpm(calm) * 1.5);
+  for (const s of Object.values(songs)) for (const lead of s.leads) if (lead.length) {
+    expect(lead).toHaveLength(s.chords.length);
+    for (const bar of lead) expect(bar).toHaveLength(8);
+  }
 });
