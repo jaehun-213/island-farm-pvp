@@ -47,7 +47,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium # 필요한 라이브러리는 러너에 이미 있다. --with-deps는 느린 우분투 서버를 기다리다 실패한 적이 있어 뺐다
         timeout-minutes: 5
       - run: npm run e2e -- --shard=${{ matrix.shard }}/5
 

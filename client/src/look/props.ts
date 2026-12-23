@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import palette from '../../../data/palette.json';
-import { join, paint, rng, solid, type Bit } from './common';
+import { bevel, join, paint, rng, solid, type Bit } from './common';
 
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const main = paint({ side: THREE.DoubleSide });
@@ -14,7 +13,7 @@ const once = (key: string, make: () => Bit[]) => {
   return cache.get(key)!;
 };
 const cyl = (a: number, b: number, h: number, s = 8) => new THREE.CylinderGeometry(a, b, h, seg(s));
-const box = (x: number, y: number, z: number, r = 0.015) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 1, r);
+const box = (x: number, y: number, z: number, r = 0.015) => LITE ? new THREE.BoxGeometry(x, y, z) : bevel(x, y, z, r);
 
 // 초가지붕 오두막
 export const hutModel = () => {

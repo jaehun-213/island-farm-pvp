@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import palette from '../../../data/palette.json';
-import { join, paint, rng, solid, type Bit } from './common';
+import { bevel, join, paint, rng, solid, type Bit } from './common';
 import { boatModel } from './props';
 
 // 로비 섬 건물(상점·대장간·은행·스킨샵), 부두, 분수, PvP 섬 폐허. 앞면이 +z를 본다
@@ -24,7 +23,7 @@ const flameGeo = () => {
   }));
 };
 const cyl = (a: number, b: number, h: number, s = 10) => new THREE.CylinderGeometry(a, b, h, seg(s));
-const box = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 1, r);
+const box = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : bevel(x, y, z, r);
 const ball = (n = 12) => new THREE.SphereGeometry(1, seg(n), Math.max(4, Math.round(seg(n) * 0.7)));
 
 // 나무 간판: 글자는 그림으로 그려 판에 붙인다
