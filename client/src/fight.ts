@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import C from '../../data/combat.json';
 import P from '../../data/pvp.json';
 import items from '../../data/items.json';
+import places from '../../data/places.json';
 import scene_ from '../../data/scene.json';
 import ko from '../../lang/ko.json';
 import { type Event, type Fighter, type Pack, type Weapon, type World, newFighter, revive, stepWorld } from '../../shared/combat';
@@ -279,6 +280,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       r.position.set(f.x + j.x, f.y, f.z + j.z);
       r.scale.set(j.sxz, j.sy, j.sxz);
       r.rotation.y += Math.atan2(Math.sin(f.face - r.rotation.y), Math.cos(f.face - r.rotation.y)) * Math.min(1, 14 * dt);
+      b.look.mirror(Math.max(Math.abs(f.x), Math.abs(f.z)) > places.arena.size / 2 - places.arena.shore);
       b.look.animate(dt, time, f.alive && Math.hypot(f.vx, f.vz) > 0.4 ? 1 : 0, false, false, f.draw > 0);
       // 머리 위 이름표: 이름, 봇 표시, 체력 막대
       v.set(f.x, f.y + 2.0, f.z).project(camera);

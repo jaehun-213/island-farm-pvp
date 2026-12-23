@@ -101,7 +101,7 @@ const mesh = (geo: THREE.BufferGeometry, c: Color) => {
 };
 const geos = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(1, 14, 10) };
 // 키 1.8m. 장비를 바꾸면 dress()로 모습을 새로 만든다
-let { root: player, animate, play, dispose } = createPlayer(scene);
+let { root: player, animate, play, dispose, mirror } = createPlayer(scene);
 // 그림자를 끈 화질(최저)에서도 캐릭터가 떠 보이지 않게 발밑에 둥근 그림자를 깐다
 const blob = (() => {
   const c = document.createElement('canvas');
@@ -146,7 +146,7 @@ const dress = () => {
   made.root.rotation.copy(player.rotation);
   for (const c of [...player.children]) if (c.userData.keep) made.root.add(c);
   dispose();
-  ({ root: player, animate, play, dispose } = made);
+  ({ root: player, animate, play, dispose, mirror } = made);
   fight.setGear(s);
   document.body.classList.toggle('bow', s.weapon === 'bow'); // 활은 막기 버튼이 없다
   if (!fight.me.alive) play('die'); // 쓰러져 장비를 떨어뜨린 뒤에도 누운 채로
@@ -1205,8 +1205,8 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
 };
 const [skillsEl, chanceEl, pullEl] = ['skills', 'chance', 'pull'].map((id) => document.getElementById(id)!);
 chanceEl.textContent = ko.chance;
-document.getElementById('cdRoll')!.textContent = ko.roll;
-document.getElementById('cdGuard')!.textContent = ko.guard;
+document.getElementById('cdRoll')!.textContent = ko.roll + (isTouch ? '' : ' Shift'); // PC는 키 이름도 함께
+document.getElementById('cdGuard')!.textContent = ko.guard + (isTouch ? '' : ' Q');
 const cooldown = (id: string, k: number) => {
   const e = document.getElementById(id)!, v = Math.max(0, Math.min(1, k));
   e.style.setProperty('--k', `${v * 100}%`);
@@ -1288,6 +1288,7 @@ renderer.setAnimationLoop((t) => {
   setText('hpnum', `${ko.hp} ${me.hp}`);
   hurtEl.style.opacity = String(Math.max(0, hurtLeft -= dt) * 2);
 
+  mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);
   animate(simDt, time, (input.x || input.z) && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;

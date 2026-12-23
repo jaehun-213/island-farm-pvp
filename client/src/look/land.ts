@@ -262,7 +262,8 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       if (o === terrain || o instanceof THREE.InstancedMesh || !(o instanceof THREE.Mesh)) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const r = o.geometry.boundingSphere!.radius * o.matrixWorld.getMaxScaleOnAxis();
-      if (r > LOOK.mirrorSize) o.layers.enable(1);
+      const inland = h - Math.max(Math.abs(o.matrixWorld.elements[12]), Math.abs(o.matrixWorld.elements[14])); // 물가에서 섬 안쪽으로 들어온 거리
+      if (r > LOOK.mirrorSize && inland < LOOK.mirrorInland) o.layers.enable(1);
       if (r < LOOK.shadowSize) o.castShadow = false;
     });
     const moving = [...(made.boats ?? []), ...(made.flames ?? [])];
