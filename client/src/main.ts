@@ -1360,7 +1360,7 @@ renderer.setAnimationLoop((t) => {
   hurtEl.style.opacity = String(Math.max(0, hurtLeft -= dt) * 2);
 
   mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);
-  animate(simDt, time, (input.x || input.z) && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming);
+  animate(simDt, time, (input.x || input.z) && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming || (fighting && me.draw > 0));
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);

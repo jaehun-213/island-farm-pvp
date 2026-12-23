@@ -468,7 +468,7 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
   ], cloth)!;
   laugh.visible = false;
 
-  const hold = group(arms[1], 0, -0.33, 0.02);
+  const hold = group(arms[weapon === 'bow' ? 0 : 1], 0, -0.33, 0.02); // 활은 십자선에 가까운 손에 들어 몸에 가리지 않는다
   if (weapon !== 'none') { const w = weaponMesh(weapon, opts.weaponTier ?? armor); w.rotation.x = weapon === 'sword' ? 1.75 : 1.45; hold.add(w); }
   // 등에 멘 괭이. 갈아엎을 때는 손으로 옮긴다
   const hoeBack = solid(join(hoeBits()), cloth), hoeHand = solid(join(hoeBits()), cloth);
@@ -532,7 +532,7 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
       hop += Math.abs(Math.sin(at * Math.PI * 4)) * 0.13 * on * (1 - at); happy = on;
       prize.scale.setScalar(Math.max(0.01, up)); prize.rotation.set(0, 0, Math.sin(t * 16) * 0.10); prize.position.y = 0.90 + hop;
     } else if (act === 'miss') { nod += 0.38 * on; bend += 0.12 * on; armL += 0.1 * on; }
-    let twist = 0, spin = 0, fall = 0;
+    let twist = 0, spin = 0, fall = 0, look = 0, cant = 0;
     // 검: 머리 위로 들었다가 몸을 비틀며 비스듬히 내려벤다
     if (act === 'swing') {
       const up = smooth(at, 0, 0.28) * (1 - smooth(at, 0.28, 0.46)), cut = smooth(at, 0.28, 0.46) * (1 - smooth(at, 0.62, 1));
@@ -565,22 +565,23 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
       const k = 1 - (1 - at) ** 2;
       fall = -Math.PI / 2 * k; zL += 0.9 * k; zR -= 0.9 * k; armL -= 0.6 * k; armR -= 0.6 * k; nod -= 0.2 * k;
     }
-    // 활: 왼손으로 시위를 당기고 오른손의 활을 앞으로 내민다(조준하는 동안 그대로)
+    // 활: 궁수처럼 몸을 옆으로 틀어 활을 앞으로 내밀고, 다른 손은 시위를 당긴다(조준하는 동안 그대로)
     if (weapon === 'bow') {
-      armR += (-1.5 - armR) * draw; zR += (-0.12 - zR) * draw; armL += (-1.42 - armL) * draw; zL += (-0.42 - zL) * draw;
-      twist += 0.25 * draw;
+      const turn = 0.65;
+      armL += (-1.65 - armL) * draw; zL += (-turn - 0.6 - zL) * draw; armR += (-1.35 - armR) * draw; zR += (-0.9 - zR) * draw;
+      twist += turn * draw; look = -turn * draw; cant = -0.9 * draw;
     }
     hoeHand.visible = act === 'plow'; hoeBack.visible = !armor && !hoeHand.visible;
-    if (weapon !== 'none' && !act && draw < 0.1) { armR -= 0.28; zR += 0.12; }
+    if (weapon !== 'none' && !act && draw < 0.1) weapon === 'bow' ? (armL -= 0.28, zL -= 0.12) : (armR -= 0.28, zR += 0.12);
     legs[0].rotation.x = s * 0.8 * walk - squat * 1.6; legs[1].rotation.x = -s * 0.8 * walk + squat * 1.6;
-    arms[0].rotation.set(armL, 0, zL); arms[1].rotation.set(armR, 0, zR);
+    arms[0].rotation.set(armL, cant, zL); arms[1].rotation.set(armR, 0, zR);
     body.position.set(0, hop - squat * 0.55, 0);
     body.rotation.set(0, 0, 0);
     if (spin) { const c = 0.5; body.rotation.x = spin; body.position.y += c * (1 - Math.cos(spin)); body.position.z -= c * Math.sin(spin); }
     if (fall) { body.rotation.x = fall; body.position.y += 0.14 * -fall / (Math.PI / 2); }
     torso.rotation.set(bend, Math.sin(phase) * 0.10 * walk + twist, Math.cos(phase) * 0.035 * walk);
     torso.scale.y = 1 + breath * 0.008;
-    head.rotation.set(nod - bend * 0.55, Math.sin(t * 0.43) * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - Math.sin(phase) * 0.08 * walk, Math.sin(t * 0.6) * 0.02);
+    head.rotation.set(nod - bend * 0.55, look + Math.sin(t * 0.43) * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - Math.sin(phase) * 0.08 * walk, Math.sin(t * 0.6) * 0.02);
     blink = blink < -0.13 ? 2 + Math.random() * 3 : blink - dt;
     const lid = blink < 0 ? Math.abs(blink + 0.065) / 0.065 : 1;
     for (const e of eyes) { e.scale.y = act === 'die' ? 0.08 : act === 'hurt' ? 0.5 : Math.max(0.08, lid); e.visible = happy <= 0.5; }
