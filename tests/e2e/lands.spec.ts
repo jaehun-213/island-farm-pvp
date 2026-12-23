@@ -21,6 +21,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await page.locator('button[data-code="KeyE"]').tap();
     const shop = page.locator('#shop');
     await expect(shop).toContainText('다른 땅');
+    await expect(shop).toContainText('다 자람 33/33칸'); // 어느 땅에 거둘 것이 있는지 보인다
     // 화산섬·남극은 아직 조건이 안 돼 못 연다. 사막 열기 버튼은 가장 작은 화면 안에 있다
     await expect(shop.locator('.row', { hasText: /^화산섬 ·/ }).getByRole('button')).toBeDisabled();
     const open = shop.locator('.row', { hasText: /^사막 ·/ }).getByRole('button', { name: '열기' });
