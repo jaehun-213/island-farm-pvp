@@ -18,7 +18,7 @@ import { type Act, type Armor, createPlayer } from './look/character';
 import type { createPuffs, createSound } from './look/fx';
 
 type Mode = 'easy' | 'normal' | 'hard';
-type Bot = { f: Fighter; brain: Brain; look: ReturnType<typeof createPlayer>; tag: HTMLElement; bar: HTMLElement; rec: Record; wake: number };
+type Bot = { f: Fighter; brain: Brain; look: ReturnType<typeof createPlayer>; tag: HTMLElement; bar: HTMLElement; rec: Record; wake: number; bag: Drop[] };
 const now = () => Date.now() / 1000;
 const F = scene_.feel;
 // 몇 번째 베기인지에 따라 몸짓이 다르다
@@ -130,7 +130,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     tag.querySelector('i')!.textContent = ko.bot;
     tags.append(tag);
     w.fighters.push(f);
-    bots.push({ f, brain: newBrain(w.time, mode), look, tag, bar: tag.querySelector('em')!, rec: newRecord(), wake: 0 });
+    bots.push({ f, brain: newBrain(w.time, mode), look, tag, bar: tag.querySelector('em')!, rec: newRecord(), wake: 0, bag: [] });
   };
 
   const clear = () => {
@@ -265,7 +265,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     // 꾸러미: 봇이 밟고 지나가면 봇이 줍는다. 60초가 지나면 사라지고, 마지막 10초는 깜빡인다
     const t = now();
     for (const x of drops) {
-      for (const b of bots) if (b.f.alive && Math.hypot(b.f.x - x.d.x, b.f.z - x.d.z) < 0.8) pickUp(x.d, b.f.id, t);
+      for (const b of bots) if (b.f.alive && Math.hypot(b.f.x - x.d.x, b.f.z - x.d.z) < 0.8 && pickUp(x.d, b.f.id, t) && x.d.id.startsWith('me')) b.bag.push(x.d); // 내 짐은 들고 다니다 쓰러지면 돌려준다
       x.look.visible = alive(x.d, t) && (P.dropSeconds - (t - x.d.at) > 10 || Math.sin(time * 12) > 0);
       x.look.rotation.y = time * 0.8;
       x.look.children[1].scale.y = 1 + Math.sin(time * 3) * 0.08;
@@ -345,6 +345,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     scene.add(look);
     drops.push({ d, look });
   };
+  const takeBag = (id: string) => bots.find((b) => b.f.id === id)?.bag.splice(0) ?? [];
   const dropNear = (r: number) => drops.find((x) => alive(x.d, now()) && Math.hypot(x.d.x - me.x, x.d.z - me.z) < r)?.d;
-  return { me, w, jolt, bots: () => bots, addDrop, dropNear, drops: () => drops.map((x) => x.d), setPlace, setGear, update, down, rise, left, protectedFor, fighter: (id: string) => w.fighters.find((f) => f.id === id), radius: C.radius };
+  return { me, w, jolt, bots: () => bots, addDrop, takeBag, dropNear, drops: () => drops.map((x) => x.d), setPlace, setGear, update, down, rise, left, protectedFor, fighter: (id: string) => w.fighters.find((f) => f.id === id), radius: C.radius };
 };

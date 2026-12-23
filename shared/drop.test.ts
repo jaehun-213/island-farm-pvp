@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { newFarm } from './farm';
 import { buyItem, equipItem, stats } from './items';
-import { canEnter, dropOnDeath, pickUp, receive } from './drop';
+import { canEnter, dropOnDeath, pickUp, receive, mergeLoot } from './drop';
 
 const rich = () => {
   const f = newFarm(0);
@@ -50,4 +50,13 @@ test('두 사람이 동시에 주워도 한 사람만 갖고 복사되지 않는
   expect(stats(a).weapon).toBe('sword'); // 빈 자리라 바로 입는다
   const late = dropOnDeath(rich(), 'normal', { x: 0, z: 0 }, 0, 'e')!;
   expect(pickUp(late, 'a', 60)).toBeNull();
+});
+
+test('짐을 주워 간 봇이 쓰러지면 내 짐이 줄지도 늘지도 않고 그대로 다시 나온다', () => {
+  const f = rich(), before = total([f]);
+  const d = dropOnDeath(f, 'hard', { x: 0, z: 0 }, 0, 'd')!;
+  const again = { ...d, at: 50, taken: null, loot: mergeLoot([{ items: [], goods: {}, money: 0 }, pickUp(d, 'bot1', 5)!]) };
+  expect(pickUp(d, 'me', 51)).toBeNull();
+  receive(f, pickUp(again, 'me', 100)!);
+  expect(total([f])).toEqual(before);
 });

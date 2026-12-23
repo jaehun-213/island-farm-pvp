@@ -29,6 +29,13 @@ export function pickUp(d: Drop, who: string, now: number) {
   return d.loot;
 }
 
+// 남의 짐을 주워 간 사람이 쓰러지면 그 짐까지 한 꾸러미로 떨어뜨린다
+export const mergeLoot = (all: Loot[]): Loot => all.reduce((a, b) => {
+  const goods = { ...a.goods };
+  for (const [k, n] of Object.entries(b.goods)) goods[k] = (goods[k] ?? 0) + n;
+  return { items: [...a.items, ...b.items], goods, money: a.money + b.money };
+}, { items: [], goods: {}, money: 0 });
+
 // 주운 것을 내 것으로: 장비는 새 번호를 붙여 넣고, 빈 자리면 바로 입는다
 export function receive(f: Farm, loot: Loot) {
   for (const it of loot.items) {
