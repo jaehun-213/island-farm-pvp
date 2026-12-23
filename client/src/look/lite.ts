@@ -11,7 +11,12 @@ const software = () => {
 };
 const asked = new URLSearchParams(location.search).get('q');
 export const LITE = asked ? asked === 'min' : software();
-export const seg = (n: number, least = 5) => (LITE ? Math.max(least, Math.round(n * 0.42)) : n);
+let detail = 1; // 멀리 서는 상대 캐릭터를 만드는 동안만 낮춘다
+export const withDetail = <T>(k: number, make: () => T) => {
+  detail = k;
+  try { return make(); } finally { detail = 1; }
+};
+export const seg = (n: number, least = 5) => (LITE ? Math.max(least, Math.round(n * 0.42)) : detail < 1 ? Math.max(least, Math.round(n * detail)) : n);
 
 // 기본 재질. 가벼운 모드에서는 반사 계산이 없는 재질을 쓴다
 export const std = (p: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial => {

@@ -91,6 +91,7 @@
     "mirrorInland": 14,
     "shadowSize": 0.12
   },
+  "botDetail": 0.6,
   "minFps": 42,
   "holdSeconds": 3,
   "rays": 0.42,

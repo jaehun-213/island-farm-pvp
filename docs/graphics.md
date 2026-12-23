@@ -36,6 +36,7 @@
 - 물 셰이더에서 경계선이 보이면 물 아래 바닥이 끝나 하늘이 비치는 것이다. `water.ts`의 바다 바닥 판(`bed`)을 지우지 않는다.
 - 새 물체를 물에 비치게 하려면 `layers.enable(1)`을 켠다. 풀처럼 수가 많은 것은 켜지 않는다.
 - 소품은 `rebuild` 끝에서 같은 재질끼리 구역(look.json `batch.cell`)별로 한 덩어리로 합쳐 그린다. 움직이거나 따로 찾아야 하는 것(blockers·boats·flames)만 따로 둔다. 풀은 `grass.cell` 구역으로 나눠 화면 밖은 그리지 않는다. 지름이 `batch.mirrorSize`보다 크고 물가에서 `batch.mirrorInland` 안쪽인 것만 물에 비치고(캐릭터는 places.json `arena.shore` 안쪽일 때만), `batch.shadowSize`보다 작은 것은 그림자를 드리우지 않는다. 로비·이지 섬 그리기 횟수 상한은 tests/e2e/perf.spec.ts가 지킨다.
+- 결투장 상대(봇)는 `data/look.json`의 `botDetail`만큼 곡면을 덜 쪼개 만든다(한 명 약 5.6만 → 2.6만 삼각형). 내 캐릭터는 그대로다.
 - 카메라를 가리는 큰 물체는 `land.ts`의 `blockers`에 넣는다. 카메라는 그 물체의 실제 모양에 굵은 광선 5줄을 쏴 보고, 막히면 위로 들어 넘겨 본다(`main.ts`의 `clearAt`, 수치는 scene.json camera의 `radius`·`liftStep`·`liftSpeed`).
 - 최저 화질은 그림자 지도를 끄는 대신 캐릭터 발밑에 둥근 그림자를 깐다(look.json `blob`). 작게 그린 화면을 직접 부드럽게 늘리는 방법(FXAA 등)은 그래픽카드 없는 PC에서 FPS가 절반 이하로 떨어져 쓰지 않는다.
 - 땅 확장 장면은 `main.ts`의 `growIsland()`와 `showGrow()`다. 섬을 늘릴 때 물이 쓰는 해안 그림(`water.setLand`)도 같은 비율로 늘려야 거품이 해안과 어긋나지 않는다.
