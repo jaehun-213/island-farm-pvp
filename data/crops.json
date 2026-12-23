@@ -1,17 +1,14 @@
 {
-  "wheat": {
-    "seedPrice": 10,
-    "growSeconds": 120,
-    "sellPrice": 7
-  },
-  "carrot": {
-    "seedPrice": 50,
-    "growSeconds": 300,
-    "sellPrice": 35
-  },
-  "pumpkin": {
-    "seedPrice": 200,
-    "growSeconds": 900,
-    "sellPrice": 160
-  }
+  "wheat": { "land": "home", "seedPrice": 10, "growSeconds": 120, "sellPrice": 7, "color": "#ffd75e" },
+  "carrot": { "land": "home", "seedPrice": 50, "growSeconds": 300, "sellPrice": 35, "color": "#ff9a3c" },
+  "pumpkin": { "land": "home", "seedPrice": 200, "growSeconds": 900, "sellPrice": 160, "color": "#ff8a2a" },
+  "date": { "land": "desert", "seedPrice": 40, "growSeconds": 180, "sellPrice": 30, "color": "#a8622c" },
+  "cactus": { "land": "desert", "seedPrice": 250, "growSeconds": 480, "sellPrice": 140, "color": "#e8457a" },
+  "melon": { "land": "desert", "seedPrice": 1000, "growSeconds": 1500, "sellPrice": 670, "color": "#ff5a5a" },
+  "pepper": { "land": "volcano", "seedPrice": 150, "growSeconds": 240, "sellPrice": 110, "color": "#ff3b1f" },
+  "yam": { "land": "volcano", "seedPrice": 800, "growSeconds": 600, "sellPrice": 450, "color": "#a04ad0" },
+  "dragon": { "land": "volcano", "seedPrice": 3500, "growSeconds": 1800, "sellPrice": 2000, "color": "#ff4fa8" },
+  "berry": { "land": "polar", "seedPrice": 500, "growSeconds": 300, "sellPrice": 400, "color": "#ff7b9c" },
+  "cabbage": { "land": "polar", "seedPrice": 3000, "growSeconds": 900, "sellPrice": 1800, "color": "#bfe8d4" },
+  "iceflower": { "land": "polar", "seedPrice": 15000, "growSeconds": 2700, "sellPrice": 7500, "color": "#9fe6ff" }
 }

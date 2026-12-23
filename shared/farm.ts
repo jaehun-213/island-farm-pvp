@@ -1,13 +1,17 @@
 import crops from '../data/crops.json';
 import farm from '../data/farm.json';
+import { type LandId, expandCost, fieldOf, isReady } from './lands';
 import { newRecord, type Record as PvpRecord } from './pvp';
 
 export type CropId = keyof typeof crops;
 export type Tile = { crop: CropId; plantedAt: number } | null;
 // 장비 하나: 종류, 등급(1~3), 추가 효과 칸 3개(인챈트용, 지금은 비어 있음)
 export type Item = { id: string; kind: 'sword' | 'bow' | 'armor'; tier: 1 | 2 | 3; slots: (string | null)[] };
+// 밭 하나: 넓힌 단계, 칸들, 개간이 끝나는 시각. 무인도 밭은 Farm 자체(land·tiles)에 있다
+export type Field = { land: number; tiles: Tile[]; readyAt?: number };
 export type Farm = {
   money: number; rod: number; land: number; seeds: Record<string, number>; inventory: Record<string, number>; tiles: Tile[];
+  fields: Partial<Record<Exclude<LandId, 'home'>, Field>>; // 사막·화산섬·남극 밭
   bank: number; items: Item[]; equip: { weapon?: string; armor?: string }; pvp: PvpRecord;
   storage: { items: Item[]; goods: Record<string, number> }; // 은행 보관함: 쓰러져도 떨어뜨리지 않는다
 };
@@ -21,6 +25,7 @@ export const newFarm = (now: number): Farm => ({
   bank: 0,
   items: [],
   storage: { items: [], goods: {} },
+  fields: {},
   equip: {},
   pvp: newRecord(),
   tiles: Array.from({ length: farm.size * farm.size }, () => ({ crop: farm.startCrop as CropId, plantedAt: now })),
@@ -37,17 +42,18 @@ export function stageOf(tile: Tile, now: number) {
 export const secondsLeft = (tile: Tile, now: number) =>
   tile ? Math.max(0, Math.ceil(crops[tile.crop].growSeconds - (now - tile.plantedAt) / 1000)) : 0;
 
-// 빈 칸에만 심고, 상점에서 산 씨앗 1개를 쓴다
-export function plant(f: Farm, i: number, crop: CropId, now: number) {
-  if (f.tiles[i] || !f.seeds[crop]) return false;
+// 빈 칸에만 심고, 상점에서 산 씨앗 1개를 쓴다. 작물은 그 땅의 것만, 개간이 끝난 밭에만
+export function plant(f: Farm, i: number, crop: CropId, now: number, at: LandId = 'home') {
+  const fd = fieldOf(f, at);
+  if (!fd || !isReady(fd, now) || crops[crop].land !== at || fd.tiles[i] !== null || !f.seeds[crop]) return false;
   f.seeds[crop]--;
-  f.tiles[i] = { crop, plantedAt: now };
+  fd.tiles[i] = { crop, plantedAt: now };
   return true;
 }
 
 // 다 자란 작물 1개를 얻고 식물은 새싹부터 다시 자란다
-export function harvest(f: Farm, i: number, now: number) {
-  const tile = f.tiles[i];
+export function harvest(f: Farm, i: number, now: number, at: LandId = 'home') {
+  const tile = fieldOf(f, at)?.tiles[i] ?? null;
   if (stageOf(tile, now) !== 2) return false;
   f.inventory[tile!.crop] = (f.inventory[tile!.crop] ?? 0) + 1;
   tile!.plantedAt = now;
@@ -55,9 +61,10 @@ export function harvest(f: Farm, i: number, now: number) {
 }
 
 // 갈아엎기: 씨앗값은 돌려주지 않는다
-export function plow(f: Farm, i: number) {
-  if (!f.tiles[i]) return false;
-  f.tiles[i] = null;
+export function plow(f: Farm, i: number, at: LandId = 'home', now = Date.now()) {
+  const fd = fieldOf(f, at);
+  if (!fd?.tiles[i] || !isReady(fd, now)) return false;
+  fd.tiles[i] = null;
   return true;
 }
 
@@ -86,12 +93,13 @@ export function islandSize(count: number) {
   return 2 * r + 1 + 2 * farm.margin + (2 * (bought - 1)) / r;
 }
 
-// 땅 확장: 단계별 가격을 내고 빈 칸 8개가 늘어난다
-export function expand(f: Farm) {
-  const cost = farm.expandCosts[f.land];
-  if (cost === undefined || f.money < cost) return false;
+// 땅 확장: 단계별 가격을 내고 빈 칸 8개가 늘어난다(값은 땅마다 data/lands.json)
+export function expand(f: Farm, at: LandId = 'home', now = Date.now()) {
+  const fd = fieldOf(f, at);
+  const cost = fd && expandCost(at, fd.land);
+  if (!fd || !isReady(fd, now) || cost === undefined || f.money < cost) return false;
   f.money -= cost;
-  f.land++;
-  f.tiles.push(...Array<Tile>(farm.expandTiles).fill(null));
+  fd.land++;
+  fd.tiles.push(...Array<Tile>(farm.expandTiles).fill(null));
   return true;
 }

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import crops from '../data/crops.json';
+import { cropsOf, fieldOf } from './lands';
 import { type CropId, expand, harvest, islandSize, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from './farm';
 
 test('시작하면 9칸 모두 밀이 심어져 있다', () => {
@@ -9,20 +10,23 @@ test('시작하면 9칸 모두 밀이 심어져 있다', () => {
 });
 
 test.each(Object.keys(crops) as CropId[])('%s: 심기→3단계 성장→수확→새싹→인벤토리', (crop) => {
-  const f = newFarm(0);
+  const f = newFarm(0), at = crops[crop].land as 'home';
+  if (at !== 'home') f.fields[at as 'desert'] = { land: 0, tiles: Array(9).fill(null) };
+  const fd = fieldOf(f, at)!;
   const grow = crops[crop].growSeconds * 1000;
-  plow(f, 0);
+  plow(f, 0, at, 0);
   f.seeds[crop] = 1;
-  expect(plant(f, 0, crop, 0)).toBe(true);
+  expect(cropsOf(at)).toContain(crop);
+  expect(plant(f, 0, crop, 0, at)).toBe(true);
   expect(f.seeds[crop]).toBe(0);
-  expect(stageOf(f.tiles[0], 0)).toBe(0);
-  expect(stageOf(f.tiles[0], grow * 0.6)).toBe(1);
-  expect(harvest(f, 0, grow * 0.9)).toBe(false);
-  expect(stageOf(f.tiles[0], grow)).toBe(2);
-  expect(harvest(f, 0, grow)).toBe(true);
+  expect(stageOf(fd.tiles[0], 0)).toBe(0);
+  expect(stageOf(fd.tiles[0], grow * 0.6)).toBe(1);
+  expect(harvest(f, 0, grow * 0.9, at)).toBe(false);
+  expect(stageOf(fd.tiles[0], grow)).toBe(2);
+  expect(harvest(f, 0, grow, at)).toBe(true);
   expect(f.inventory[crop]).toBe(1);
-  expect(f.tiles[0]?.crop).toBe(crop);
-  expect(stageOf(f.tiles[0], grow)).toBe(0);
+  expect(fd.tiles[0]?.crop).toBe(crop);
+  expect(stageOf(fd.tiles[0], grow)).toBe(0);
   expect(f.seeds[crop]).toBe(0); // 수확해도 씨앗은 안 나온다
 });
 
@@ -61,7 +65,7 @@ test('땅 확장 1~3단계: 500 / 1,500 / 4,000원, 1회 8칸, 새 칸에 심을
   expect(f.tiles).toHaveLength(33);
   expect(f.land).toBe(3);
   f.money = 1e9;
-  expect(expand(f)).toBe(false); // 4단계부터는 7단계 작업
+  expect(expand(f)).toBe(false); // 무인도는 3단계까지. 더 넓은 밭은 다음 땅(사막)에서
   f.seeds.pumpkin = 1;
   expect(plant(f, 32, 'pumpkin', 0)).toBe(true);
 });

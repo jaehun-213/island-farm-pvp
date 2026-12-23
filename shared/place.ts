@@ -1,7 +1,7 @@
 import P from '../data/places.json';
 
-// 장소: 내 섬, 로비 섬, PvP 섬 3곳. 모양과 막힌 곳은 서버도 같은 값을 쓰도록 여기서 계산한다
-export type PlaceId = 'home' | 'lobby' | 'easy' | 'normal' | 'hard';
+// 장소: 내 섬(과 다른 땅 3곳), 로비 섬, PvP 섬 3곳. 모양과 막힌 곳은 서버도 같은 값을 쓰도록 여기서 계산한다
+export type PlaceId = 'home' | 'lobby' | 'easy' | 'normal' | 'hard' | 'desert' | 'volcano' | 'polar';
 export type Side = 'north' | 'south' | 'east' | 'west';
 // 막힌 곳: r이 있으면 둥근 기둥, 없으면 가로 w·세로 d의 절반 크기 상자
 export type Block = { x: number; z: number; r?: number; w?: number; d?: number };
@@ -9,6 +9,8 @@ export type Block = { x: number; z: number; r?: number; w?: number; d?: number }
 export type Dock = { to: PlaceId; x: number; z: number; ox: number; oz: number };
 
 export const isArena = (p: PlaceId) => p === 'easy' || p === 'normal' || p === 'hard';
+// 밭이 있는 섬: 무인도(내 섬)·사막·화산섬·남극
+export const isFarm = (p: PlaceId) => p === 'home' || p === 'desert' || p === 'volcano' || p === 'polar';
 const out: Record<Side, [number, number]> = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
 export const dockAt = (edge: number, side: Side, at: number, to: PlaceId): Dock => {
   const [ox, oz] = out[side];

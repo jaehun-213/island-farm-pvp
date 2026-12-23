@@ -3,11 +3,6 @@
   "startCrop": "wheat",
   "startMoney": 500,
   "saveVersion": 1,
-  "expandCosts": [
-    500,
-    1500,
-    4000
-  ],
   "expandTiles": 8,
   "margin": 1
 }

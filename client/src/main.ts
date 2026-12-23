@@ -15,16 +15,20 @@ import { isFriend, killReward, newRecord } from '../../shared/pvp';
 import { type Loot, canEnter, dropOnDeath, pickUp, receive } from '../../shared/drop';
 import pvpCfg from '../../data/pvp.json';
 import C from '../../data/combat.json';
-import { type Block, type Dock, type PlaceId, arenaLayout, isArena, lobbyLayout } from '../../shared/place';
+import { type Block, type Dock, type PlaceId, arenaLayout, isArena, isFarm, lobbyLayout } from '../../shared/place';
+import { type LandId, canOpen, cropsOf, expandCost, fieldOf, isReady, landIds, needsOf, openLand } from '../../shared/lands';
+import landCfg from '../../data/lands.json';
 import { rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type Kind, buyItem, equipItem, priceOf, sellItem, sellPriceOf, stats, tierOf, unequip, worn } from '../../shared/items';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
-import { type CropId, type Farm, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
+import { type CropId, type Farm, type Field, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
 import { createFarIslands, createLand, homeDecor, type Shape } from './look/land';
+import { biomeDecor, coverMaterial, farmBoats, mastModel } from './look/biomes';
+import { cropIcon } from './look/icons';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { createGulls, cropModel, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
@@ -119,7 +123,7 @@ const SAVE_KEY = 'island-farm';
 const loadFarm = (): Farm => {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, equip: {}, pvp: newRecord(), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, fields: {}, equip: {}, pvp: newRecord(), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -142,7 +146,10 @@ const save = () => {
   } catch {} // 저장이 막힌 브라우저에서도 게임은 된다
 };
 save();
-const cropIds = Object.keys(crops) as CropId[];
+// 지금(또는 마지막으로) 있던 땅. 씨앗 칸·상점·밭은 이 땅 것을 쓴다
+let here: LandId = 'home';
+const field = () => fieldOf(farm, here)!;
+let cropIds = cropsOf(here);
 let seed: CropId = cropIds[0];
 const cropModels: { key: string; group: THREE.Group; pop: number }[] = [];
 const stall = stallModel();
@@ -157,9 +164,12 @@ let wetRocks: THREE.Vector3[] = [], blockers: THREE.Object3D[] = [];
 // 지금 있는 장소. 내 섬 말고는 밭·가판대를 숨기고 그 장소의 섬을 새로 짓는다
 let place: PlaceId = 'home';
 let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [], flames: THREE.Object3D[] = [];
+// 밭 섬 오른쪽 탐험선: 타면 땅 목록 창이 열리고, 고른 땅으로 떠난다
+let explorer: Dock = { to: 'home', x: 0, z: 0, ox: 1, oz: 0 };
 let doors: { id: string; x: number; z: number }[] = [];
 const lobby = lobbyLayout(cfg.player.radius), arena = arenaLayout(cfg.player.radius);
-let soil: THREE.InstancedMesh | null = null;
+let soil: THREE.InstancedMesh | null = null, cover: THREE.InstancedMesh | null = null;
+const coverGeo = new THREE.BoxGeometry(0.98, 0.2, 0.98).translate(0, 0.1, 0);
 const soilGeo = soilGeometry();
 let landSize = 1, landTex: THREE.Texture;
 const setLand = (made: ReturnType<typeof land.rebuild>) => {
@@ -173,23 +183,42 @@ const setLand = (made: ReturnType<typeof land.rebuild>) => {
   landTex = made.tex;
   water.setLand(landTex, landSize);
 };
+// 땅마다 풀의 양(사막·화산섬은 드문드문, 남극은 없음)
+const grassOf: Record<LandId, number> = { home: 1, desert: 0.16, volcano: 0.07, polar: 0 };
+const sparse = (x: number, z: number) => {
+  const k = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return k - Math.floor(k) > grassOf[here];
+};
 const layout = () => {
-  coords = tileCoords(farm.tiles.length);
+  coords = tileCoords(field().tiles.length);
   n = islandSize(coords.length);
   limit = n / 2 - cfg.player.radius;
   const farmSet = new Set(coords.map(String));
   stall.position.set(-(n - 1) / 2, 0, -(n - 1) / 2); // 섬 왼쪽 위 모서리
   const { x: sx, z: sz } = stall.position;
-  setLand(land.rebuild(n, (x, z) => farmSet.has(`${Math.round(x)},${Math.round(z)}`) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34), homeDecor));
+  const decor = here === 'home' ? homeDecor : biomeDecor(here);
+  setLand(land.rebuild(n, (x, z) => farmSet.has(`${Math.round(x)},${Math.round(z)}`) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34) || sparse(x, z), (k) => {
+    const made = decor(k) || {};
+    return { ...made, boats: farmBoats(k) };
+  }));
   blocks = [];
   doors = [];
-  const boatZ = n * 0.01 - 0.3; // 섬 왼쪽 나무배 앞
-  docks = [{ to: places.home.boatTo as PlaceId, x: -limit, z: boatZ, ox: -1, oz: 0 }];
+  const [boatZ, exploreZ] = [n * 0.01 - 0.3, n * 0.25 + 0.3]; // 섬 왼쪽 나무배, 오른쪽 탐험선 앞
+  explorer = { to: here, x: limit, z: exploreZ, ox: 1, oz: 0 };
+  docks = [{ to: places.home.boatTo as PlaceId, x: -limit, z: boatZ, ox: -1, oz: 0 }, explorer];
   if (soil) scene.remove(soil), soil.dispose();
   soil = new THREE.InstancedMesh(soilGeo, soilMaterial, coords.length);
   coords.forEach(([x, z], i) => soil!.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, z)));
   soil.receiveShadow = true;
   scene.add(soil);
+  // 개간 중인 밭을 덮은 것(마른 흙·굳은 용암·얼음). 개간이 끝나 가며 얇아진다
+  if (cover) scene.remove(cover), cover.dispose();
+  cover = here === 'home' ? null : new THREE.InstancedMesh(coverGeo, coverMaterial(here), coords.length);
+  if (cover) {
+    coords.forEach(([x, z], i) => cover!.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, z)));
+    cover.receiveShadow = cover.castShadow = true;
+    scene.add(cover);
+  }
   while (cropModels.length < coords.length) {
     const group = new THREE.Group();
     const [x, z] = coords[cropModels.length];
@@ -201,9 +230,15 @@ const layout = () => {
 layout();
 
 // 장소 분위기: 내 섬·로비는 늦은 오후, PvP는 이지 → 노멀 → 하드로 갈수록 어둡고 붉게
-const calm = { dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure };
+const calm = { dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0 };
 const setMood = (to: PlaceId) => {
-  const m = (places.moods as Record<string, typeof calm>)[to] ?? calm;
+  const m = { ...calm, ...(places.moods as Record<string, Partial<typeof calm>>)[to] };
+  shared.uSandLo.value.fromArray(m.ground.sand[0]);
+  shared.uSandHi.value.fromArray(m.ground.sand[1]);
+  shared.uFieldLo.value.fromArray(m.ground.field[0]);
+  shared.uFieldHi.value.fromArray(m.ground.field[1]);
+  shared.uFarTint.value.fromArray(m.far);
+  shared.uFarSnow.value = m.snow;
   shared.uTint.value.fromArray(m.tint);
   shared.uDry.value = m.dry;
   shared.uSunColor.value.fromArray(m.sun);
@@ -219,9 +254,15 @@ const setMood = (to: PlaceId) => {
 const enter = (to: PlaceId, from: PlaceId) => {
   place = to;
   view.hold();
-  const home = to === 'home';
+  const home = isFarm(to);
   document.body.classList.toggle('away', !home);
-  if (home) layout();
+  if (home) {
+    here = to as LandId;
+    layout();
+    cropIds = cropsOf(here);
+    if (!cropIds.includes(seed)) seed = cropIds[0];
+    fillSlots();
+  }
   else if (to === 'lobby') {
     setLand(land.rebuild(lobby.size, lobbyClear(lobby), lobbyDecor(lobby, { ...ko.buildings, ...ko.places }, ko.soon), places.lobby.lobes));
     [blocks, docks, limit] = [lobby.blocks, lobby.docks, lobby.size / 2 - cfg.player.radius];
@@ -232,6 +273,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
     [blocks, docks, doors, limit] = [arena.blocks, [arena.dock], [], arena.size / 2 - cfg.player.radius];
   }
   for (const o of [stall, soil!, ...cropModels.map((c) => c.group)]) o.visible = home;
+  if (cover) cover.visible = home;
   // PvP 섬에는 봇이 들어온다. 다른 곳은 싸움이 없다
   document.body.classList.toggle('arena', isArena(to));
   fight.setPlace(isArena(to) ? to as 'easy' : null, arena.spawns);
@@ -241,12 +283,15 @@ const enter = (to: PlaceId, from: PlaceId) => {
   setMood(to);
   findBoxes();
   fishing = null;
+  if (home && isFarm(from)) return explorer; // 땅에서 땅으로는 탐험선을 타고 온다
   return docks.find((d) => d.to === from) ?? docks[0];
 };
 
 // 배 여행: 부두 끝 배까지 걸어가 올라타고 → 바다로 나가며 화면이 어두워지고 → 새 섬 부두로 들어와 → 걸어 내린다
 const S = places.sail;
 const ferry = boatModel();
+const ferryMast = mastModel(); // 탐험선을 타면 떠나는 배에도 돛이 달린다
+ferry.add(ferryMast);
 ferry.visible = false;
 scene.add(ferry);
 const fadeEl = document.getElementById('fade')!;
@@ -265,7 +310,8 @@ const legFor = (leg: Leg, d: Dock, boat?: THREE.Object3D) => {
 const sail = (d: Dock) => {
   fishing = null;
   openShop(false);
-  voyage = { to: d.to, from: place, ...legFor('walkOut', d, boatOf(d)) };
+  const to = place === 'lobby' && d.to === 'home' ? here : d.to; // 로비의 '내 섬' 배는 마지막에 있던 땅으로
+  voyage = { to, from: place, ...legFor('walkOut', d, boatOf(d)) };
 };
 const sailStep = (dt: number) => {
   if (!voyage) return false;
@@ -279,13 +325,14 @@ const sailStep = (dt: number) => {
     // 걷기: 부두 앞 ↔ 배. 널빤지 위는 조금 높다
     const u = v.leg === 'walkOut' ? k : 1 - k;
     player.position.lerpVectors(dock, board, u);
-    const pier = place === 'home' ? 0 : 0.19;
+    const pier = isFarm(place) ? 0 : 0.19;
     player.position.y = u < 0.85 ? pier * smooth(u, 0, 0.12) : THREE.MathUtils.lerp(pier, board.y, (u - 0.85) / 0.15);
     face = v.leg === 'walkOut' ? Math.atan2(board.x - d.x, board.z - d.z) : Math.atan2(d.x - board.x, d.z - board.z);
     moving = 1;
     ferry.position.copy(v.at);
     ferry.quaternion.copy(v.q);
     ferry.visible = !!v.boat;
+    ferryMast.visible = d === explorer;
     if (v.boat) v.boat.visible = false;
   } else {
     // 바다로 나갔다가(점점 빨리) 새 부두로 들어온다(점점 천천히)
@@ -363,13 +410,27 @@ const showGrow = (dt: number) => {
   return smooth(at, 0, 0.16) * (1 - smooth(at, 0.86, 1));
 };
 // 심어 둔 칸: 무슨 작물인지, 몇 단계인지, 다 자랄 때까지 얼마나 남았는지
+// 개간 덮개: 남은 시간만큼 두껍고(얼음은 녹고, 용암은 빛이 식는다), 끝나면 사라진다
+const showCover = (fd: Field, now: number) => {
+  if (!cover) return;
+  const total = ((landCfg as Record<string, { openSeconds?: number }>)[here].openSeconds ?? 1) * 1000;
+  const left = THREE.MathUtils.clamp(((fd.readyAt ?? 0) - now) / total, 0, 1);
+  cover.visible = left > 0 && isFarm(place);
+  if (!cover.visible) return;
+  const m = cover.material as THREE.MeshStandardMaterial;
+  if (m.userData.fade) m.emissiveIntensity = m.userData.fade * left;
+  const k = 0.25 + 0.75 * left, mat = new THREE.Matrix4();
+  coords.forEach(([x, z], i) => cover!.setMatrixAt(i, mat.makeScale(1, k, 1).setPosition(x, 0, z)));
+  cover.instanceMatrix.needsUpdate = true;
+};
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 const tileHint = (tile: NonNullable<Farm['tiles'][number]>, st: number, now: number) => {
   const left = secondsLeft(tile, now);
   const name = `${ko.crops[tile.crop]} ${ko.stages[st]}`;
-  return st === 2 ? `${name} · ${ko.hintHarvest}` : `${name} · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} ${ko.left} · ${ko.hintPlow}`;
+  return st === 2 ? `${name} · ${ko.hintHarvest}` : `${name} · ${clock(left)} ${ko.left} · ${ko.hintPlow}`;
 };
 const tileUnder = () => {
-  if (place !== 'home') return -1;
+  if (!isFarm(place)) return -1;
   const [x, z] = [Math.round(player.position.x), Math.round(player.position.z)];
   return coords.findIndex((c) => c[0] === x && c[1] === z);
 };
@@ -456,7 +517,7 @@ const pressFish = () => {
 };
 
 // 상점: 섬 구석 가판대 앞에서 E. 팔기·사기 결과는 shared/shop.ts가 계산한다
-const nearStall = () => place === 'home' && Math.hypot(player.position.x - stall.position.x, player.position.z - stall.position.z) < shopCfg.range;
+const nearStall = () => isFarm(place) && Math.hypot(player.position.x - stall.position.x, player.position.z - stall.position.z) < shopCfg.range;
 const near = <T extends { x: number; z: number }>(list: T[], range: number) => list.find((d) => Math.hypot(player.position.x - d.x, player.position.z - d.z) < range);
 const nearDock = () => near(docks, places.range);
 const nearDoor = () => near(doors, places.doorRange);
@@ -499,7 +560,7 @@ shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
 // 창 하나를 상점·대장간·은행이 같이 쓴다
-type Win = 'shop' | 'smith' | 'bank';
+type Win = 'shop' | 'smith' | 'bank' | 'lands';
 let win: Win = 'shop';
 const openShop = (open: boolean, kind: Win = win) => {
   win = kind;
@@ -557,13 +618,38 @@ const renderBank = () => {
       ...farm.storage.items.map((i) => row(itemName(i.kind, i.tier), ko.withdraw, true, () => takeItem(farm, i.id))),
       ...goods(farm.storage.goods, ko.withdraw, (k) => takeGoods(farm, k))]]);
 };
+// 땅 목록(탐험선): 왼쪽은 열어 둔 땅으로 가기, 오른쪽은 아직 안 연 땅과 들어가는 조건
+const goLand = (id: LandId) => {
+  openShop(false);
+  explorer.to = id;
+  sail(explorer);
+};
+const needText = (id: LandId) => needsOf(farm, id).map((q) => {
+  const ok = q.have >= q.n ? '✓' : '✗';
+  if (q.kind === 'land') return `${ok} ${ko.places[q.id as LandId]} ${ko.landNeed} ${q.n}${ko.rodLevel}`;
+  if (q.kind === 'give') return `${ok} ${names[q.id]} ${q.n}${ko.count} (${ko.now} ${q.have}${ko.count})`;
+  return `${ok} ${ko.pay} ${won(q.n)}`;
+}).join(' · ');
+const renderLands = () => {
+  const now = Date.now();
+  const open = landIds.filter((id) => fieldOf(farm, id)).map((id) => {
+    const fd = fieldOf(farm, id)!, wait = isReady(fd, now) ? '' : ` · ${ko.clearing[id as 'desert']} ${clock(Math.ceil((fd.readyAt! - now) / 1000))}`;
+    return row(`${ko.places[id]} · ${ko.landsAbout[id]}${wait}`, id === place ? ko.here : ko.go, id !== place, () => goLand(id));
+  });
+  const fresh = landIds.filter((id) => !fieldOf(farm, id)).map((id) =>
+    row(`${ko.places[id]} · ${ko.landsAbout[id]} · ${needText(id)}`, ko.open, canOpen(farm, id), () => {
+      if (openLand(farm, id, Date.now())) [message, messageLeft] = [`${ko.places[id]} ${ko.opened}`, 3];
+    }));
+  frame(`${ko.lands} · ${ko.money} ${won(farm.money)}`, [ko.landsOpen, open], [ko.landsNew, fresh]);
+};
 const renderShop = () => {
   if (win === 'smith') return renderSmith();
   if (win === 'bank') return renderBank();
+  if (win === 'lands') return renderLands();
   const close = el('button', ko.close);
   close.onclick = () => openShop(false);
   const next = fishCfg.rods[farm.rod + 1];
-  const landCost = farmCfg.expandCosts[farm.land];
+  const fd = field(), landCost = expandCost(here, fd.land);
   const goods = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) =>
     row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}`, ko.sellAll, true, () => sellAll(farm, id)));
   const empty = el('div', ko.nothingToSell);
@@ -574,11 +660,12 @@ const renderShop = () => {
       ...cropIds.map((c) => row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c))),
       next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
         : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
-      landCost !== undefined
-        ? row(`${ko.land} ${farm.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost, () => {
-          if (expand(farm)) growIsland();
-        })
-        : row(`${ko.land} ${ko.maxRod}`, ko.buy, false, () => 0)));
+      // 땅 넓히기는 그 땅의 가판대에서만(로비 상점에는 없다)
+      ...!isFarm(place) ? [] : landCost !== undefined
+        ? [row(`${ko.places[here]} ${ko.land} ${fd.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost && isReady(fd, Date.now()), () => {
+          if (expand(farm, here)) growIsland();
+        })]
+        : [row(`${ko.land} ${ko.landMax}`, ko.buy, false, () => 0)]));
   cols.className = 'cols';
   // 다시 그려도 보던 자리를 지킨다
   const at = [...shopEl.querySelectorAll('section')].map((x) => x.scrollTop);
@@ -604,6 +691,7 @@ const press = (code: string) => {
   const dock = nearDock(), door = nearDoor();
   const drop = fight.dropNear(places.range); // 부두 앞에 떨어진 꾸러미도 먼저 줍는다
   if (code === 'KeyE' && drop) return takeDrop(drop);
+  if (code === 'KeyE' && dock === explorer) return openShop(true, 'lands');
   if (code === 'KeyE' && dock && !canEnter(farm, dock.to)) return void ([message, messageLeft] = [ko.needHard, 3]);
   if (code === 'KeyE' && dock) return sail(dock);
   if (code === 'KeyE' && door) return useDoor(door.id);
@@ -612,18 +700,19 @@ const press = (code: string) => {
   const digit = cropIds[+code.replace('Digit', '') - 1];
   if (digit) seed = digit;
   else if (i < 0) return;
-  else if (code === 'KeyE' && harvest(farm, i, Date.now())) {
+  else if (code === 'KeyE' && harvest(farm, i, Date.now(), here)) {
     save();
     sound.harvest();
-    play('harvest', cropPrize(farm.tiles[i]!.crop));
+    const crop = field().tiles[i]!.crop;
+    play('harvest', cropPrize(crop));
     const at = new THREE.Vector3(coords[i][0], 0.35, coords[i][1]);
-    puffs.burst({ at, count: 34, color: { wheat: '#ffd75e', carrot: '#ff9a3c', pumpkin: '#ff8a2a' }[farm.tiles[i]!.crop], size: 0.075, speed: 1.5, up: 2.6, life: 0.85, gravity: 6, spread: 0.6 });
+    puffs.burst({ at, count: 34, color: crops[crop].color, size: 0.075, speed: 1.5, up: 2.6, life: 0.85, gravity: 6, spread: 0.6 });
     puffs.burst({ at, count: 14, color: '#8fcf4f', size: 0.06, speed: 1.2, up: 2.0, life: 0.8, gravity: 5, spread: 0.6 });
-  } else if (code === 'KeyE' && plant(farm, i, seed, Date.now())) {
+  } else if (code === 'KeyE' && plant(farm, i, seed, Date.now(), here)) {
     save();
     play('plant');
     dust(i);
-  } else if (code === 'KeyR' && plow(farm, i)) {
+  } else if (code === 'KeyR' && plow(farm, i, here)) {
     save();
     play('plow');
     dust(i);
@@ -757,18 +846,12 @@ new ResizeObserver(fit).observe(document.body); // 전체 화면이 되거나 �
 addEventListener('resize', fit);
 fit();
 
-// 아래쪽 씨앗 칸: 눌러도 고를 수 있다
-const slots = cropIds.map((c, i) => {
+// 아래쪽 씨앗 칸: 눌러도 고를 수 있다. 땅을 옮기면 그 땅의 작물로 바뀐다
+const slots = [0, 1, 2].map((i) => {
   const b = document.createElement('button');
   b.className = 'slot';
   b.innerHTML = '<i></i><svg viewBox="0 0 32 32" aria-hidden="true"></svg><b></b>';
   b.querySelector('i')!.textContent = String(i + 1);
-  b.querySelector('svg')!.innerHTML = {
-    wheat: '<path d="M16 30V10" stroke="#b9862c" stroke-width="2"/><g fill="#f5c84c"><ellipse cx="16" cy="6" rx="3" ry="4.5"/><ellipse cx="11.5" cy="11" rx="2.6" ry="4.4" transform="rotate(-28 11.5 11)"/><ellipse cx="20.5" cy="11" rx="2.6" ry="4.4" transform="rotate(28 20.5 11)"/><ellipse cx="11.5" cy="18" rx="2.6" ry="4.4" transform="rotate(-28 11.5 18)"/><ellipse cx="20.5" cy="18" rx="2.6" ry="4.4" transform="rotate(28 20.5 18)"/></g>',
-    carrot: '<path d="M16 11C13 4 9 4 8 5c1 4 5 6 8 6zm0 0c0-6 0-8 1-9 2 2 1 6-1 9zm0 0c3-7 7-7 8-6-1 4-5 6-8 6z" fill="#7cc95a"/><path d="M9 13c2-3 12-3 14 0 1 5-4 14-7 17-3-3-8-12-7-17z" fill="#f08a24"/><path d="M11 17h4M17 21h3" stroke="#c9620f" stroke-width="1.5"/>',
-    pumpkin: '<path d="M15 10c0-4 1-6 4-7l1 2c-2 1-2 3-2 5z" fill="#5aa845"/><ellipse cx="9.5" cy="19" rx="7" ry="8.5" fill="#d96f14"/><ellipse cx="22.5" cy="19" rx="7" ry="8.5" fill="#d96f14"/><ellipse cx="16" cy="19" rx="6.5" ry="9.5" fill="#f08a24"/>',
-  }[c];
-  b.setAttribute('aria-label', `${ko.crops[c]} ${ko.seed}`);
   b.onclick = () => {
     press(`Digit${i + 1}`);
     b.blur();
@@ -776,6 +859,11 @@ const slots = cropIds.map((c, i) => {
   document.getElementById('slots')!.append(b);
   return b;
 });
+const fillSlots = () => cropIds.forEach((c, i) => {
+  slots[i].querySelector('svg')!.innerHTML = cropIcon[c];
+  slots[i].setAttribute('aria-label', `${ko.crops[c]} ${ko.seed}`);
+});
+fillSlots();
 
 // ?lineup: 장비 3등급과 무기를 입힌 모습을 나란히 세워 본다(개발 확인용)
 const lineup = new URLSearchParams(location.search).has('lineup')
@@ -827,7 +915,7 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 // 카메라와 캐릭터 사이를 오두막·가판대가 가리면 카메라를 앞으로 당긴다
 let blockerList: THREE.Object3D[] = [];
-const findBoxes = () => (blockerList = place === 'home' ? [stall, ...blockers] : blockers);
+const findBoxes = () => (blockerList = isFarm(place) ? [stall, ...blockers] : blockers);
 findBoxes();
 const hitAt = new THREE.Vector3();
 let lift = 0; // 가림 때문에 카메라를 위로 든 각도
@@ -971,7 +1059,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
 };
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, fight, renderer, scene });
+(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, camera, fishModel, lineup, farm, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, renderer, scene });
 
 renderer.setAnimationLoop((t) => {
   timer.update(t);
@@ -1106,8 +1194,11 @@ renderer.setAnimationLoop((t) => {
   }
 
   const now = Date.now();
-  farm.tiles.forEach((tile, i) => {
-    const stage = stageOf(tile, now);
+  const fd = field();
+  showCover(fd, now);
+  const grown = isReady(fd, now); // 개간 중에는 덮개 아래라 작물이 안 보인다
+  fd.tiles.forEach((t, i) => {
+    const tile = grown ? t : null, stage = stageOf(tile, now);
     const key = tile ? `${tile.crop}${stage}` : '';
     const c = cropModels[i];
     if (c.key === key) return;
@@ -1155,15 +1246,17 @@ renderer.setAnimationLoop((t) => {
   messageLeft -= dt;
 
   const i = tileUnder();
-  const st = stageOf(farm.tiles[i], now);
+  const st = stageOf(fd.tiles[i], now), clearing = !isReady(fd, now);
   const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting)
     : fight.me.alive && fight.dropNear(places.range) ? `${ko.pick} · ${lootText(fight.dropNear(places.range)!.loot)}` // 꾸러미 위에서는 줍기 안내가 먼저
     : messageLeft > 0 ? message
     : voyage || !fight.me.alive ? ''
     : nearStall() ? ko.hintShop
-    : nearDock() ? `${ko.sail} ${ko.places[nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}`
+    : nearDock() === explorer ? ko.hintLands
+    : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}`
     : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
-    : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(farm.tiles[i]!, st, now))
+    : i >= 0 && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
+    : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
     : atWaterEdge() ? ko.hintFish
     : isArena(place) && !isTouch && fightTip > 0 ? ko.fightHint : '';
   fightTip -= dt;
