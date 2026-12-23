@@ -210,6 +210,15 @@ test('장비보다 실력: 1등급 고수가 3등급 초보를 이기고, 실력
   }
 }, 30_000);
 
+test('칼과 활의 균형: 실력과 장비가 같으면 16m에서 시작해 어느 쪽도 65% 넘게 이기지 못한다. 칼이 활보다 빠르다', () => {
+  for (const skill of ['easy', 'normal', 'hard'] as const) {
+    const sword = winRate([1, 'sword', skill], [1, 'bow', skill]);
+    expect(sword, `${skill} 칼`).toBeGreaterThan(0.35);
+    expect(sword, `${skill} 칼`).toBeLessThan(0.65);
+  }
+  expect(C.weapons.sword.run / C.weapons.bow.run).toBeGreaterThan(1.3);
+}, 30_000);
+
 // 사람 흉내: 0.25~0.35초 반응, 다가가 이어 치고, 큰 베기는 가끔 막고, 맞으면 물러섰다가 다시 들어간다. 활은 다 당겨 쏘고 옆으로 움직인다
 type Memo = { seen: number; side: number; next: number; poke: number; act: number; what: 'guard' | 'roll'; swings: number };
 const human = (w: World, f: Fighter, o: Fighter, m: Memo) => {
