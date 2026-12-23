@@ -277,6 +277,7 @@ const setMood = (to: PlaceId) => {
   sky.relight();
 };
 // 다른 장소로: 섬을 새로 짓고, 떠나온 곳으로 가는 부두에 내린다
+let watch = '', downAt = 0, score = { kill: 0, down: 0 }; // 쓰러져 있는 동안 따라가 보는 상대, 이번 결투의 횟수
 let mine: Drop | null = null, thief = ''; // 내가 떨어뜨린 짐, 이미 알려 준 짐
 const enter = (to: PlaceId, from: PlaceId) => {
   place = to;
@@ -305,6 +306,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
   // PvP 섬에는 봇이 들어온다. 다른 곳은 싸움이 없다
   document.body.classList.toggle('arena', isArena(to));
   mine = null;
+  score = { kill: 0, down: 0 };
   fight.setPlace(isArena(to) ? to as 'easy' : null, arena.spawns, arena.packs);
   play('stand');
   deadEl.hidden = true;
@@ -691,7 +693,8 @@ const renderLands = () => {
   const now = Date.now();
   const open = landIds.filter((id) => fieldOf(farm, id)).map((id) => {
     const fd = fieldOf(farm, id)!, wait = isReady(fd, now) ? '' : fd.readyAt === null ? ` · ${ko.dig[id as 'desert']} ${ko.before}` : ` · ${ko.clearing[id as 'desert']} ${clock(Math.ceil((fd.readyAt! - now) / 1000))}`;
-    return row(`${ko.places[id]} · ${ko.landsAbout[id]}${wait}`, id === place ? ko.here : ko.go, id !== place, () => goLand(id));
+    const ripe = wait ? '' : `\n${ko.stages[2]} ${fd.tiles.filter((t) => stageOf(t, now) === 2).length}/${fd.tiles.length}${ko.tiles}`;
+    return row(`${ko.places[id]} · ${ko.landsAbout[id]}${wait}${ripe}`, id === place ? ko.here : ko.go, id !== place, () => goLand(id));
   });
   const fresh = landIds.filter((id) => !fieldOf(farm, id)).map((id) =>
     row(`${ko.places[id]} · ${ko.landsAbout[id]}\n${needText(id)}\n${ko.digLater} ${ko.dig[id as 'desert']} ${won(digCost(id))}`, ko.open, canOpen(farm, id), () => {
@@ -1260,8 +1263,12 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   const [from, to] = [fight.fighter(e.from)!, fight.fighter(e.to)!];
   const nameOf = (f: typeof from) => (f.id === 'me' ? ko.me : f.name);
   feed(`${nameOf(from)} ⚔ ${nameOf(to)}`);
-  if (e.from === 'me') did('kill'), place === 'hard' && did('champion');
+  if (e.from === 'me') score.kill++, did('kill'), place === 'hard' && did('champion');
   if (e.to === 'me') {
+    [watch, downAt] = [from.id, fight.w.time];
+    const tips = [...ko.tips[from.weapon === 'bow' ? 'bow' : 'melee'], ...ko.tips.any];
+    setText('downBy', `${from.name}(${from.weapon === 'none' ? ko.fists : `${ko.items[from.weapon]} ${from.tier}${ko.tier}`})${ko.downBy} · ${ko.soFar} ${ko.killed} ${score.kill} / ${ko.downs} ${score.down + 1}`);
+    setText('tip', tips[score.down++ % tips.length]);
     play('die');
     fight.down(farm.pvp);
     did('down');
@@ -1282,6 +1289,14 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
     message = pay ? `${to.name} ${ko.killed} +${won(pay)}` : `${to.name} ${ko.killed} · ${before >= 5000 ? ko.capped : ko.protected}`;
     messageLeft = 2.5;
   }
+};
+// 화면이 따라갈 곳: 평소에는 나, 쓰러져 있으면 잠시 뒤부터 나를 쓰러뜨린 상대(그도 쓰러지면 가까운 다른 상대)
+const watched = (): { x: number; y: number; z: number } => {
+  if (fight.me.alive || fight.w.time - downAt < cfg.camera.watchDelay) return player.position;
+  let f = fight.fighter(watch);
+  if (!f?.alive) f = fight.bots().map((b) => b.f).filter((b) => b.alive).sort((a, b) => Math.hypot(a.x - pivot.x, a.z - pivot.z) - Math.hypot(b.x - pivot.x, b.z - pivot.z))[0];
+  if (f) watch = f.id;
+  return f ?? player.position;
 };
 const [skillsEl, chanceEl, pullEl] = ['skills', 'chance', 'pull'].map((id) => document.getElementById(id)!);
 chanceEl.textContent = ko.chance;
@@ -1351,11 +1366,12 @@ renderer.setAnimationLoop((t) => {
   }
   if (!me.alive) {
     deadEl.hidden = false;
-    setText('dead', `${ko.down} · ${fight.left()}${ko.rise}`);
+    setText('rise', `${ko.down} · ${fight.left()}${ko.rise}`);
     if (fight.rise()) {
       play('stand');
       deadEl.hidden = true;
       [player.position.x, player.position.z] = [me.x, me.z];
+      pivot.set(me.x, cfg.camera.lookHeight, me.z); // 따라가 보던 시점에서 내 몸으로 바로 돌아온다
     }
   }
   aimK += (+aiming - aimK) * Math.min(1, 12 * dt);
@@ -1405,13 +1421,14 @@ renderer.setAnimationLoop((t) => {
   flames.forEach((f, k) => f.scale.set(1, 0.8 + 0.3 * Math.sin(time * 13 + k * 2) + 0.15 * Math.sin(time * 29 + k), 1));
   blob.position.set(player.position.x, player.position.y + look.blob.lift, player.position.z);
   // 그림자는 플레이어 주변만 또렷하게
-  sun.target.position.set(Math.round(player.position.x), 0, Math.round(player.position.z) - 1);
+  sun.target.position.set(Math.round(pivot.x), 0, Math.round(pivot.z) - 1);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 22);
 
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
   const shoulder = cfg.camera.shoulder * (1 + aimK * 0.8);
-  pivotTo.set(player.position.x + cosY * shoulder, cfg.camera.lookHeight + player.position.y * 0.5, player.position.z - sinY * shoulder);
-  pivot.lerp(pivotTo, Math.min(1, cfg.camera.follow * dt));
+  const seen = watched();
+  pivotTo.set(seen.x + cosY * shoulder, cfg.camera.lookHeight + seen.y * 0.5, seen.z - sinY * shoulder);
+  pivot.lerp(pivotTo, Math.min(1, (seen === player.position ? cfg.camera.follow : cfg.camera.watchFollow) * dt));
   // 뒤에 오두막·가판대가 있으면 카메라를 바짝 당기지 않고 위로 들어 넘겨 본다(바짝 당기면 화면이 캐릭터 머리로 가득 찬다)
   const full = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (1 - 0.5 * aimK);
   // 카메라 크기만큼 굵게 본다: 가운데와 상하좌우 5줄 중 가장 가까이 막힌 곳

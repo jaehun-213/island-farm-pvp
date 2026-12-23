@@ -103,7 +103,8 @@
     #lock{position:fixed;left:0;top:0;width:44px;height:44px;pointer-events:none;background:linear-gradient(#ff6b5a,#ff6b5a) 0 0/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 0 0/3px 12px,linear-gradient(#ff6b5a,#ff6b5a) 100% 0/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 100% 0/3px 12px,linear-gradient(#ff6b5a,#ff6b5a) 0 100%/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 0 100%/3px 12px,linear-gradient(#ff6b5a,#ff6b5a) 100% 100%/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 100% 100%/3px 12px;background-repeat:no-repeat;filter:drop-shadow(0 0 2px rgba(0,0,0,.7))}
     #cross::after{content:'';position:absolute;left:9px;top:9px;width:4px;height:4px;border-radius:50%;background:#fff}
     #hurt{position:fixed;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(200,30,20,.6));pointer-events:none}
-    #dead{position:fixed;inset:0;z-index:3;display:grid;place-content:center;background:radial-gradient(ellipse at center,rgba(60,10,10,.15),rgba(60,10,10,.65));color:#fff;font-size:24px;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.6);pointer-events:none}
+    #dead{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;box-sizing:border-box;padding:0 16px calc(76px + var(--b));text-align:center;word-break:keep-all;background:radial-gradient(ellipse at center,rgba(60,10,10,0) 40%,rgba(60,10,10,.6));color:#fff;font-size:24px;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.8);pointer-events:none}#dead span{font-size:15px;font-weight:600}#dead #tip{padding:7px 14px;border-radius:99px;background:var(--glass);text-shadow:none}#dead[hidden]{display:none}body:has(#dead:not([hidden])) :is(#pad,#buttons,#skills){opacity:0} /* 쓰러져 있는 동안은 조작을 숨긴다 */
+    @media(max-height:480px){#dead{padding-bottom:calc(60px + var(--b));gap:4px;font-size:20px}#dead span{font-size:14px}}
     /* 핸드폰 PvP 버튼: E·점프·막기 / 구르기·공격 */
     #buttons .fight{display:none;font-size:14px}
     body.arena #buttons{grid-template-columns:repeat(3,60px)}
@@ -133,7 +134,7 @@
   <div id="cross" hidden></div>
   <div id="lock" hidden></div>
   <div id="lost" hidden></div>
-  <div id="dead" hidden></div>
+  <div id="dead" hidden><b id="rise"></b><span id="downBy"></span><span id="tip"></span></div>
   <div id="shop" hidden></div>
   <div id="touch" hidden>
     <div id="pad"><div id="knob"></div></div>

@@ -13,6 +13,8 @@
     "shoulder": 0.5,
     "lookHeight": 1.72,
     "follow": 10,
+    "watchDelay": 1.6,
+    "watchFollow": 3,
     "dragSpeed": 0.005,
     "mouseSpeed": 0.003,
     "keySpeed": 1.8,

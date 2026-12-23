@@ -59,10 +59,21 @@ test('쓰러지면 사망 대기(10초) 동안 기다렸다가 적에게서 먼 
   });
   await expect(page.locator('#dead')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('#dead')).toContainText('10초');
+  // 기다리는 동안 화면은 나를 쓰러뜨린 상대를 따라가고, 무엇에 졌는지 알려 준다
+  await expect(page.locator('#downBy')).toContainText('(검');
+  await expect(page.locator('#tip')).not.toBeEmpty();
+  const camTo = (who: string) => page.evaluate((who) => {
+    const g = (window as any).game, f = who === 'me' ? g.fight.me : g.fight.bots().find((x: any) => x.f.weapon === 'sword' && x.f.attack === 30).f;
+    if (who !== 'me') Object.assign(f, { x: 0, z: 25, hp: 100 });
+    return Math.hypot(g.camera.position.x - f.x, g.camera.position.z - f.z);
+  }, who);
+  await page.evaluate(() => ((window as any).game.fight.w.time += 2));
+  await expect.poll(() => camTo('bot'), { timeout: 60_000 }).toBeLessThan(9);
   expect(await page.evaluate(() => (window as any).game.farm.pvp.deaths.length)).toBe(1);
   await page.evaluate(() => ((window as any).game.fight.w.time += 10)); // 기다리는 시간을 건너뛴다
   await expect(page.locator('#dead')).toBeHidden({ timeout: 30_000 });
   expect(await page.evaluate(() => (window as any).game.fight.me.hp)).toBe(100);
+  await expect.poll(() => camTo('me'), { timeout: 30_000 }).toBeLessThan(9);
 });
 
 test('PC 활: 오른쪽 버튼으로 조준하면 십자선이 뜨고, 십자선 위의 봇을 맞힌다', async ({ page }) => {
