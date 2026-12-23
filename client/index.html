@@ -36,7 +36,7 @@
     @media (max-width:700px){#bag{max-width:164px;padding:5px 8px;font-size:11px;gap:0 6px}#bag svg{width:17px;height:17px}}
     #bag:empty,#hint:empty{display:none}
     #dock{position:fixed;left:50%;bottom:calc(16px + var(--b));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
-    #hint{padding:9px 18px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:700;font-size:16px;white-space:nowrap;box-shadow:0 3px 14px rgba(30,20,10,.28)}
+    #hint{padding:9px 18px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:700;font-size:16px;white-space:pre;word-break:keep-all;text-align:center;line-height:1.45;box-shadow:0 3px 14px rgba(30,20,10,.28)}
     #slots{display:flex;gap:8px;pointer-events:auto}
     .slot{position:relative;width:58px;height:58px;padding:0;border:2px solid rgba(255,255,255,.28);border-radius:14px;background:var(--glass);color:#fff}
     .slot svg{width:36px;height:36px;margin-top:4px}
@@ -99,6 +99,7 @@
     #pull{position:fixed;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:conic-gradient(#ffd76a var(--k,0%),rgba(24,32,38,.35) 0);-webkit-mask:radial-gradient(circle,transparent 17px,#000 18px);mask:radial-gradient(circle,transparent 17px,#000 18px);pointer-events:none}
     #pull.full{background:#fff3b0;filter:drop-shadow(0 0 6px #ffb52c)}
     #cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-13px 0 0 -13px;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 3px rgba(0,0,0,.6);pointer-events:none}
+    #lost{position:fixed;left:0;top:0;padding:4px 10px;border-radius:99px;background:rgba(255,196,60,.92);color:#3a2408;font-size:13px;font-weight:800;white-space:nowrap;pointer-events:none}
     #lock{position:fixed;left:0;top:0;width:44px;height:44px;pointer-events:none;background:linear-gradient(#ff6b5a,#ff6b5a) 0 0/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 0 0/3px 12px,linear-gradient(#ff6b5a,#ff6b5a) 100% 0/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 100% 0/3px 12px,linear-gradient(#ff6b5a,#ff6b5a) 0 100%/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 0 100%/3px 12px,linear-gradient(#ff6b5a,#ff6b5a) 100% 100%/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 100% 100%/3px 12px;background-repeat:no-repeat;filter:drop-shadow(0 0 2px rgba(0,0,0,.7))}
     #cross::after{content:'';position:absolute;left:9px;top:9px;width:4px;height:4px;border-radius:50%;background:#fff}
     #hurt{position:fixed;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(200,30,20,.6));pointer-events:none}
@@ -115,7 +116,7 @@
     @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:96px}}
     @media(max-height:480px) and (pointer:fine){#bar{bottom:148px}} /* 씨앗 칸이 보이는 PC에서는 안내 글을 가리지 않게 위로 */
     @media(max-width:1000px){.arena #log,.arena #full,.arena #help{display:none}}
-    @media(max-width:620px){.arena #hint{max-width:236px;box-sizing:border-box;white-space:normal;text-align:center}.arena #sound,.arena #version{display:none}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 체력·구르기·막기 표시와 겹치지 않게 */
+    @media(max-width:620px){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #hint{max-width:236px}.arena #sound,.arena #version{display:none}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 체력·구르기·막기 표시와 겹치지 않게 */
   </style>
 </head>
 <body>
@@ -130,6 +131,7 @@
   <div id="feed"></div>
   <div id="cross" hidden></div>
   <div id="lock" hidden></div>
+  <div id="lost" hidden></div>
   <div id="dead" hidden></div>
   <div id="shop" hidden></div>
   <div id="touch" hidden>

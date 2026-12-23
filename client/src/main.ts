@@ -12,7 +12,7 @@ import places from '../../data/places.json';
 import { seeThrough } from '../../shared/move';
 import { aimAt, arrowSpeed, drawn, lead } from '../../shared/combat';
 import { isFriend, killReward, newRecord } from '../../shared/pvp';
-import { type Loot, canEnter, dropOnDeath, pickUp, receive } from '../../shared/drop';
+import { type Drop, type Loot, alive as dropAlive, canEnter, dropOnDeath, mergeLoot, pickUp, receive } from '../../shared/drop';
 import pvpCfg from '../../data/pvp.json';
 import C from '../../data/combat.json';
 import { type Block, type Dock, type PlaceId, arenaLayout, isArena, isFarm, lobbyLayout } from '../../shared/place';
@@ -278,6 +278,7 @@ const setMood = (to: PlaceId) => {
   sky.relight();
 };
 // 다른 장소로: 섬을 새로 짓고, 떠나온 곳으로 가는 부두에 내린다
+let mine: Drop | null = null, thief = ''; // 내가 떨어뜨린 짐, 이미 알려 준 짐
 const enter = (to: PlaceId, from: PlaceId) => {
   place = to;
   view.hold();
@@ -303,6 +304,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
   if (cover) cover.visible = home;
   // PvP 섬에는 봇이 들어온다. 다른 곳은 싸움이 없다
   document.body.classList.toggle('arena', isArena(to));
+  mine = null;
   fight.setPlace(isArena(to) ? to as 'easy' : null, arena.spawns, arena.packs);
   play('stand');
   deadEl.hidden = true;
@@ -1154,6 +1156,29 @@ const aimFor = (cross: boolean): [number, number] => {
   const p = bow ? lead(me, target, speed, cfg.assist.lead) : target;
   return [Math.atan2(p.x - me.x, p.z - me.z), aimAt(Math.hypot(p.x - me.x, p.z - me.z), target.y + C.chest - chest, speed)];
 };
+// 내가 떨어뜨린 짐: 화면 안이면 그 위에, 밖이면 그쪽 가장자리에 거리와 남은 시간을 보여 준다. 봇이 주워 갔으면 그 봇을 가리킨다
+const lostEl = document.getElementById('lost')!, lostAt = new THREE.Vector3();
+const showLost = (on: boolean) => {
+  const t = Date.now() / 1000;
+  const bot = mine?.taken ? fight.bots().find((b) => b.f.id === mine!.taken && b.bag.includes(mine!))?.f : undefined;
+  if (mine && !bot && !dropAlive(mine, t)) {
+    if (!mine.taken) [message, messageLeft] = [ko.lostGone, 3];
+    mine = null;
+  }
+  if (bot && thief !== mine!.id) (thief = mine!.id), ([message, messageLeft] = [`${bot.name}: ${ko.stolen}`, 4]);
+  lostEl.hidden = !on || !mine;
+  if (lostEl.hidden || !mine) return;
+  const at = bot ?? mine, far = Math.hypot(at.x - player.position.x, at.z - player.position.z);
+  lostAt.set(at.x, 2.6, at.z).applyMatrix4(camera.matrixWorldInverse);
+  const behind = lostAt.z > 0, side = Math.sign(lostAt.x) || 1;
+  lostAt.applyMatrix4(camera.projectionMatrix);
+  const x = behind ? side : lostAt.x, edge = Math.abs(x) > cfg.lost.edge;
+  const [W, H] = [document.body.clientWidth, document.body.clientHeight];
+  const px = ((THREE.MathUtils.clamp(x, -cfg.lost.edge, cfg.lost.edge) + 1) / 2) * W, py = edge ? cfg.lost.side * H : THREE.MathUtils.clamp((1 - lostAt.y) / 2, cfg.lost.top, cfg.lost.bottom) * H;
+  const text = `${bot ? `${ko.lostBy} ${bot.name}` : ko.lost} ${Math.round(far)}m${bot ? '' : ` · ${Math.ceil(pvpCfg.dropSeconds - (t - mine.at))}${ko.sec}`}`;
+  setText('lost', edge ? (x < 0 ? `◀ ${text}` : `${text} ▶`) : text);
+  lostEl.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
+};
 // 꾸러미 줍기: 장비는 빈 자리면 바로 입는다
 const lootText = (l: Loot) => [...l.items.map((i) => itemName(i.kind, i.tier)), ...Object.entries(l.goods).map(([k, n]) => `${names[k]} ${n}`), ...(l.money ? [won(l.money)] : [])].join(' · ');
 const takeDrop = (d: Parameters<typeof pickUp>[0]) => {
@@ -1194,10 +1219,15 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if (e.type !== 'kill') return;
   // 노멀·하드의 봇은 입은 장비를 하나씩 반반 확률로 떨어뜨린다(봇 보상은 사람의 절반)
   const bot = fight.fighter(e.to)!;
-  if (bot.bot && (place === 'normal' || place === 'hard') && bot.tier) {
-    const items = (bot.weapon === 'none' ? ['armor'] : [bot.weapon, 'armor']).filter(() => Math.random() < pvpCfg.botRate)
+  if (bot.bot && (place === 'normal' || place === 'hard')) {
+    const items = !bot.tier ? [] : (bot.weapon === 'none' ? ['armor'] : [bot.weapon, 'armor']).filter(() => Math.random() < pvpCfg.botRate)
       .map((kind) => ({ id: 'b', kind: kind as Loot['items'][number]['kind'], tier: bot.tier as 1, slots: [null, null, null] }));
-    if (items.length) fight.addDrop({ id: `${bot.id}${Date.now()}`, x: bot.x, z: bot.z, at: Date.now() / 1000, loot: { items, goods: {}, money: 0 }, taken: null });
+    const mineToo = fight.takeBag(bot.id), loot = mergeLoot([...mineToo.map((d) => d.loot), { items, goods: {}, money: 0 }]);
+    if (items.length || mineToo.length) {
+      const d: Drop = { id: `${mineToo.length ? 'me' : bot.id}${Date.now()}`, x: bot.x, z: bot.z, at: Date.now() / 1000, loot, taken: null };
+      fight.addDrop(d);
+      if (mineToo.length) mine = d;
+    }
   }
   const [from, to] = [fight.fighter(e.from)!, fight.fighter(e.to)!];
   const nameOf = (f: typeof from) => (f.id === 'me' ? ko.me : f.name);
@@ -1210,6 +1240,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
     const d = dropOnDeath(farm, place, fight.me, Date.now() / 1000, `me${Date.now()}`);
     if (d) {
       fight.addDrop(d);
+      mine = d;
       dress();
       [message, messageLeft] = [ko.dropped, 4];
     }
@@ -1298,6 +1329,7 @@ renderer.setAnimationLoop((t) => {
   aimK += (+aiming - aimK) * Math.min(1, 12 * dt);
   crossEl.hidden = !aiming;
   showAssist(isArena(place) && me.alive && !aiming && !voyage);
+  showLost(isArena(place) && !voyage);
   hpEl.hidden = skillsEl.hidden = !isArena(place);
   cooldown('cdRoll', 1 - me.rollCool / C.weapons[me.weapon].roll);
   cooldown('cdGuard', 1 - me.guardCool / C.guard.cooldown);
@@ -1456,7 +1488,7 @@ renderer.setAnimationLoop((t) => {
     : voyage || !fight.me.alive ? ''
     : nearStall() ? ko.hintShop
     : nearDock() === explorer ? ko.hintLands
-    : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}`
+    : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : ''}`
     : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
     : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
     : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
