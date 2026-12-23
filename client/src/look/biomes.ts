@@ -65,29 +65,34 @@ export const farmBoats = (k: Kit, docks: Dock[], names: string[]) => docks.map((
 // 개간 중 밭을 덮은 것: 사막은 마른 흙, 화산섬은 아직 빛나는 용암(식어 가며 어두워진다), 남극은 얼음
 // 갈라진 땅 그림: 화산섬은 검은 겉껍질 사이 틈이 빛나고, 사막은 마른 흙이 갈라져 있다
 const crackTex = (ground: string, crack: string, glow: number) => {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!, r = rng(9);
-  g.fillStyle = ground;
-  g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = crack;
-  g.shadowColor = crack;
-  g.shadowBlur = glow;
-  for (let i = 0; i < 9; i++) {
-    let [x, y] = [r() * 128, r() * 128];
-    g.lineWidth = 1 + r() * 2.5;
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let k = 0; k < 6; k++) g.lineTo(x += (r() - 0.5) * 50, y += (r() - 0.5) * 50);
-    g.stroke();
+  const N = 128, K = 3, r = rng(9), pts = Array.from({ length: K * K }, () => [r(), r()]);
+  const data = new Uint8Array(N * N * 4), [lo, hi] = [C(ground), C(crack)];
+  // 용암은 자리마다 식은 정도가 다르다
+  const heat = (x: number, y: number) => 0.5 + 0.5 * Math.sin((x / N) * Math.PI * 2) * Math.cos((y / N) * Math.PI * 2);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    // 가장 가까운 두 점까지의 거리가 비슷한 곳이 틈이다(마른 진흙처럼 모난 판). 이어 붙여도 맞물린다
+    const [u, v] = [(x / N) * K + Math.sin(y * 0.2) * 0.05, (y / N) * K + Math.sin(x * 0.2) * 0.05];
+    let [d1, d2] = [9, 9];
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const [cx, cy] = [Math.floor(u) + i, Math.floor(v) + j], q = pts[((cy + K) % K) * K + ((cx + K) % K)];
+      const d = Math.hypot(cx + q[0] - u, cy + q[1] - v);
+      if (d < d1) [d1, d2] = [d, d1]; else if (d < d2) d2 = d;
+    }
+    const gap = d2 - d1, k = Math.max(1 - THREE.MathUtils.smoothstep(gap, 0.03, 0.09), glow * Math.exp(-gap * 9)) * (glow ? 0.35 + 0.65 * heat(x, y) : 1);
+    const c = lo.clone().multiplyScalar(0.9 + 0.2 * r()).lerp(hi, k).convertLinearToSRGB();
+    data.set([c.r * 255, c.g * 255, c.b * 255, 255].map((n) => Math.min(255, n)), (y * N + x) * 4);
   }
-  const t = new THREE.CanvasTexture(c);
+  const t = new THREE.DataTexture(data, N, N);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
   return t;
 };
 export const coverMaterial = (id: LandId) => {
   if (id === 'volcano') {
-    const t = crackTex('#16100e', '#ff8a3a', 6);
+    const t = crackTex('#16100e', '#ff7a2a', 0.2);
     return Object.assign(std({ color: '#ffffff', map: t, roughness: 0.9, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 2.2 }), { userData: { fade: 2.2 } });
   }
   if (id === 'polar') return std({ color: '#d6f1ff', roughness: 0.08, transparent: true, opacity: 0.88 });
@@ -99,17 +104,25 @@ const cactusModel = (seed: number) => solid(once(`cactus${seed}`, () => {
   const r = rng(seed);
   const bits: Bit[] = [];
   const ribbed = (rad: number, len: number) => {
-    const g = new THREE.CapsuleGeometry(rad, len, 4, seg(20));
+    const g = new THREE.CapsuleGeometry(rad, len, 4, seg(30));
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 - 0.1 * Math.pow(Math.abs(Math.cos(a * 6)), 3);
+      const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 - 0.16 * Math.pow(Math.abs(Math.cos(a * 5)), 2);
       p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
     }
     g.computeVertexNormals();
     return g;
   };
-  const green = (_x: number, y: number) => C('#3f7a35').lerp(C('#79a84a'), 0.3 + 0.2 * Math.sin(y * 7)).multiplyScalar(0.8 + 0.2 * fbm(y * 4, 2, 2));
+  const green = (_x: number, y: number) => C('#4a6b3c').lerp(C('#8fa766'), 0.35 + 0.3 * fbm(y * 2.5, 2, 3)).lerp(C('#a8905e'), 1 - THREE.MathUtils.smoothstep(y, 0.05, 0.5)).multiplyScalar(0.85 + 0.2 * fbm(y * 9, 5, 2)); // 밑동은 말라 갈색
+  // 세로 골마다 돋은 가시
+  const spines = (rad: number, len: number, x: number, y0: number) => {
+    if (!LITE) for (let j = 0; j < 10; j++) for (let k = 0; k < len / 0.16; k++) {
+      const a = ((j + 0.5) / 10) * Math.PI * 2;
+      bits.push({ g: new THREE.ConeGeometry(0.007, 0.07, 3), c: '#f1e6c4', p: [x + Math.cos(a) * rad, y0 + k * 0.16, Math.sin(a) * rad], r: [Math.sin(a) * 1.4, 0, -Math.cos(a) * 1.4] });
+    }
+  };
   const H = 1.6 + r() * 0.9;
+  spines(0.2, H, 0, 0.2);
   bits.push({ g: ribbed(0.2, H), c: green, p: [0, H / 2 + 0.1, 0] });
   for (const s of [-1, 1]) {
     if (r() < 0.25) continue;
