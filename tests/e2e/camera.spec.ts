@@ -79,3 +79,31 @@ test('PvP 섬에서 기둥이 바로 뒤에 있어도 시점 각도와 거리가
   expect(v.up).toBeLessThan(3.6); // 예전에는 머리 위로 올라가거나 1.2m까지 붙었다
   expect(v.back).toBeGreaterThan(4.5);
 });
+
+test('로비 건물 문 앞에서 돌아서도 카메라가 지붕에 막히지 않고, 건물이 비쳐 보였다가 돌아온다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.evaluate(() => (window as any).game.go('lobby'));
+  const look = (id: string, away: boolean) => page.evaluate(([id, away]) => {
+    const g = (window as any).game, d = g.doors().find((x: any) => x.id === id);
+    g.player.position.set(d.x, 0, d.z);
+    // 상점은 섬 안쪽을 보고 서 있다. away면 상점을 등진다
+    g.turn.yaw = Math.atan2(d.x, d.z) + (away ? 0 : Math.PI);
+  }, [id, away] as const);
+  const view = () => page.evaluate(() => {
+    const g = (window as any).game, c = g.camera.position, p = g.player.position;
+    let ghost = false;
+    g.scene.traverse((o: any) => (ghost ||= !!o.userData.ghost && o.material === o.userData.ghost));
+    return { up: c.y, gap: Math.hypot(c.x - p.x, c.z - p.z), ghost };
+  });
+  for (const id of ['shop', 'smith', 'bank', 'skin']) {
+    await look(id, true);
+    await expect.poll(async () => (await view()).ghost, { timeout: 30_000 }).toBe(true);
+    const v = await view();
+    expect(v.up).toBeLessThan(3.6);
+    expect(v.gap).toBeGreaterThan(4);
+    await look(id, false);
+    await expect.poll(async () => (await view()).ghost, { timeout: 30_000 }).toBe(false);
+  }
+});

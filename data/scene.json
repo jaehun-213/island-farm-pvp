@@ -22,14 +22,12 @@
     "pitchMax": 1.2,
     "zoomMin": 0.6,
     "zoomMax": 1.7,
-    "near": 1.2,
-    "liftStep": 0.1,
     "radius": 0.45,
-    "liftSpeed": 6,
     "floor": 0.5,
     "seaAngle": 0.45,
     "seaSpeed": 3,
     "ghost": 0.22,
+    "ghostHouse": 0.1,
     "ghostSpeed": 10
   },
   "light": {
