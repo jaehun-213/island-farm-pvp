@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LITE, std } from './lite';
 import look from '../../../data/look.json';
 import palette from '../../../data/palette.json';
-import { bushModel, hutModel, beachBits, boatModel } from './props';
+import { bushModel, hutModel, beachBits } from './props';
 import { fbm, join, noise2, paint, rng, shared, solid, windGLSL, type Bit } from './common';
 
 const B = look.beach;
@@ -54,13 +54,13 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry; float wet;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry; uniform vec3 uSandLo, uSandHi, uFieldLo, uFieldHi; float wet;')
       .replace('#include <color_fragment>', `
         vec2 q = vWP.xz; float dEdge = texture2D(uLand, q / uLandSize + 0.5).g;
         vec4 n1 = texture2D(uPattern, q * 0.11), n2 = texture2D(uPattern, q * 0.53), n3 = texture2D(uPattern, q * 1.9);
-        vec3 sand = mix(vec3(0.78, 0.53, 0.25), vec3(0.98, 0.75, 0.42), n1.a * 0.6 + n2.a * 0.5);
+        vec3 sand = mix(uSandLo, uSandHi, n1.a * 0.6 + n2.a * 0.5);
         sand *= 0.88 + 0.24 * n3.a;
-        vec3 soilG = mix(vec3(0.07, 0.17, 0.025), vec3(0.17, 0.30, 0.05), n2.a);
+        vec3 soilG = mix(uFieldLo, uFieldHi, n2.a);
         soilG = mix(soilG, vec3(0.16, 0.12, 0.05) * (0.8 + 0.4 * n1.a), uDry);
         float gm = 1.0 - smoothstep(0.35, 0.72, dEdge + (n2.a - 0.5) * 0.7);
         vec3 c = mix(sand, soilG, gm);
@@ -399,6 +399,13 @@ const makePalm = (seed: number, H: number, lean: number) => {
 // 먼 섬: 산 모양 땅을 수평선에 세운다. 안개가 섞여 멀어 보인다
 export const createFarIslands = (scene: THREE.Scene, detail: number) => {
   const mat = std({ vertexColors: true, roughness: 1 });
+  // 땅마다 먼 섬 색도 바꾼다: 사막은 누렇게, 화산섬은 검게, 남극은 눈 덮인 산
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, shared);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFarY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFarY = position.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFarY; uniform vec3 uFarTint; uniform float uFarSnow;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * uFarTint, vec3(0.9, 0.94, 1.0), uFarSnow * smoothstep(0.5, 5.0, vFarY));');
+  };
   const make = (x: number, z: number, R: number, H: number, seed: number) => {
     const N = Math.round(110 * detail);
     const g = new THREE.PlaneGeometry(R * 2, R * 2, N, N).rotateX(-Math.PI / 2);
@@ -434,13 +441,11 @@ export const createFarIslands = (scene: THREE.Scene, detail: number) => {
 };
 
 // 내 섬 소품: 야자수·바위·오두막·덤불·나무배. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
-export const homeDecor: Decor = ({ h, put, rock, palm, bush, shape }) => {
+export const homeDecor: Decor = ({ h, put, rock, palm, bush }) => {
   ([[-h - 1.35, -h - 1.1, 0, 0.4], [h + 0.35, -h - 2.7, 2, 2.6], [h + 4.4, -h - 1.0, 1, 0.9], [h + 3.9, -h - 3.6, 0, 2.2]] as const).forEach(([x, z, k, ry]) => palm(x, z, k, ry));
-  for (const [x, z, s] of [[h + 0.3, -h - 2.0, 0.3], [h + 4.9, -h - 2.2, 0.55], [h + 5.4, -h - 1.4, 0.32], [-h - 2.6, -h - 1.6, 0.55], [-h - 3.2, -h - 0.9, 0.3], [-h - 1.5, h * 0.3, 0.3], [-h - 1.9, h * 0.3 + 0.4, 0.17], [h + 1.9, h * 0.4, 0.4], [h + 7.6, -h - 6.4, 1.1], [h + 1.0, -h - 7.2, 0.75], [h + 9.0, -h - 5.6, 0.6], [-h - 6, -h - 5.5, 1.3], [-h - 7.3, -h - 4.7, 0.7], [h * 0.3, -h - 2.3, 0.16], [-h * 0.5, -h - 1.35, 0.1]]) rock(x, z, s);
+  for (const [x, z, s] of [[h + 0.3, -h - 2.0, 0.3], [h + 4.9, -h - 2.2, 0.55], [h + 5.4, -h - 1.4, 0.32], [-h - 2.6, -h - 1.6, 0.55], [-h - 3.2, -h - 0.9, 0.3], [-h - 1.5, h * 0.3, 0.3], [-h - 1.9, h * 0.3 + 0.4, 0.17], [h + 2.7, -h * 0.3, 0.4], [h + 7.6, -h - 6.4, 1.1], [h + 1.0, -h - 7.2, 0.75], [h + 9.0, -h - 5.6, 0.6], [-h - 6, -h - 5.5, 1.3], [-h - 7.3, -h - 4.7, 0.7], [h * 0.3, -h - 2.3, 0.16], [-h * 0.5, -h - 1.35, 0.1]]) rock(x, z, s);
   const hut = put(hutModel(), h + 2.35, -h - 1.75, -0.32);
-  [[h + 0.95, -h - 1.5, 0.9], [h + 3.7, -h - 0.75, 0.8], [h + 3.95, -h - 1.6, 1.05], [-h - 0.75, -h - 1.55, 0.85], [-h - 1.95, -h - 0.55, 0.7], [h + 1.0, h * 0.2, 0.6], [h + 0.9, -h - 3.3, 0.8]].forEach(([x, z, s], i) => bush(x, z, s, i));
-  const [bx, bz] = [-h - 1.75, h * 0.02 - 0.3];
-  const boat = put(boatModel(), bx, bz, 0.5, 1, shape.height(bx, bz) + 0.12);
-  boat.rotation.z = 0.12;
-  return { blockers: [hut], boats: [boat] };
+  // 나룻배·탐험선은 모든 밭 섬이 같이 쓰는 farmBoats(biomes.ts)가 놓는다
+  [[h + 0.95, -h - 1.5, 0.9], [h + 3.7, -h - 0.75, 0.8], [h + 3.95, -h - 1.6, 1.05], [-h - 0.75, -h - 1.55, 0.85], [-h - 1.95, -h - 0.55, 0.7], [h + 1.0, -h * 0.3, 0.6], [h + 0.9, -h - 3.3, 0.8]].forEach(([x, z, s], i) => bush(x, z, s, i));
+  return { blockers: [hut] };
 };

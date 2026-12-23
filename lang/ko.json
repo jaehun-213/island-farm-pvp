@@ -2,7 +2,7 @@
   "title": "Island Stakes",
   "version": "버전",
   "fps": "FPS",
-  "help": "WASD 이동 · Space 점프 · Shift 구르기 · E 심기/수확/상점/배 타기 · R 갈아엎기 · 1·2·3 씨앗 · F 낚시 · PvP: 왼쪽 클릭 공격, 오른쪽 누르고 있으면 활 조준 · 화면 클릭 후 마우스로 시점 회전(Esc 풀기)",
+  "help": "WASD 이동 · Space 점프 · Shift 구르기 · E 심기/수확/상점/배 타기(왼쪽 배 로비, 오른쪽 탐험선 다른 땅) · R 갈아엎기 · 1·2·3 씨앗 · F 낚시 · PvP: 왼쪽 클릭 공격, 오른쪽 누르고 있으면 활 조준 · 화면 클릭 후 마우스로 시점 회전(Esc 풀기)",
   "money": "돈",
   "won": "원",
   "seed": "씨앗",
@@ -10,7 +10,16 @@
   "crops": {
     "wheat": "밀",
     "carrot": "당근",
-    "pumpkin": "호박"
+    "pumpkin": "호박",
+    "date": "대추야자",
+    "cactus": "선인장 열매",
+    "melon": "수박",
+    "pepper": "고추",
+    "yam": "화산 고구마",
+    "dragon": "용과",
+    "berry": "얼음딸기",
+    "cabbage": "눈꽃배추",
+    "iceflower": "빙하꽃"
   },
   "hintHarvest": "E: 수확",
   "hintGrowing": "자라는 중",
@@ -67,7 +76,10 @@
     "lobby": "로비 섬",
     "easy": "PvP 이지",
     "normal": "PvP 노멀",
-    "hard": "PvP 하드"
+    "hard": "PvP 하드",
+    "desert": "사막",
+    "volcano": "화산섬",
+    "polar": "남극"
   },
   "buildings": {
     "shop": "상점",
@@ -115,5 +127,29 @@
   "picked": "주웠다",
   "sellOne": "팔기",
   "bagSide": "가진 것 맡기기",
-  "storeSide": "은행·보관함에서 찾기"
+  "storeSide": "은행·보관함에서 찾기",
+  "lands": "다른 땅",
+  "hintLands": "E: 탐험선 · 다른 땅으로",
+  "landsOpen": "갈 수 있는 땅",
+  "landsNew": "새 땅 열기",
+  "go": "가기",
+  "here": "지금 여기",
+  "open": "열기",
+  "landNeed": "땅",
+  "pay": "낼 돈",
+  "give": "낼 것",
+  "landsAbout": {
+    "home": "작은 열대 무인도",
+    "desert": "모래 언덕과 오아시스",
+    "volcano": "검은 모래와 용암",
+    "polar": "빙하와 이글루"
+  },
+  "clearing": {
+    "desert": "우물 파는 중",
+    "volcano": "용암 식는 중",
+    "polar": "얼음 녹는 중"
+  },
+  "opened": "땅을 열었어요",
+  "landMax": "최고 단계",
+  "now": "지금"
 }

@@ -6,7 +6,7 @@ import { join, paint, rng, solid, type Bit } from './common';
 import places from '../../../data/places.json';
 import type { Dock, PlaceId, Ruin, lobbyLayout } from '../../../shared/place';
 
-const flagColor: Record<PlaceId, string> = { home: '#f2c14e', lobby: '#f2c14e', easy: '#4fbf6a', normal: '#f08a24', hard: '#d9503c' };
+const flagColor: Record<PlaceId, string> = { home: '#f2c14e', lobby: '#f2c14e', easy: '#4fbf6a', normal: '#f08a24', hard: '#d9503c', desert: '#f2c14e', volcano: '#f2c14e', polar: '#f2c14e' };
 const faceAngle: Record<string, number> = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 };
 
 // 부두는 걷는 땅 끝에서 바다 쪽으로 뻗는다. 매어 둔 배가 떠나는 배가 된다

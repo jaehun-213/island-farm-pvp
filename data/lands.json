@@ -1,0 +1,6 @@
+{
+  "home": { "expandCosts": [500, 1500, 4000] },
+  "desert": { "need": { "land": 3, "money": 30000, "give": {} }, "openSeconds": 300, "expandCosts": [8000, 20000, 50000] },
+  "volcano": { "need": { "land": 3, "money": 300000, "give": { "melon": 30 } }, "openSeconds": 900, "expandCosts": [60000, 150000, 400000] },
+  "polar": { "need": { "land": 3, "money": 1500000, "give": { "goldfish": 1 } }, "openSeconds": 1800, "expandCosts": [400000, 1000000, 2500000], "endless": 2 }
+}

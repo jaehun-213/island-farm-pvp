@@ -11,6 +11,13 @@ export const shared = {
   uPlayer: { value: new THREE.Vector3() },
   uTint: { value: new THREE.Color(1, 1, 1) }, // 장소 분위기: PvP 섬은 하늘과 바다를 어둡고 붉게
   uDry: { value: 0 }, // 풀이 마른 정도(하드로 갈수록)
+  // 땅 색: 모래(바깥)와 풀밭 자리(안쪽). 사막·화산섬·남극은 장소 분위기에서 바꾼다
+  uSandLo: { value: new THREE.Color().fromArray(look.ground.sand[0]) },
+  uSandHi: { value: new THREE.Color().fromArray(look.ground.sand[1]) },
+  uFieldLo: { value: new THREE.Color().fromArray(look.ground.field[0]) },
+  uFieldHi: { value: new THREE.Color().fromArray(look.ground.field[1]) },
+  uFarTint: { value: new THREE.Color(1, 1, 1) }, // 먼 섬 색
+  uFarSnow: { value: 0 }, // 먼 섬이 눈에 덮인 정도(남극)
 };
 
 // 하늘색: 해와의 각도, 높이로 계산한다. 물 반사와 먼 안개도 같은 식을 쓴다

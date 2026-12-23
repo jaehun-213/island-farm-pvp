@@ -1,0 +1,345 @@
+import * as THREE from 'three';
+import { LITE, seg, std } from './lite';
+import type { Decor, Kit } from './land';
+import { boatModel } from './props';
+import { deadTree, brazierModel } from './lobby';
+import { fbm, join, paint, rng, solid, type Bit } from './common';
+import type { LandId } from '../../../shared/lands';
+
+// 다른 땅(사막·화산섬·남극)의 소품과 밭 섬 공용 배. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
+const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
+const main = paint({ side: THREE.DoubleSide });
+const cache = new Map<string, THREE.BufferGeometry>();
+const once = (key: string, make: () => Bit[]) => {
+  if (!cache.has(key)) cache.set(key, join(make()));
+  return cache.get(key)!;
+};
+const cyl = (a: number, b: number, h: number, s = 10) => new THREE.CylinderGeometry(a, b, h, seg(s));
+
+// 같은 소품을 땅 색에 맞게 물들인다(바위 → 사암·현무암, 덤불 → 마른 덤불)
+const tints = new Map<string, THREE.Material>();
+const tint = (o: THREE.Object3D, color: string) => {
+  const m = o as THREE.Mesh;
+  const base = m.material as THREE.MeshStandardMaterial;
+  const key = base.uuid + color;
+  if (!tints.has(key)) {
+    const t = base.clone();
+    t.color = new THREE.Color(color);
+    t.onBeforeCompile = base.onBeforeCompile;
+    t.customProgramCacheKey = base.customProgramCacheKey;
+    tints.set(key, t);
+  }
+  m.material = tints.get(key)!;
+  return o;
+};
+
+// 돛대와 돛: 탐험선(오른쪽 배)을 왼쪽 나룻배와 다르게 보이게 한다
+export const mastModel = () => solid(once('mast', () => {
+  const sail = new THREE.PlaneGeometry(0.9, 1.25, 6, 8);
+  const p = sail.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / 1.25 + 0.5, s = p.getX(i) / 0.9 + 0.5;
+    p.setXYZ(i, s * 0.9 * (1 - t * 0.85), p.getY(i), Math.sin(s * Math.PI) * 0.16 * (1 - t * 0.5));
+  }
+  sail.computeVertexNormals();
+  return [
+    { g: cyl(0.025, 0.035, 2.0, 8), c: '#6f4a2c', p: [0.05, 1.25, 0] },
+    { g: sail, c: (_x, y) => (Math.floor((y - 0.5) * 5) % 2 ? C('#fff3dc') : C('#e7563f')), p: [0.08, 1.3, 0], sway: (_x, y) => 0.02 * Math.max(0, y - 0.6) },
+    { g: new THREE.PlaneGeometry(0.34, 0.18), c: '#ffd76a', p: [0.22, 2.22, 0], sway: 0.05 },
+  ];
+}), main);
+
+// 밭 섬의 배 두 척: 왼쪽 나룻배(로비로), 오른쪽 탐험선(다른 땅으로)
+export const farmBoats = ({ h, put, shape }: Kit) => {
+  const [bx, bz] = [-h - 1.75, h * 0.02 - 0.3];
+  const boat = put(boatModel(), bx, bz, 0.5, 1, shape.height(bx, bz) + 0.12);
+  boat.rotation.z = 0.12;
+  const [ex, ez] = [h + 1.75, h * 0.5 + 0.3];
+  const ship = new THREE.Group();
+  ship.add(boatModel(), mastModel());
+  put(ship, ex, ez, Math.PI - 0.45, 1, shape.height(ex, ez) + 0.12);
+  ship.rotation.z = -0.1;
+  return [boat, ship];
+};
+
+// 개간 중 밭을 덮은 것: 사막은 마른 흙, 화산섬은 아직 빛나는 용암(식어 가며 어두워진다), 남극은 얼음
+// 갈라진 땅 그림: 화산섬은 검은 겉껍질 사이 틈이 빛나고, 사막은 마른 흙이 갈라져 있다
+const crackTex = (ground: string, crack: string, glow: number) => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!, r = rng(9);
+  g.fillStyle = ground;
+  g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = crack;
+  g.shadowColor = crack;
+  g.shadowBlur = glow;
+  for (let i = 0; i < 9; i++) {
+    let [x, y] = [r() * 128, r() * 128];
+    g.lineWidth = 1 + r() * 2.5;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 6; k++) g.lineTo(x += (r() - 0.5) * 50, y += (r() - 0.5) * 50);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+};
+export const coverMaterial = (id: LandId) => {
+  if (id === 'volcano') {
+    const t = crackTex('#16100e', '#ff8a3a', 6);
+    return Object.assign(std({ color: '#ffffff', map: t, roughness: 0.9, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 2.2 }), { userData: { fade: 2.2 } });
+  }
+  if (id === 'polar') return std({ color: '#d6f1ff', roughness: 0.08, transparent: true, opacity: 0.88 });
+  return std({ color: '#ffffff', map: crackTex('#cfa774', '#6e4a2a', 0), roughness: 1 }); // 갈라진 마른 흙
+};
+
+// 선인장(사와로): 세로 홈이 팬 몸통과 위로 꺾인 팔
+const cactusModel = (seed: number) => solid(once(`cactus${seed}`, () => {
+  const r = rng(seed);
+  const bits: Bit[] = [];
+  const ribbed = (rad: number, len: number) => {
+    const g = new THREE.CapsuleGeometry(rad, len, 4, seg(20));
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 - 0.1 * Math.pow(Math.abs(Math.cos(a * 6)), 3);
+      p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  const green = (_x: number, y: number) => C('#3f7a35').lerp(C('#79a84a'), 0.3 + 0.2 * Math.sin(y * 7)).multiplyScalar(0.8 + 0.2 * fbm(y * 4, 2, 2));
+  const H = 1.6 + r() * 0.9;
+  bits.push({ g: ribbed(0.2, H), c: green, p: [0, H / 2 + 0.1, 0] });
+  for (const s of [-1, 1]) {
+    if (r() < 0.25) continue;
+    const y = H * (0.35 + r() * 0.3), up = 0.4 + r() * 0.5;
+    bits.push({ g: ribbed(0.12, 0.3), c: green, p: [s * 0.3, y, 0], r: [0, 0, Math.PI / 2] });
+    bits.push({ g: ribbed(0.12, up), c: green, p: [s * 0.46, y + up / 2 + 0.05, 0] });
+  }
+  return bits;
+}), main);
+
+// 천막: 줄무늬 천을 기둥에 씌운 사막 쉼터(카메라가 피해 가는 물체)
+const tentModel = () => {
+  const g = new THREE.Group();
+  const cloth = new THREE.ConeGeometry(1.6, 1.7, seg(8), 4, true);
+  const p = cloth.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i);
+    const sag = 1 - 0.08 * Math.pow(Math.abs(Math.sin(a * 4)), 2) * (0.85 - y / 1.7);
+    p.setXYZ(i, p.getX(i) * sag, y, p.getZ(i) * sag);
+  }
+  cloth.computeVertexNormals();
+  g.add(solid(join([
+    { g: cloth, c: (x, _y, z) => (Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 4)) % 2 ? C('#e8d2a6') : C('#c0503a')), p: [0, 0.95, 0] },
+    { g: cyl(0.04, 0.05, 2.1, 6), c: '#6f4a2c', p: [0, 1.05, 0] },
+    { g: new THREE.CircleGeometry(0.5, seg(10), -0.6, 1.2).rotateY(Math.PI / 2), c: '#3a2a20', p: [1.3, 0.25, 0], r: [0, 0, 0.5] },
+    ...[0, 1, 2, 3].map((i): Bit => ({ g: cyl(0.02, 0.02, 0.9, 5), c: '#8a6a4a', p: [Math.cos(i * 1.57 + 0.78) * 1.8, 0.3, Math.sin(i * 1.57 + 0.78) * 1.8], r: [Math.sin(i * 1.57 + 0.78) * 0.9, 0, -Math.cos(i * 1.57 + 0.78) * 0.9] })),
+  ]), main));
+  return g;
+};
+
+// 우물: 돌 테두리와 나무 지붕, 도르래와 두레박
+const wellModel = () => solid(once('well', () => {
+  const r = rng(12);
+  const bits: Bit[] = [];
+  for (let i = 0; i < 14; i++) for (let row = 0; row < 3; row++) {
+    const a = (i + row * 0.5) / 14 * Math.PI * 2;
+    bits.push({ g: new THREE.IcosahedronGeometry(1, LITE ? 0 : 1), c: C('#b9a07a').lerp(C('#7d6a52'), r()), s: [0.2, 0.14, 0.17], p: [Math.cos(a) * 0.62, 0.12 + row * 0.22, Math.sin(a) * 0.62], r: [r(), -a, r()] });
+  }
+  bits.push({ g: new THREE.CircleGeometry(0.5, seg(14)).rotateX(-Math.PI / 2), c: '#1d2a30', p: [0, 0.45, 0] });
+  for (const s of [-1, 1]) bits.push({ g: cyl(0.05, 0.06, 1.7, 6), c: '#6f4a2c', p: [s * 0.7, 0.95, 0] });
+  bits.push({ g: cyl(0.04, 0.04, 1.5, 6), c: '#8a6038', p: [0, 1.5, 0], r: [0, 0, Math.PI / 2] });
+  for (const s of [-1, 1]) bits.push({ g: new THREE.BoxGeometry(1.8, 0.05, 0.75), c: '#9a6a3a', p: [0, 1.9, s * 0.3], r: [s * 0.55, 0, 0] });
+  bits.push({ g: cyl(0.008, 0.008, 0.8, 4), c: '#d8c39a', p: [0, 1.1, 0] });
+  bits.push({ g: cyl(0.11, 0.09, 0.18, 10), c: '#7a5232', p: [0, 0.68, 0] });
+  return bits;
+}), main);
+
+// 모래 언덕·눈 더미: 낮고 넓게 부푼 둔덕
+const moundModel = (color: string, seed: number) => solid(once(`mound${color}${seed}`, () => {
+  const g = new THREE.SphereGeometry(1, seg(24), seg(12), 0, Math.PI * 2, 0, Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [x, z] = [p.getX(i), p.getZ(i)];
+    p.setY(i, p.getY(i) * (0.85 + 0.3 * fbm(x * 2 + seed, z * 2, 3)));
+  }
+  g.computeVertexNormals();
+  return [{ g, c: (x, y, z) => C(color).multiplyScalar(0.86 + 0.14 * y + 0.06 * fbm(x * 5, z * 5, 2)) }];
+}), paint({ roughness: 0.95 }));
+
+// 얼음덩이: 깎인 면이 있는 반투명한 푸른 얼음
+const iceMat = std({ vertexColors: true, roughness: 0.12, metalness: 0.05 });
+const iceModel = (seed: number) => solid(once(`ice${seed}`, () => {
+  const r = rng(seed);
+  const g = new THREE.IcosahedronGeometry(1, 1);
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  const cuts = Array.from({ length: 7 }, () => new THREE.Vector3(r() - 0.5, r() * 0.8 - 0.2, r() - 0.5).normalize());
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let k = 1;
+    for (const c of cuts) { const d = v.dot(c); if (d > 0.62) k = Math.min(k, 0.62 / d); }
+    v.multiplyScalar(k);
+    p.setXYZ(i, v.x, v.y * (0.8 + r() * 0.3), v.z);
+  }
+  g.computeVertexNormals();
+  return [{ g, c: (_x, y) => C('#7fc8e8').lerp(C('#f2fbff'), THREE.MathUtils.smoothstep(y, -0.6, 0.7)) }];
+}), iceMat);
+
+// 이글루: 눈 벽돌을 쌓은 둥근 집과 낮은 입구
+const iglooModel = () => {
+  const g = new THREE.Group();
+  const dome = new THREE.SphereGeometry(1.35, seg(28), seg(14), 0, Math.PI * 2, 0, Math.PI / 2);
+  const tunnel = new THREE.CylinderGeometry(0.55, 0.55, 0.9, seg(16), 1, true, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2);
+  const block = (x: number, y: number, z: number) => {
+    const a = Math.atan2(z, x), row = Math.floor(y / 0.27);
+    const seam = Math.min(Math.abs(((y / 0.27) % 1) - 0.5) * 2, Math.abs(((a * 5 + row * 0.5) % 1 + 1) % 1 - 0.5) * 2);
+    return C('#f4fbff').lerp(C('#a9cfe4'), THREE.MathUtils.smoothstep(seam, 0.8, 1));
+  };
+  g.add(solid(join([
+    { g: dome, c: block },
+    { g: tunnel, c: (x, y) => block(x * 3, y, 1), p: [1.45, 0, 0] },
+    { g: new THREE.CircleGeometry(0.42, seg(12), 0, Math.PI).rotateY(Math.PI / 2), c: '#1e3240', p: [1.91, 0.02, 0] },
+  ]), paint({ roughness: 0.6, side: THREE.DoubleSide })));
+  return g;
+};
+
+// 화산: 바다에서 솟은 검은 산, 빛나는 분화구와 흘러내린 용암, 피어오르는 연기
+const lavaMat = std({ color: '#ff6a1c', emissive: '#ff4a10', emissiveIntensity: 2.4, roughness: 0.6 });
+const smokeTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!, grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const volcanoModel = () => {
+  const g = new THREE.Group();
+  const H = 19;
+  // 옆에서 본 산 모양(반지름, 높이)을 돌려 만들고, 울퉁불퉁하게 민다
+  const profile = [[0.1, H - 2.2], [2.4, H - 1.4], [3.2, H], [6, H * 0.78], [10, H * 0.52], [15, H * 0.28], [21, H * 0.1], [26, 0.6], [29, -1.5]];
+  const geo = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), seg(64));
+  const sub = (src: THREE.BufferGeometry) => { // 높이 방향으로 잘게 나눠 울퉁불퉁한 면을 만든다
+    const pts: THREE.Vector2[] = [];
+    for (let i = 0; i < profile.length - 1; i++) for (let k = 0; k < 6; k++) {
+      const t = k / 6, [a, b] = [profile[i], profile[i + 1]];
+      pts.push(new THREE.Vector2(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
+    }
+    pts.push(new THREE.Vector2(...profile[profile.length - 1] as [number, number]));
+    src.dispose();
+    return new THREE.LatheGeometry(pts, seg(72));
+  };
+  const lathe = sub(geo);
+  const p = lathe.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)], r = Math.hypot(x, z);
+    if (r < 3.3) continue;
+    const bump = (fbm(x * 0.15 + 5, z * 0.15 + y * 0.1, 4) - 0.45) * 2.4 * Math.min(1, r / 8);
+    p.setXYZ(i, x + (x / r) * bump, y + bump * 0.5, z + (z / r) * bump);
+  }
+  lathe.computeVertexNormals();
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const streak = Math.pow(Math.abs(Math.sin(Math.atan2(z, x) * 4 + fbm(x * 0.15, z * 0.15, 3) * 3)), 40) * THREE.MathUtils.smoothstep(y, H * 0.25, H * 0.8);
+    const k = C('#221a18').lerp(C('#4e403a'), fbm(x * 0.3, z * 0.3 + y * 0.2, 4)).lerp(C('#ff5a14'), streak).lerp(C('#ff7a2a'), THREE.MathUtils.smoothstep(y, H - 1.2, H - 0.4) * 0.9);
+    col.set([k.r, k.g, k.b], i * 3);
+  }
+  lathe.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mountain = new THREE.Mesh(lathe, std({ vertexColors: true, roughness: 0.95 }));
+  mountain.layers.enable(1);
+  g.add(mountain);
+  // 분화구 빛
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(2.5, seg(16)).rotateX(-Math.PI / 2), lavaMat);
+  glow.position.y = H - 1.6;
+  g.add(glow);
+  // 연기: 부드러운 회색 덩어리 여러 개
+  const plume = new THREE.Group();
+  for (let i = 0; i < 9; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: i < 2 ? '#7a5a50' : '#8f8a86', transparent: true, opacity: 0.55 - i * 0.04, depthWrite: false, fog: true }));
+    s.position.set(Math.sin(i * 1.7) * (1 + i * 0.5) + i * 1.2, H + 1 + i * 2.6, Math.cos(i * 2.3) * (1 + i * 0.4));
+    s.scale.setScalar(5 + i * 2.2);
+    plume.add(s);
+  }
+  g.add(plume);
+  return { model: g, plume };
+};
+
+// 용암 웅덩이: 해변 바깥쪽에 빛나는 갈라진 자국
+const lavaPool = (seed: number) => {
+  const r = rng(seed);
+  const shape = new THREE.Shape();
+  const n = 9;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2, d = 0.5 + r() * 0.5;
+    if (i === 0) shape.moveTo(Math.cos(a) * d, Math.sin(a) * d); else shape.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), lavaMat);
+  m.layers.enable(1);
+  return m;
+};
+
+// 물에 잠기지 않은 땅인지(바닥 높이가 물보다 margin 넘게 높다)
+const dry = (k: Kit, x: number, z: number, margin: number) => k.shape.height(x, z) > k.level + margin;
+
+const desert: Decor = (k) => {
+  const { h, put, rock, palm, bush } = k;
+  const r = rng(21);
+  // 오아시스 야자수와 사암 바위, 선인장, 마른 덤불, 모래 언덕
+  ([[-h - 1.35, -h - 1.1, 0, 0.4], [h + 4.0, -h - 1.2, 1, 0.9], [-h - 2.6, h + 1.6, 2, 2.2]] as const).forEach(([x, z, kind, ry]) => palm(x, z, kind, ry));
+  for (const [x, z, s] of [[h + 0.6, -h - 2.4, 0.5], [h + 5.0, -h - 2.6, 0.8], [-h - 3.0, -h - 1.4, 0.6], [h + 1.9, h + 1.9, 0.45], [-h - 6.5, -h - 4.2, 1.4], [h + 8, -h - 6, 1.2], [h * 0.3, -h - 2.4, 0.2]]) tint(rock(x, z, s), '#ffc890');
+  for (let i = 0; i < 9; i++) {
+    const a = r() * Math.PI * 2, d = h + 1.8 + r() * 2.6;
+    const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
+    if (x > h && Math.abs(z - (h * 0.5 + 0.3)) < 2.5) continue; // 탐험선 앞은 비운다
+    if ((x < -h && Math.abs(z) < 2) || !dry(k, x, z, 0.2)) continue; // 나룻배 앞, 물속
+    put(cactusModel(i % 4), x, z, r() * 6, 0.8 + r() * 0.4);
+  }
+  [[h + 0.9, -h - 1.5, 0.8], [-h - 0.8, -h - 1.6, 0.7], [h + 1.2, -h * 0.2, 0.6]].forEach(([x, z, s], i) => tint(bush(x, z, s, i), '#c8a65a'));
+  for (const [x, z, s] of [[h + 9, h * 0.5 + 5, 4], [-h - 8, h + 6, 5], [h + 3, -h - 9, 3.5]]) put(moundModel('#e8c18a', x), x, z, r() * 6, s, k.shape.height(x, z) - 0.6);
+  const tent = put(tentModel(), h + 2.4, -h - 1.9, -0.4);
+  put(wellModel(), -h - 1.6, h + 1.4, 0.3);
+  return { blockers: [tent] };
+};
+
+const volcano: Decor = (k) => {
+  const { h, put, rock } = k;
+  const r = rng(31);
+  for (const [x, z, s] of [[h + 0.4, -h - 2.4, 0.6], [h + 4.6, -h - 1.4, 0.9], [-h - 2.8, -h - 1.4, 0.7], [-h - 1.6, h * 0.6 + 1.5, 0.4], [h + 1.9, h + 2, 0.5], [-h - 6, -h - 5.4, 1.5], [h + 7.4, -h - 6.4, 1.3], [h * 0.4, -h - 2.4, 0.22]]) tint(rock(x, z, s, 1.3), '#4a3e3c');
+  for (let i = 0; i < 7; i++) {
+    const a = r() * Math.PI * 2, d = h + 2 + r() * 2.5;
+    const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
+    if ((x > h && Math.abs(z - (h * 0.5 + 0.3)) < 2.5) || (x < -h && Math.abs(z) < 2)) continue;
+    if (dry(k, x, z, 0)) put(deadTree(i + 40), x, z, r() * 6, 0.7 + r() * 0.4);
+  }
+  for (let i = 0, n = 0; i < 60 && n < 5; i++) { // 용암 웅덩이는 물에 잠기지 않은 해변에만
+    const a = r() * Math.PI * 2, d = h + 1 + r() * 2;
+    const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
+    if (dry(k, x, z, 0.25) && !(x > h && Math.abs(z - (h * 0.5 + 0.3)) < 2.5) && !(x < -h && Math.abs(z) < 2)) put(lavaPool(i), x, z, r() * 6, 0.6 + r() * 0.5, k.shape.height(x, z) + 0.02), n++;
+  }
+  const { model, flame } = brazierModel();
+  put(model, -h - 0.9, -h - 1.9, 0);
+  const { model: mountain, plume } = volcanoModel();
+  mountain.position.set(h + 30, 0, -h - 38);
+  k.group.add(mountain);
+  return { flames: [flame, plume], smoke: [new THREE.Vector3(h + 30, 17, -h - 38)] };
+};
+
+const polar: Decor = (k) => {
+  const { h, put } = k;
+  const r = rng(41);
+  // 해변의 얼음덩이와 눈 더미, 바다에 뜬 빙산
+  for (const [x, z, s] of [[h + 0.5, -h - 2.2, 0.5], [h + 4.6, -h - 1.6, 0.8], [-h - 2.8, -h - 1.4, 0.6], [-h - 1.5, h * 0.6 + 1.4, 0.4], [h + 1.8, h + 1.9, 0.45], [h * 0.3, -h - 2.3, 0.22], [-h * 0.5, -h - 1.4, 0.15]])
+    put(iceModel(Math.round(x * 10)), x, z, r() * 6, s, k.shape.height(x, z) + s * 0.3);
+  for (const [x, z, s] of [[h + 2.4, h + 0.4, 1.1], [-h - 2.6, -h - 2.6, 1.4], [h + 6, -h - 3.4, 1.6], [-h - 4, h + 2.6, 1.2], [-h - 1.2, -h - 3.6, 0.9]]) put(moundModel('#f4faff', x), x, z, r() * 6, s, k.shape.height(x, z) - 0.15);
+  for (const [x, z, s] of [[h + 16, -h - 12, 4.5], [-h - 18, -h - 8, 6], [h + 7, h + 17, 3.2], [-h - 10, h + 20, 5], [h + 26, h * 0.5, 3.8]]) put(iceModel(Math.round(s * 7)), x, z, r() * 6, s, -0.6);
+  const igloo = put(iglooModel(), h + 2.4, -h - 1.8, -0.5);
+  return { blockers: [igloo] };
+};
+
+export const biomeDecor = (id: LandId): Decor => ({ desert, volcano, polar } as Record<LandId, Decor>)[id];
