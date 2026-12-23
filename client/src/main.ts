@@ -814,9 +814,29 @@ const dust = (i: number) => {
   puffs.burst({ at: new THREE.Vector3(coords[i][0], 0.08, coords[i][1]), count: 26, color: '#8a5a36', size: 0.10, speed: 1.0, up: 1.2, life: 0.7, gravity: 4, spread: 0.7 });
 };
 const keys = new Set<string>();
+// 다 자랐으면 거두고, 비었으면 고른 씨앗을 심는다
+const work = (i: number) => {
+  if (harvest(farm, i, Date.now(), here)) {
+    save();
+    sound.harvest();
+    const crop = field().tiles[i]!.crop;
+    did('harvest');
+    if (crop === 'iceflower') did('iceflower');
+    play('harvest', cropPrize(crop));
+    const at = new THREE.Vector3(coords[i][0], 0.35, coords[i][1]);
+    puffs.burst({ at, count: 34, color: crops[crop].color, size: 0.075, speed: 1.5, up: 2.6, life: 0.85, gravity: 6, spread: 0.6 });
+    puffs.burst({ at, count: 14, color: '#8fcf4f', size: 0.06, speed: 1.2, up: 2.0, life: 0.8, gravity: 5, spread: 0.6 });
+  } else if (plant(farm, i, seed, Date.now(), here)) {
+    save();
+    play('plant');
+    dust(i);
+  }
+};
+let worked = -1; // E를 누른 채 마지막으로 지난 칸
 let jumpNext = false, rollNext = false, guardNext = false, rollLeft = 0, guardLeft = 0;
 // 키보드와 화면 버튼이 같은 함수를 부른다
 const press = (code: string) => {
+  if (code === 'KeyE') worked = tileUnder();
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
   if (voyage || !fight.me.alive) return;
   if (code === 'Space' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
@@ -840,21 +860,8 @@ const press = (code: string) => {
   const digit = cropIds[+code.replace('Digit', '') - 1];
   if (digit) seed = digit;
   else if (i < 0) return;
-  else if (code === 'KeyE' && harvest(farm, i, Date.now(), here)) {
-    save();
-    sound.harvest();
-    const crop = field().tiles[i]!.crop;
-    did('harvest');
-    if (crop === 'iceflower') did('iceflower');
-    play('harvest', cropPrize(crop));
-    const at = new THREE.Vector3(coords[i][0], 0.35, coords[i][1]);
-    puffs.burst({ at, count: 34, color: crops[crop].color, size: 0.075, speed: 1.5, up: 2.6, life: 0.85, gravity: 6, spread: 0.6 });
-    puffs.burst({ at, count: 14, color: '#8fcf4f', size: 0.06, speed: 1.2, up: 2.0, life: 0.8, gravity: 5, spread: 0.6 });
-  } else if (code === 'KeyE' && plant(farm, i, seed, Date.now(), here)) {
-    save();
-    play('plant');
-    dust(i);
-  } else if (code === 'KeyR' && plow(farm, i, here)) {
+  else if (code === 'KeyE') work(i);
+  else if (code === 'KeyR' && plow(farm, i, here)) {
     save();
     play('plow');
     dust(i);
@@ -891,13 +898,17 @@ padEl.addEventListener('pointermove', (e) => padEl.hasPointerCapture(e.pointerId
 padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
 document.querySelectorAll<HTMLButtonElement>('#buttons button').forEach((b) => {
-  const code = b.dataset.code!;
+  let finger = -1;
+  const code = b.dataset.code!, hold = code === 'Attack' || code === 'KeyE';
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (code === 'Attack') keys.add(code); // 누르고 있는 동안 이어 베기, 활은 당기기
-    else press(code);
+    finger = e.pointerId;
+    if (hold) keys.add(code); // 누르고 있는 동안 이어 베기, 활은 당기기, 밭은 이어서 일하기
+    if (code !== 'Attack') press(code);
   });
-  if (code === 'Attack') for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, () => keys.delete(code));
+  // 버튼이 창에 가려 사라져도 뗀 것을 놓치지 않게 창 전체에서도 듣는다
+  if (hold) for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, () => keys.delete(code));
+  if (code === 'KeyE') for (const end of ['pointerup', 'pointercancel']) addEventListener(end, (e) => (e as PointerEvent).pointerId === finger && keys.delete(code));
 });
 for (const [code, text] of [['Space', ko.jump], ['ShiftLeft', ko.roll], ['KeyQ', ko.guard], ['Attack', ko.attack]]) document.querySelector(`#buttons [data-code=${code}]`)!.textContent = text;
 const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
@@ -1297,6 +1308,8 @@ renderer.setAnimationLoop((t) => {
   // 화면에서 보는 쪽이 앞이 되게 돌린다
   const [sinY, cosY] = [Math.sin(turn.yaw), Math.cos(turn.yaw)];
   const input = { x: side * cosY + ahead * sinY, z: ahead * cosY - side * sinY };
+  // E를 누른 채 걸으면 지나는 칸마다 이어서 거두고 심는다
+  if (move && keys.has('KeyE') && tileUnder() !== worked && (worked = tileUnder()) >= 0) work(worked);
   // 움직임·점프·구르기·공격은 전투 규칙(shared/combat.ts) 하나로 계산한다. 공격은 PvP 섬에서만
   const me = fight.me, fighting = isArena(place) && move > 0 && me.alive;
   const aiming = fighting && me.weapon === 'bow' && keys.has('Mouse2');
