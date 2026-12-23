@@ -1088,12 +1088,11 @@ canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   turn.zoom = THREE.MathUtils.clamp(turn.zoom * Math.exp(e.deltaY * 0.001), cfg.camera.zoomMin, cfg.camera.zoomMax);
 }, { passive: false });
-// 카메라와 캐릭터 사이를 오두막·가판대가 가리면 카메라를 앞으로 당긴다
-// PvP 섬에서는 시점이 흔들리면 싸울 수 없으므로 카메라는 그대로 두고, 가리는 기둥·벽·바위를 비쳐 보이게 한다
-let blockerList: THREE.Object3D[] = [], ruinList: THREE.Object3D[] = [];
+// 카메라와 캐릭터 사이를 건물·기둥·벽·바위가 가리면 카메라는 그대로 두고, 가리는 것을 통째로 비쳐 보이게 한다
+// (카메라를 당기거나 들면 결투 중 시점이 흔들리고, 큰 건물 앞에서는 지붕이나 머리만 보인다)
+let ruinList: THREE.Object3D[] = [];
 const findBoxes = () => {
-  blockerList = isArena(place) ? [] : isFarm(place) ? [stall, ...blockers] : blockers;
-  ruinList = isArena(place) ? blockers : [];
+  ruinList = isFarm(place) ? [stall, ...blockers] : blockers;
 };
 // 비쳐 보이게 하는 재질은 처음 가릴 때 물체마다 하나씩 만든다
 const seeThru = (o: THREE.Mesh, hides: boolean, dt: number) => {
@@ -1101,19 +1100,19 @@ const seeThru = (o: THREE.Mesh, hides: boolean, dt: number) => {
   if (!hides && !u.ghost) return;
   if (!u.ghost) {
     const m = (u.solid = o.material as THREE.Material);
-    u.ghost = Object.assign(m.clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey, transparent: true });
+    u.ghost = Object.assign(m.clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey, transparent: true, depthWrite: false }); // 깊이를 남기면 너머의 물결이 지워진다
   }
-  u.ghost.opacity += ((hides ? cfg.camera.ghost : 1) - u.ghost.opacity) * Math.min(1, cfg.camera.ghostSpeed * dt);
+  u.ghost.opacity += ((hides ? (isArena(place) ? cfg.camera.ghost : cfg.camera.ghostHouse) : 1) - u.ghost.opacity) * Math.min(1, cfg.camera.ghostSpeed * dt);
   o.material = u.ghost.opacity > 0.98 ? u.solid! : u.ghost;
 };
 findBoxes();
 const hitAt = new THREE.Vector3();
-let lift = 0; // 가림 때문에 카메라를 위로 든 각도
 const caster = new THREE.Raycaster();
 const camSide = new THREE.Vector3(), camUp = new THREE.Vector3(), zero = new THREE.Vector3(), from = new THREE.Vector3();
 const pivot = new THREE.Vector3(0, cfg.camera.lookHeight, 0), pivotTo = new THREE.Vector3(), back = new THREE.Vector3();
 // 조준: 오른쪽을 누르고 있으면 화면 가운데(십자선)로 쏜다. 아니면 보는 쪽 가까운 적에게 맞춰 준다(핸드폰은 더 넓게)
 let aimK = 0, hurtLeft = 0, fightTip = 0, stopLeft = 0, trauma = 0;
+const toMe = new THREE.Vector3();
 const ray = new THREE.Raycaster(), ahead = new THREE.Vector3();
 // 자동 조준이 닿는 범위: 보는 쪽(카메라 방향)으로 reach 거리, 좌우 cone 각도 안의 가장 가까운 적
 const assist = () => {
@@ -1429,34 +1428,26 @@ renderer.setAnimationLoop((t) => {
   const seen = watched();
   pivotTo.set(seen.x + cosY * shoulder, cfg.camera.lookHeight + seen.y * 0.5, seen.z - sinY * shoulder);
   pivot.lerp(pivotTo, Math.min(1, (seen === player.position ? cfg.camera.follow : cfg.camera.watchFollow) * dt));
-  // 뒤에 오두막·가판대가 있으면 카메라를 바짝 당기지 않고 위로 들어 넘겨 본다(바짝 당기면 화면이 캐릭터 머리로 가득 찬다)
-  const full = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (1 - 0.5 * aimK);
-  // 카메라 크기만큼 굵게 본다: 가운데와 상하좌우 5줄 중 가장 가까이 막힌 곳
-  const clearAt = (pitch: number) => {
-    back.set(sinY * Math.cos(pitch), Math.sin(pitch), cosY * Math.cos(pitch));
-    camSide.set(cosY, 0, -sinY).multiplyScalar(cfg.camera.radius);
-    camUp.crossVectors(back, camSide).setLength(cfg.camera.radius);
-    let d = full;
-    for (const o of [zero, camSide, camUp, camSide.clone().negate(), camUp.clone().negate()]) {
-      caster.set(from.copy(pivot).add(o), back);
-      caster.far = d;
-      d = caster.intersectObjects(blockerList, true)[0]?.distance ?? d;
-    }
-    return d;
-  };
-  let want = 0;
-  while (turn.pitch + want < cfg.camera.pitchMax && clearAt(turn.pitch + want) < full) want += cfg.camera.liftStep;
-  lift += (Math.min(want, cfg.camera.pitchMax - turn.pitch) - lift) * Math.min(1, cfg.camera.liftSpeed * dt);
-  const far = Math.max(cfg.camera.near, clearAt(turn.pitch + lift));
+  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (1 - 0.5 * aimK);
+  back.set(sinY * Math.cos(turn.pitch), Math.sin(turn.pitch), cosY * Math.cos(turn.pitch));
   camera.position.copy(pivot).addScaledVector(back, far);
   if (ruinList.length) {
+    // 캐릭터에서 카메라의 가운데와 상하좌우까지 5줄. 캐릭터 쪽은 한 점이라 옆에 있는 처마에는 걸리지 않는다
+    camSide.set(cosY, 0, -sinY).multiplyScalar(cfg.camera.radius);
+    camUp.crossVectors(back, camSide).setLength(cfg.camera.radius);
     const hides = new Set<THREE.Object3D>();
     for (const o of [zero, camSide, camUp, camSide.clone().negate(), camUp.clone().negate()]) {
-      caster.set(from.copy(pivot).add(o), back);
-      caster.far = far;
-      for (const hit of caster.intersectObjects(ruinList, false)) hides.add(hit.object);
+      from.copy(camera.position).add(o);
+      toMe.copy(pivot).sub(from);
+      caster.far = toMe.length();
+      toMe.normalize();
+      // 면은 앞쪽에서만 맞으므로, 지붕 밑에 서 있을 때를 위해 양쪽에서 본다
+      for (const inward of [true, false]) {
+        caster.set(inward ? from : pivot, inward ? toMe : back.copy(toMe).negate());
+        for (const r of ruinList) if (!hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
+      }
     }
-    for (const o of ruinList) seeThru(o as THREE.Mesh, hides.has(o), dt);
+    for (const r of ruinList) r.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, hides.has(r), dt); });
   }
   camera.position.y = Math.max(camera.position.y, cfg.camera.floor);
   const show = showGrow(real);
