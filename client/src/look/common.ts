@@ -127,6 +127,37 @@ export const patternTexture = (size = 256) => {
   return t;
 };
 
+// 모서리를 살짝 깎은 상자(44삼각형). RoundedBoxGeometry 1단(108삼각형)과 겉모습이 같고 면마다 법선이 이어져 모서리가 부드럽게 빛난다
+export const bevel = (x: number, y: number, z: number, r: number) => {
+  const h = [x / 2, y / 2, z / 2], k = Math.min(r, ...h), pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  // 모서리(8개)마다 세 면 쪽으로 꼭짓점 하나씩: id(모서리, 축)
+  const id = (s: number[], a: number) => ((s[0] > 0 ? 4 : 0) + (s[1] > 0 ? 2 : 0) + (s[2] > 0 ? 1 : 0)) * 3 + a;
+  for (let i = 0; i < 8; i++) for (let a = 0; a < 3; a++) {
+    const s = [i & 4 ? 1 : -1, i & 2 ? 1 : -1, i & 1 ? 1 : -1];
+    for (let j = 0; j < 3; j++) pos.push(s[j] * (j === a ? h[j] : h[j] - k)), nor.push(j === a ? s[j] : 0);
+  }
+  const P = (i: number) => new THREE.Vector3().fromArray(pos, i * 3);
+  const tri = (a: number, b: number, c: number) => { // 바깥을 보게 감는다(상자 가운데가 원점)
+    const out = P(b).sub(P(a)).cross(P(c).sub(P(a))).dot(P(a).add(P(b)).add(P(c))) > 0;
+    idx.push(a, out ? b : c, out ? c : b);
+  };
+  const quad = (a: number, b: number, c: number, d: number) => (tri(a, b, c), tri(a, c, d));
+  for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
+    const [u, v] = [(a + 1) % 3, (a + 2) % 3], at = (p: number, q: number) => { const c = [0, 0, 0]; c[a] = s; c[u] = p; c[v] = q; return c; };
+    quad(id(at(-1, -1), a), id(at(1, -1), a), id(at(1, 1), a), id(at(-1, 1), a)); // 면
+    for (const t of [-1, 1]) { // a축과 u축 면 사이의 모서리 띠
+      const [p, q] = [at(t, -1), at(t, 1)];
+      quad(id(p, a), id(q, a), id(q, u), id(p, u));
+    }
+  }
+  for (let i = 0; i < 8; i++) tri(i * 3, i * 3 + 1, i * 3 + 2); // 꼭지
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+};
+
 // 조각들을 색 입혀 하나로 합친다(그리는 횟수를 줄이려고). sway: 바람에 흔들리는 정도
 type V3 = [number, number, number];
 export type Bit = { g: THREE.BufferGeometry; c: THREE.ColorRepresentation | ((x: number, y: number, z: number) => THREE.Color); p?: V3; r?: V3; s?: V3 | number; sway?: number | ((x: number, y: number, z: number) => number) };
