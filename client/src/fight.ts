@@ -11,7 +11,8 @@ import { type Brain, botThink, newBrain } from '../../shared/bot';
 import { type Record, botCount, deathWait, newRecord } from '../../shared/pvp';
 import { tierOf } from '../../shared/items';
 import { type Drop, alive, pickUp } from '../../shared/drop';
-import { std } from './look/lite';
+import look_ from '../../data/look.json';
+import { std, withDetail } from './look/lite';
 import { join, solid } from './look/common';
 import { type Act, type Armor, createPlayer } from './look/character';
 import type { createPuffs, createSound } from './look/fx';
@@ -120,7 +121,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     const name = P.bots.names.filter((x) => !taken.has(x))[Math.floor(Math.random() * (P.bots.names.length - taken.size))];
     const color = P.bots.colors[k % P.bots.colors.length];
     const f = newFighter(`bot${k}`, name, gearOf(tier, weapon), spawns[(k * 2 + 1) % spawns.length], w.time, true, color);
-    const look = createPlayer(scene, { color, armor: tier as Armor, weapon, weaponTier: tier as Armor });
+    const look = withDetail(look_.botDetail, () => createPlayer(scene, { color, armor: tier as Armor, weapon, weaponTier: tier as Armor }));
     const tag = document.createElement('div');
     tag.className = 'tag';
     tag.innerHTML = '<p><b></b><i></i></p><span><em></em></span>';
