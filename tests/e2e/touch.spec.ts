@@ -47,7 +47,14 @@ test.describe('핸드폰', () => {
     await page.waitForTimeout(300);
     expect(await z()).toBe(stopped); // 손을 떼면 멈춘다
 
-    await page.locator('button[data-code="Digit3"]').tap();
+    // 버튼만 보고도 무엇인지 안다: 씨앗은 그림과 개수, E는 지금 할 일, 할 수 없는 것은 흐리게
+    const key = (code: string) => page.locator(`#buttons [data-code="${code}"]`);
+    await expect(key('Digit3').locator('svg > *').first()).toBeAttached();
+    await expect(key('Digit3')).toHaveText('0');
+    await expect(key('KeyE')).toHaveText('E상점');
+    await expect(key('KeyR')).toHaveClass(/dim/);
+    await key('Digit3').tap();
+    await expect(key('Digit3')).toHaveClass(/on/);
     await expect(page.locator('#status')).toContainText('씨앗 호박');
     await page.locator('button[data-code="KeyE"]').tap();
     await expect(page.locator('#shop')).toBeVisible();
