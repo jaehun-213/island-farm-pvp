@@ -1,0 +1,32 @@
+import { expect, test } from 'vitest';
+import L from '../data/lands.json';
+import { expand, newFarm } from './farm';
+import { goalOf } from './goal';
+import { landIds, openLand, startDig } from './lands';
+
+test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝까지 이어지고, 시킨 대로 하면 반드시 다음으로 넘어간다', () => {
+  const f = newFarm(0);
+  f.money = 100;
+  expect(goalOf(f, 0)).toMatchObject({ kind: 'expand', land: 'home', stage: 1, n: 500, have: 100 });
+  let now = 0;
+  const seen: string[] = [];
+  for (let i = 0; i < 50; i++) {
+    const g = goalOf(f, now)!;
+    if (g.kind === 'flower') break;
+    seen.push(`${g.land}:${g.kind}`);
+    if (g.kind === 'give') f.inventory[g.id!] = g.n;
+    else if (g.kind === 'clear') now += L[g.land as 'desert'].openSeconds * 1000;
+    else {
+      f.money = g.n;
+      if (g.kind === 'open') expect(openLand(f, g.land)).toBe(true);
+      if (g.kind === 'dig') startDig(f, g.land, now);
+      if (g.kind === 'expand') expand(f, g.land, now);
+    }
+  }
+  expect(goalOf(f, now)?.kind).toBe('flower');
+  expect(new Set(seen.map((s) => s.split(':')[0])).size).toBe(landIds.length);
+  expect(seen.filter((s) => s === 'home:expand')).toHaveLength(3);
+  expect(seen).toContain('volcano:give');
+  f.story.deeds.push('iceflower');
+  expect(goalOf(f, now)).toBeNull();
+});
