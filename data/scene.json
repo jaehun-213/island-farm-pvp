@@ -24,7 +24,9 @@
     "liftStep": 0.1,
     "radius": 0.45,
     "liftSpeed": 6,
-    "floor": 0.5
+    "floor": 0.5,
+    "ghost": 0.22,
+    "ghostSpeed": 10
   },
   "light": {
     "shadowExtent": 9,
