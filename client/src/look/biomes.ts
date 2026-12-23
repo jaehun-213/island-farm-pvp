@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
 import type { Decor, Kit } from './land';
-import { boatModel } from './props';
+import { putDock } from './places';
+import places from '../../../data/places.json';
+import type { Dock } from '../../../shared/place';
 import { deadTree, brazierModel } from './lobby';
 import { fbm, join, paint, rng, solid, type Bit } from './common';
 import type { LandId } from '../../../shared/lands';
@@ -49,18 +51,15 @@ export const mastModel = () => solid(once('mast', () => {
   ];
 }), main);
 
-// 밭 섬의 배 두 척: 왼쪽 나룻배(로비로), 오른쪽 탐험선(다른 땅으로)
-export const farmBoats = ({ h, put, shape }: Kit) => {
-  const [bx, bz] = [-h - 1.75, h * 0.02 - 0.3];
-  const boat = put(boatModel(), bx, bz, 0.5, 1, shape.height(bx, bz) + 0.12);
-  boat.rotation.z = 0.12;
-  const [ex, ez] = [h + 1.75, h * 0.5 + 0.3];
-  const ship = new THREE.Group();
-  ship.add(boatModel(), mastModel());
-  put(ship, ex, ez, Math.PI - 0.45, 1, shape.height(ex, ez) + 0.12);
-  ship.rotation.z = -0.1;
-  return [boat, ship];
-};
+// 밭 섬의 배 두 척: 왼쪽 나룻배(로비로), 오른쪽 탐험선(다른 땅으로). 배는 늘 물 위에 떠 있고, 모래에서 짧은 부두로 건너간다
+export const farmBoats = (k: Kit, docks: Dock[], names: string[]) => docks.map((d, i) => {
+  let shore = k.h;
+  while (k.shape.height(d.ox * shore, d.z) > k.level - places.farmDock.deep) shore += 0.1; // 배가 뜰 만큼 깊은 곳까지
+  const start = k.h + places.farmDock.gap;
+  const boat = putDock(k, d, start, names[i], shore - start + 1.6, places.farmDock.width);
+  if (i) boat.add(mastModel());
+  return boat;
+});
 
 // 개간 중 밭을 덮은 것: 사막은 마른 흙, 화산섬은 아직 빛나는 용암(식어 가며 어두워진다), 남극은 얼음
 // 갈라진 땅 그림: 화산섬은 검은 겉껍질 사이 틈이 빛나고, 사막은 마른 흙이 갈라져 있다

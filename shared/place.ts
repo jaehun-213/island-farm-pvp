@@ -1,3 +1,4 @@
+import C from '../data/combat.json';
 import P from '../data/places.json';
 
 // 장소: 내 섬(과 다른 땅 3곳), 로비 섬, PvP 섬 3곳. 모양과 막힌 곳은 서버도 같은 값을 쓰도록 여기서 계산한다
@@ -79,5 +80,13 @@ export const arenaLayout = (radius: number) => {
     const b: Ruin = { kind: 'rock', x: (r() * 2 - 1) * h, z: (r() * 2 - 1) * h, r: A.rockSize[0] + r() * (A.rockSize[1] - A.rockSize[0]) };
     if (free(b, A.gap)) ruins.push(b), k++;
   }
-  return { size: A.size, ruins, blocks: ruins as Block[], dock, spawns };
+  // 체력을 채우는 야자열매 자리: 가운데 하나와 둘레에 고르게. 숨을 곳 없는 빈터에 둔다
+  const packs = Array.from({ length: C.packs.count }, (_, i) => {
+    const a = (i / (C.packs.count - 1)) * Math.PI * 2 + 0.8, R = i === C.packs.count - 1 ? 0 : h * 0.45;
+    for (let k = 0; ; k++) {
+      const t = k * 2.4, p = { x: Math.cos(a) * R + Math.cos(t) * k * 0.25, z: Math.sin(a) * R + Math.sin(t) * k * 0.25 };
+      if (ruins.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > size(o) + 1.2)) return p;
+    }
+  });
+  return { size: A.size, ruins, blocks: ruins as Block[], dock, spawns, packs };
 };

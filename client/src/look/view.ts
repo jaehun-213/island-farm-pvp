@@ -28,15 +28,17 @@ const rays = {
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform vec2 uAt; uniform float uPower; varying vec2 vUv;
+    // 계산이 깨진 화소(NaN)가 하나라도 있으면 빛 번짐이 그것을 퍼뜨려 화면 전체가 검게 된다. 여기서 걸러 낸다
+    vec3 safe(vec3 c){ return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : clamp(c, 0.0, 100.0); }
     void main(){
-      vec4 base = texture2D(tDiffuse, vUv);
+      vec4 base = vec4(safe(texture2D(tDiffuse, vUv).rgb), 1.0);
       vec3 sum = vec3(0.0);
       if (uPower > 0.001) {
         vec2 stepv = (uAt - vUv) * 0.85 / 22.0;
         float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453), w = 1.0;
         for (int i = 0; i < 22; i++) {
           vec2 q = vUv + stepv * (float(i) + j);
-          vec3 c = texture2D(tDiffuse, clamp(q, 0.0, 1.0)).rgb;
+          vec3 c = safe(texture2D(tDiffuse, clamp(q, 0.0, 1.0)).rgb);
           float near = 1.0 - smoothstep(0.02, 0.34, length((q - uAt) * vec2(1.6, 1.0)));
           sum += min(max(c - 0.70, 0.0), vec3(1.2)) * near * smoothstep(uAt.y - 0.24, uAt.y - 0.12, q.y) * w;
           w *= 0.965;

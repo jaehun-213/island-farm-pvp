@@ -13,7 +13,7 @@ vec3 swell(vec2 p, float t, float amp){
   for (int i = 0; i < 5; i++){
     float k = 6.2831853 / w[i].z;
     float ph = dot(w[i].xy, p) * k - t * sqrt(9.8 * k) * 0.75;
-    float s = 0.5 + 0.5 * sin(ph);
+    float s = max(0.5 + 0.5 * sin(ph), 0.0);
     float s2 = pow(s, 1.8);
     o.x += w[i].w * (s2 * 2.0 - 0.9);
     o.yz += w[i].xy * w[i].w * k * 1.8 * pow(s, 0.8) * cos(ph);
@@ -92,7 +92,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         g *= mix(0.42, 0.72, vAmp) * smoothstep(0.0, 0.5, depth + 0.12);
         float farK = exp(-dist * 0.004);
         vec3 N = normalize(vec3(-sw.y - g.x * mix(0.55, 1.0, farK), 1.0, -sw.z - g.y * mix(0.55, 1.0, farK)));
-        float nv = max(dot(N, V), 0.02);
+        float nv = clamp(dot(N, V), 0.02, 1.0);
         float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
         F *= mix(0.72, 1.0, farK);
         vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.015; R = normalize(R);

@@ -34,7 +34,7 @@ test.describe('핸드폰', () => {
     await expect(page.locator('.tag i').first()).toHaveText('봇');
     await expect(page.locator('#hp')).toBeVisible();
     // 전투 버튼이 가장 작은 가로 화면 안에 다 들어온다
-    for (const code of ['Space', 'ShiftLeft', 'Attack', 'KeyE']) {
+    for (const code of ['Space', 'ShiftLeft', 'KeyQ', 'Attack', 'KeyE']) {
       const box = (await page.locator(`#buttons [data-code=${code}]`).boundingBox())!;
       expect(box.y + box.height).toBeLessThanOrEqual(320);
       expect(box.x + box.width).toBeLessThanOrEqual(568);
@@ -73,14 +73,21 @@ test('PC 활: 오른쪽 버튼으로 조준하면 십자선이 뜨고, 십자선
   await expect.poll(() => page.evaluate(() => !!document.pointerLockElement)).toBe(true);
   await page.mouse.down({ button: 'right' });
   await expect(page.locator('#cross')).toBeVisible();
-  await page.mouse.down({ button: 'left' });
   // 십자선이 가리키는 곳(카메라 가운데 줄 10m 앞)에 봇을 세워 둔다
-  await expect.poll(() => page.evaluate(() => {
+  const pinAhead = () => page.evaluate(() => {
     const g = (window as any).game, f = g.fight, b = f.bots()[0], c = g.camera.position, d = g.camera.getWorldDirection(c.clone());
     b.f.x = c.x + d.x * 10; b.f.z = c.z + d.z * 10; b.brain.next = 1e9; b.brain.state = 'idle';
     return b.f.hp;
-  }), { timeout: 90_000 }).toBeLessThan(100);
-  await page.mouse.up({ button: 'left' });
+  });
+  // 누르고 있으면 당기고, 떼면 쏜다
+  await expect.poll(async () => {
+    await page.mouse.down({ button: 'left' });
+    await expect.poll(async () => (await pinAhead(), page.evaluate(() => (window as any).game.fight.me.draw)), { timeout: 60_000 }).toBeGreaterThan(0.5);
+    await expect(page.locator('#pull')).toBeVisible();
+    await page.mouse.up({ button: 'left' });
+    await page.waitForTimeout(700);
+    return pinAhead();
+  }, { timeout: 150_000 }).toBeLessThan(100);
   await page.mouse.up({ button: 'right' });
   await expect(page.locator('#cross')).toBeHidden();
 });
@@ -132,4 +139,28 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
     const f = (window as any).game.farm;
     return [Object.keys(f.equip).sort(), f.inventory.wheat];
   })).toEqual([['armor', 'weapon'], 2]);
+});
+
+test('PvP: 맞기 직전에 Q로 쳐내면 다치지 않고 "쳐냈다!"와 반격 기회가 뜬다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await start(page);
+  await page.evaluate(() => (window as any).game.go('easy'));
+  await pin(page, 100);
+  // 봇이 휘두르기 시작하는 바로 그 프레임에 Q를 누른다
+  await page.evaluate(() => {
+    const f = (window as any).game.fight, b = f.bots()[0], up = f.update;
+    Object.assign(b.f, { weapon: 'sword', cool: 0, face: 0 });
+    let seen = -1;
+    // 봇이 제자리에서 나를 보고 계속 휘두르게 한다(두뇌가 정한 값은 무시)
+    for (const [k, v] of Object.entries({ attack: true, face: 0, mx: 0, mz: 0, roll: false, guard: false })) Object.defineProperty(b.f.input, k, { get: () => v, set() {} });
+    f.update = (dt: number, t: number) => up(Math.min(dt, 0.05), t);
+    const watch = () => {
+      if (b.f.swing >= 0 && seen !== b.f.swings) (seen = b.f.swings), dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
+      if (f.me.crit > 0) (window as any).countered = true;
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await expect(page.locator('.dmg.word').first()).toHaveText('쳐냈다!', { timeout: 30_000 });
+  expect(await page.evaluate(() => (window as any).countered)).toBe(true);
 });

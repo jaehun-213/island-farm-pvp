@@ -10,8 +10,8 @@ const flagColor: Record<PlaceId, string> = { home: '#f2c14e', lobby: '#f2c14e', 
 const faceAngle: Record<string, number> = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 };
 
 // 부두는 걷는 땅 끝에서 바다 쪽으로 뻗는다. 매어 둔 배가 떠나는 배가 된다
-const putDock = (k: Kit, d: Dock, edge: number, label: string) => {
-  const { model, boat } = dockModel(places.dock.length, places.dock.width, flagColor[d.to], label);
+export const putDock = (k: Kit, d: Dock, edge: number, label: string, length = places.dock.length, width = places.dock.width) => {
+  const { model, boat } = dockModel(length, width, flagColor[d.to], label);
   k.put(model, d.ox ? d.ox * edge : d.x, d.oz ? d.oz * edge : d.z, Math.atan2(d.ox, d.oz), 1, 0);
   return boat;
 };
