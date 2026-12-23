@@ -106,7 +106,7 @@ export const bushModel = (kind: number) => solid(once(`bush${kind}`, () => {
     const out = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), c.clone().setY(c.y * 0.6).normalize());
     for (let k = 0; k < 5; k++) {
       const b = (k / 5) * 6.283;
-      const g = new THREE.SphereGeometry(1, 8, 6).scale(0.048, 0.01, 0.036).rotateZ(0.45).translate(0.045, 0.012, 0).rotateY(b).applyQuaternion(out);
+      const g = new THREE.SphereGeometry(1, 8, 3).scale(0.048, 0.01, 0.036).rotateZ(0.45).translate(0.045, 0.012, 0).rotateY(b).applyQuaternion(out);
       bits.push({ g, c: petal, p: [c.x, c.y, c.z], sway: 0.012 });
     }
     bits.push({ g: new THREE.CylinderGeometry(0.006, 0.006, 0.07, 5).translate(0, 0.035, 0).applyQuaternion(out), c: '#fff0b0', p: [c.x, c.y, c.z], sway: 0.012 });
