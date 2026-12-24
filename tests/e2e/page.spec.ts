@@ -14,3 +14,11 @@ test('섬 장면이 뜨고 W를 누르면 캐릭터가 앞으로 걷는다', asy
   await expect(page.locator('#fps')).toContainText('FPS');
   expect(errors).toEqual([]);
 });
+
+test('장소마다 그곳에서 쓰는 조작만 알려 준다', async ({ page }) => {
+  await page.goto('/?q=min');
+  await expect(page.locator('#help')).toContainText('갈아엎기', { timeout: 60_000 });
+  await page.evaluate(() => (window as any).game.go('easy'));
+  await expect(page.locator('#help')).toContainText('막기');
+  await expect(page.locator('#help')).not.toContainText('갈아엎기');
+});

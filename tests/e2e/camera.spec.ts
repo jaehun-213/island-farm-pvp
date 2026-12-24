@@ -8,6 +8,7 @@ test('마우스를 움직이면 시점이 돌고, W는 보는 쪽으로 걷는�
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
   const state = () => page.evaluate(() => {
     const { turn, player } = (window as any).game;
     return { yaw: turn.yaw as number, x: player.position.x as number, z: player.position.z as number };
