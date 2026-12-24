@@ -38,6 +38,7 @@
     "normalBias": 0.025
   },
   "touch": {
+    "pinch": 0.45,
     "fullRatio": 0.95,
     "fullCheckMs": 400,
     "deadZone": 0.15,
