@@ -24,7 +24,7 @@ export function killReward(r: Record, victim: string, now: number, o: { friend?:
 export const noPay = (r: Record, now: number, victimSpawnedAt: number) =>
   now - victimSpawnedAt < P.protectSeconds ? 'protected' : r.earned >= P.dailyCap ? 'capped' : 'again';
 
-// 사망 대기: 10초. 4분 안에 또 죽으면 30 → 60 → 120초. 4분 동안 안 죽으면 처음으로
+// 사망 대기: 10초. 4분 안에 또 죽으면 늘 30초. 4분 동안 안 죽으면 처음으로
 export function deathWait(r: Record, now: number) {
   let streak = 0;
   for (let i = r.deaths.length - 1, last = now; i >= 0 && last - r.deaths[i] < P.waitChain; last = r.deaths[i--]) streak++;
