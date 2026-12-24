@@ -385,7 +385,7 @@ const volcano: Alive = () => (k) => {
     if (dry(k, x, z, 0.25) && !(x > h && Math.abs(z - (h * 0.5 + 0.3)) < 2.5) && !(x < -h && Math.abs(z) < 2)) put(lavaPool(i), x, z, r() * 6, 0.6 + r() * 0.5, k.shape.height(x, z) + 0.02), n++;
   }
   const { model, flame } = brazierModel();
-  put(model, -h - 0.9, -h - 1.9, 0);
+  put(model, -h * 0.1, -h - 0.7, 0); // 가판대 뒤에 두면 지붕에 불이 붙은 것처럼 보인다
   const { model: mountain, tick } = volcanoModel();
   mountain.position.set(h + 30, 0, -h - 38);
   k.group.add(mountain);
