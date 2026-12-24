@@ -7,7 +7,7 @@
   "protectSeconds": 30,
   "dailyCap": 5000,
   "dayOffsetHours": 9,
-  "waits": [10, 30, 60, 120],
+  "waits": [10, 30],
   "waitChain": 240,
   "fillTo": 6,
   "friends": ["산호"],

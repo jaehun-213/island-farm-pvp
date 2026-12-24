@@ -42,9 +42,9 @@ test('보상이 0원이면 까닭을 바르게 알려 준다', () => {
   expect(noPay(r, T + 60, 0)).toBe('capped');
 });
 
-test('사망 대기: 10초, 4분 안에 또 죽으면 30 → 60 → 120초, 4분 동안 안 죽으면 처음으로', () => {
+test('사망 대기: 10초, 4분 안에 또 죽으면 늘 30초, 4분 동안 안 죽으면 처음으로', () => {
   const r = newRecord();
-  expect([0, 100, 200, 300, 400].map((s) => deathWait(r, T + s))).toEqual([10, 30, 60, 120, 120]);
+  expect([0, 100, 200, 300, 400].map((s) => deathWait(r, T + s))).toEqual([10, 30, 30, 30, 30]);
   expect(deathWait(r, T + 400 + 240)).toBe(10);
 });
 
