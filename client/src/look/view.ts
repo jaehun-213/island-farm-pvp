@@ -10,10 +10,15 @@ import { sunDir } from './common';
 export type Level = keyof typeof look.quality;
 const order: Level[] = ['min', 'low', 'mid', 'high'];
 
-// 처음 화질: ?q=high|mid|low|min 로 고정할 수 있고, 아니면 그래픽카드 이름을 보고 고른다
+// 처음 화질: ?q=high|mid|low|min 로 고정할 수 있고, 다음은 지난번에 버튼으로 고른 것, 아니면 그래픽카드 이름을 보고 고른다
+const KEY = 'island-quality';
+export const forgetLevel = () => { try { localStorage.removeItem(KEY); } catch {} };
 export const pickLevel = (renderer: THREE.WebGLRenderer): { level: Level; fixed: boolean } => {
   const asked = new URLSearchParams(location.search).get('q') as Level;
   if (order.includes(asked)) return { level: asked, fixed: true };
+  let kept: Level | null = null;
+  try { kept = localStorage.getItem(KEY) as Level; } catch {}
+  if (kept && order.includes(kept)) return { level: kept, fixed: true };
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
@@ -117,6 +122,7 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     cycle() {
       fixed = true;
       level = order[(order.indexOf(level) + 1) % order.length];
+      try { localStorage.setItem(KEY, level); } catch {}
       apply();
     },
     render() {

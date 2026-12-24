@@ -36,7 +36,7 @@ import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilM
 import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound, type SoundMode } from './look/fx';
 import { type Armor, createPlayer, fishModel, type Weapon } from './look/character';
-import { createView, pickLevel } from './look/view';
+import { createView, forgetLevel, pickLevel } from './look/view';
 import { createFight, swingAct } from './fight';
 
 declare const __VERSION__: string;
@@ -57,7 +57,10 @@ const setText = (id: string, text: string) => {
 
 const renderer = new THREE.WebGLRenderer({ antialias: !LITE, powerPreference: 'high-performance' });
 // 핸드폰이 그래픽 메모리를 회수하면 화면이 검게 굳는다. 진행은 늘 저장돼 있으므로 다시 연다
-renderer.domElement.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 500));
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  forgetLevel(); // 고른 화질이 기기에 벅찼을 수 있으니 다시 열 때는 기기에 맞는 화질로 시작한다
+  setTimeout(() => location.reload(), 500);
+});
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
@@ -722,10 +725,10 @@ const showGoal = (now: number) => {
 };
 const needText = (id: LandId) => needsOf(farm, id).map((q) => {
   const ok = q.have >= q.n ? '✓' : '✕';
-  if (q.kind === 'land') return `${ok} ${ko.places[q.id as LandId]} ${ko.landNeed} ${q.n}${ko.rodLevel}`;
-  if (q.kind === 'give') return `${ok} ${names[q.id]} ${q.n}${ko.count} (${ko.now} ${q.have}${ko.count})`;
-  return `${ok} ${ko.pay} ${won(q.n)}`;
-}).join(' · ');
+  return (q.kind === 'land' ? `${ok} ${ko.places[q.id as LandId]} ${ko.landNeed} ${q.n}${ko.rodLevel}`
+    : q.kind === 'give' ? `${ok} ${names[q.id]} ${q.n}${ko.count} (${ko.now} ${q.have}${ko.count})`
+      : `${ok} ${ko.pay} ${won(q.n)}`).replaceAll(' ', '\u00a0'); // 조건 하나가 두 줄로 갈라지지 않게
+}).join('\u2003 ');
 const renderLands = () => {
   const now = Date.now();
   const open = landIds.filter((id) => fieldOf(farm, id)).map((id) => {
@@ -832,7 +835,7 @@ const renderShop = () => {
   const next = fishCfg.rods[farm.rod + 1];
   const fd = field(), landCost = expandCost(here, fd.land);
   const goods = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) =>
-    pic(id, row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}${keepFor(id)}`, ko.sellAll, true, () => sellAll(farm, id))));
+    pic(id, row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}\n= ${won(c * sellPrice(id))}${keepFor(id)}`, ko.sellAll, true, () => sellAll(farm, id))));
   const empty = el('div', ko.nothingToSell);
   empty.className = 'empty';
   const cols = el('div',
@@ -1326,6 +1329,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if (e.type === 'hit' && e.to === 'me') {
     play('hurt');
     hurtLeft = 0.35;
+    [hitBy, hitByLeft] = [fight.fighter(e.from), cfg.feel.hitFrom];
   }
   // 타격감: 내가 때리거나 맞으면 아주 잠깐 멈칫하고 화면이 흔들린다(쓰러뜨리면 더 크게)
   if ((e.type === 'hit' || e.type === 'kill') && (e.from === 'me' || e.to === 'me')) {
@@ -1383,6 +1387,17 @@ const watched = (): { x: number; y: number; z: number } => {
   if (!f?.alive) f = fight.bots().map((b) => b.f).filter((b) => b.alive).sort((a, b) => Math.hypot(a.x - pivot.x, a.z - pivot.z) - Math.hypot(b.x - pivot.x, b.z - pivot.z))[0];
   if (f) watch = f.id;
   return f ?? player.position;
+};
+// 맞으면 때린 상대가 있는 쪽을 화면 가운데 둘레에 붉게 가리킨다(위 = 보는 쪽). 등 뒤에서 쏜 상대도 찾을 수 있다
+const fromEl = document.getElementById('from')!;
+let hitBy: ReturnType<typeof fight.fighter>, hitByLeft = 0;
+const showHitFrom = (dt: number) => {
+  hitByLeft = Math.max(0, hitByLeft - dt);
+  fromEl.hidden = !hitBy || !hitByLeft || !isArena(place) || !fight.me.alive;
+  if (fromEl.hidden) return;
+  const [dx, dz] = [hitBy!.x - fight.me.x, hitBy!.z - fight.me.z], [s, c] = [Math.sin(turn.yaw), Math.cos(turn.yaw)];
+  fromEl.style.transform = `rotate(${Math.atan2(dx * c - dz * s, -dx * s - dz * c)}rad)`;
+  fromEl.style.opacity = String(Math.min(1, (hitByLeft / cfg.feel.hitFrom) * 1.6));
 };
 const [skillsEl, chanceEl, pullEl, shieldEl] = ['skills', 'chance', 'pull', 'shield'].map((id) => document.getElementById(id)!);
 chanceEl.textContent = ko.chance;
@@ -1476,6 +1491,7 @@ renderer.setAnimationLoop((t) => {
   pullEl.classList.toggle('full', drawn(me) >= 1);
   hpEl.style.setProperty('--hp', `${me.hp}%`);
   setText('hpnum', `${ko.hp} ${me.hp}`);
+  showHitFrom(dt);
   hurtEl.style.opacity = String(Math.max(0, hurtLeft -= dt) * 2);
 
   mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);

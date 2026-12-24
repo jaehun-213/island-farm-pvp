@@ -98,6 +98,7 @@
     #skills{position:fixed;left:50%;top:calc(40px + var(--t));transform:translateX(-50%);display:flex;gap:6px;color:#fff;font-size:11px;font-weight:800;pointer-events:none}
     #skills span{padding:3px 10px;border-radius:99px;background:linear-gradient(90deg,rgba(79,154,58,.85) var(--k,100%),rgba(24,32,38,.6) var(--k,100%));text-shadow:0 1px 2px #000}
     #skills span.wait{opacity:.75}
+    #from{position:fixed;left:50%;top:50%;width:230px;height:230px;margin:-115px;box-sizing:border-box;border:12px solid transparent;border-top-color:#ff4632;border-radius:50%;filter:drop-shadow(0 0 5px rgba(120,0,0,.8));pointer-events:none} /* 맞은 쪽을 가리키는 붉은 활 모양 */
     #chance{position:fixed;left:50%;top:62%;transform:translateX(-50%);color:#ffe27a;font-size:20px;font-weight:900;text-shadow:0 2px 6px #000,0 0 14px rgba(255,170,40,.9);pointer-events:none;animation:beat .3s infinite alternate}@keyframes beat{to{transform:translateX(-50%) scale(1.12)}}
     .dmg.crit{color:#ffc23c;font-size:28px}.dmg.head{color:#ff8a3c;font-size:28px}.dmg.word{color:#9ff0ff;font-size:19px}.dmg.heal{color:#8df07a}
     /* 활을 당긴 만큼 차는 고리 */
@@ -133,7 +134,7 @@
   <div id="status"><span id="money"></span><span id="bag"></span><div id="dock"><span id="hint"></span><span id="seed"></span><div id="slots"></div></div></div>
   <div id="hp" hidden><span id="hpnum"></span></div>
   <div id="skills" hidden><span id="shield" hidden></span><span id="cdRoll"></span><span id="cdGuard"></span></div>
-  <div id="chance" hidden></div>
+  <div id="from" hidden></div><div id="chance" hidden></div>
   <div id="pull" hidden></div>
   <div id="feed"></div>
   <div id="cross" hidden></div>
