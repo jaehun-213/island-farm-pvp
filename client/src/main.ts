@@ -814,6 +814,8 @@ const showPage = (id: PageId) => {
   [pageOpen, openedAt] = [id, performance.now()];
   openShop(true, 'story');
 };
+// 쪽마다 그 장면의 그림(tools/story-pictures로 게임 안에서 찍어 만든다)
+const picture = (id: PageId) => Object.assign(el('img'), { src: `./story/${id}.webp`, alt: '', draggable: false });
 const renderPage = () => {
   const p = ko.story[pageOpen], ok = el('button', ko.goOn);
   ok.onclick = () => openShop(false);
@@ -821,6 +823,7 @@ const renderPage = () => {
   next.className = 'next';
   const body = el('div', ...p.text.map((t) => el('p', t)), next);
   body.className = 'page';
+  body.prepend(picture(pageOpen));
   body.onclick = () => performance.now() - openedAt > cfg.story.hold * 1000 && openShop(false); // 글 아무 데나 눌러도 넘어간다
   shopEl.replaceChildren(el('header', el('h3', p.title), ok), body);
 };
@@ -829,7 +832,11 @@ const renderLog = () => {
   const auto = row(ko.storyAuto, storyOn() ? ko.turnOff : ko.turnOn, true, () => { try { localStorage.setItem(STORY_KEY, storyOn() ? 'off' : 'on'); } catch {} });
   const todo = left.map((id) => { const d = el('div', `??? · ${ko.story[id].when}`); d.className = 'empty'; return d; });
   frame(`${ko.storyLog} ${seen.length}/${pageIds.length}`,
-    [ko.pagesRead, pageIds.filter((id) => seen.includes(id)).map((id) => row(ko.story[id].title, ko.read, true, () => showPage(id)))],
+    [ko.pagesRead, pageIds.filter((id) => seen.includes(id)).map((id) => {
+      const r = row(ko.story[id].title, ko.read, true, () => showPage(id));
+      r.prepend(picture(id));
+      return r;
+    })],
     [ko.pagesLeft, [auto, ...todo]]);
 };
 const logEl = document.getElementById('log')!;

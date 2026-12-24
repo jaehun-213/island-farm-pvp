@@ -20,6 +20,10 @@ test('모든 쪽에 제목·글·다음 목표가 있고, 폰 화면에 들어�
   }
 });
 
+test('모든 쪽에 삽화 파일이 있고, 안 쓰는 삽화는 없다', () => {
+  expect(Object.keys(import.meta.glob('../client/public/story/*.webp')).map((f) => f.split('/').pop()).sort()).toEqual(pageIds.map((id) => `${id}.webp`).sort());
+});
+
 test('이야기는 게임 순서대로 한 번씩만 열리고, 빙하꽃을 거두면 끝난다', () => {
   const f = newFarm(0), log: string[] = [];
   const go = (place: string, now = 0) => log.push(...read(f, place, now));
