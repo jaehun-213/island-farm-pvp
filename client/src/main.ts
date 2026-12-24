@@ -353,7 +353,7 @@ const showHelp = () => {
 
 // 로비: 건물과 부두 위에 이름을 띄워 멀리서도 어디로 갈지 안다
 const labels = [...lobby.buildings.map((b) => ({ x: b.x, y: cfg.lobbyTag.building, z: b.z, text: () => ko.buildings[b.id as keyof typeof ko.buildings], kind: 'go' })),
-  ...lobby.docks.map((d) => ({ x: d.x + d.ox, y: cfg.lobbyTag.dock, z: d.z + d.oz, text: () => ko.places[d.to === 'home' ? here : d.to], kind: isArena(d.to) ? 'go war' : 'go' }))]
+  ...lobby.docks.map((d) => ({ x: d.x + d.ox, y: cfg.lobbyTag.dock, z: d.z + d.oz, text: () => `${ko.places[d.to === 'home' ? here : d.to]} ${Math.round(Math.hypot(d.x + d.ox - player.position.x, d.z + d.oz - player.position.z))}m`, kind: isArena(d.to) ? 'go war' : 'go' }))]
   .map((l) => {
     const tag = document.createElement('div');
     tag.className = `tag ${l.kind}`;
