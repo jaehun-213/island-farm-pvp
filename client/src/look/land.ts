@@ -353,7 +353,7 @@ const makePalm = (seed: number, H: number, lean: number) => {
   for (let i = 0; i < N; i++) {
     const [a, b] = [at(i / N), at((i + 1) / N)];
     const t = i / N, rad = 0.155 * (1 - t * 0.45) + 0.09 * Math.exp(-t * 14);
-    const seg = new THREE.CylinderGeometry(rad * 1.1, rad * 0.94, a.distanceTo(b) * 1.06, 10, 1, true);
+    const seg = new THREE.CylinderGeometry(rad * 1.1, rad * 0.94, a.distanceTo(b) * 1.06, 8, 1, true);
     const dir = b.clone().sub(a).normalize();
     seg.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
     const mid = a.add(b).multiplyScalar(0.5);
@@ -401,7 +401,7 @@ const makePalm = (seed: number, H: number, lean: number) => {
     let k1 = 0, k2 = 0;
     bits.push({ g, c: () => cs[k1++], sway: () => sw[k2++], p: [top.x, top.y, top.z] });
   }
-  for (let i = 0; i < 4; i++) bits.push({ g: new THREE.SphereGeometry(0.115, 10, 8), c: i % 2 ? '#6b4a26' : '#7f8f35', p: [top.x + Math.cos(i * 1.7) * 0.16, top.y - 0.13, top.z + Math.sin(i * 1.7) * 0.16], sway: 0.012 });
+  for (let i = 0; i < 4; i++) bits.push({ g: new THREE.SphereGeometry(0.115, 8, 5), c: i % 2 ? '#6b4a26' : '#7f8f35', p: [top.x + Math.cos(i * 1.7) * 0.16, top.y - 0.13, top.z + Math.sin(i * 1.7) * 0.16], sway: 0.012 });
   return join(bits);
 };
 
