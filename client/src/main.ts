@@ -793,16 +793,17 @@ const needText = (id: LandId) => needsOf(farm, id).map((q) => {
       : `${ok} ${ko.pay} ${won(q.n)}`).replaceAll(' ', '\u00a0'); // 조건 하나가 두 줄로 갈라지지 않게
 }).join('\u2003 ');
 const renderLands = () => {
+  const card = (id: LandId, div: HTMLElement) => (div.classList.add('land'), pic(id, div)); // 앞에 그 땅의 그림엽서
   const now = Date.now();
   const open = landIds.filter((id) => fieldOf(farm, id)).map((id) => {
     const fd = fieldOf(farm, id)!, wait = isReady(fd, now) ? '' : fd.readyAt === null ? ` · ${ko.dig[id as 'desert']} ${ko.before}` : ` · ${ko.clearing[id as 'desert']} ${clock(Math.ceil((fd.readyAt! - now) / 1000))}`;
     const ripe = wait ? '' : `\n${ko.stages[2]} ${fd.tiles.filter((t) => stageOf(t, now) === 2).length}/${fd.tiles.length}${ko.tiles}`;
-    return row(`${ko.places[id]} · ${ko.landsAbout[id]}${wait}${ripe}`, id === place ? ko.here : ko.go, id !== place, () => goLand(id));
+    return card(id, row(`${ko.places[id]}${wait}${ripe}`, id === place ? ko.here : ko.go, id !== place, () => goLand(id)));
   });
   const fresh = landIds.filter((id) => !fieldOf(farm, id)).map((id) =>
-    row(`${ko.places[id]} · ${ko.landsAbout[id]}\n${needText(id)}\n${ko.digLater} ${ko.dig[id as 'desert']} ${won(digCost(id))}`, ko.open, canOpen(farm, id), () => {
+    card(id, row(`${ko.places[id]} · ${ko.landsAbout[id]}\n${needText(id)}\n${ko.digLater} ${ko.dig[id as 'desert']} ${won(digCost(id))}`, ko.open, canOpen(farm, id), () => {
       if (openLand(farm, id)) [message, messageLeft] = [`${ko.places[id]} ${ko.opened}`, 3];
-    }));
+    })));
   frame(`${ko.lands} · ${ko.money} ${won(farm.money)}`, [ko.landsOpen, open], [ko.landsNew, fresh]);
 };
 // 항해일지: 어떤 일을 처음 하면 한 쪽이 펼쳐진다(shared/story.ts). 끄면 일지에만 쌓인다
@@ -1539,6 +1540,7 @@ renderer.setAnimationLoop((t) => {
   lastTick = t;
   timer.update(t);
   const real = timer.getDelta();
+  if (real <= 0) return; // 시각을 뭉뚱그려 주는 브라우저에서는 두 장면의 시각이 같을 수 있다
   const dt = Math.min(real, 0.1);
   const time = t / 1000;
   if (ready < 1) {

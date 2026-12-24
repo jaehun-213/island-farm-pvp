@@ -134,7 +134,7 @@ export function stepWorld(w: World, dt: number) {
       p = step(p, { x: Math.sin(f.face), z: Math.cos(f.face) }, dt, m.lunge / m.windup, w.limit, w.blocks, C.radius);
     }
     if (f.pushLeft > 0) p = step(p, { x: f.pushX, z: f.pushZ }, dt, Math.hypot(f.pushX, f.pushZ), w.limit, w.blocks, C.radius);
-    [f.vx, f.vz] = [(p.x - f.x) / dt, (p.z - f.z) / dt]; // 보이는 움직임(조준할 때 앞질러 겨눈다)
+    if (dt > 0) [f.vx, f.vz] = [(p.x - f.x) / dt, (p.z - f.z) / dt]; // 보이는 움직임(조준할 때 앞질러 겨눈다)
     [f.x, f.z] = [p.x, p.z];
     if (f.y > 0 || f.vy > 0) {
       f.vy -= C.jump.gravity * dt;
