@@ -62,7 +62,8 @@
     #shop .row span{flex:1;min-width:0;white-space:pre-line;word-break:keep-all}
     @media(max-width:640px) and (orientation:landscape),(max-height:640px) and (orientation:portrait){#shop{padding:10px 12px;font-size:13px}#shop .cols{gap:0 14px}#shop .row{gap:6px}#shop .row svg{width:24px;height:24px}#shop .row button{padding:0 9px}#hint{padding:7px 11px;font-size:13px}}
     /* 항해일지 한 쪽 */
-    #shop .page{overflow:auto;padding:4px 2px 2px;font-size:17px;line-height:1.6;word-break:keep-all}#shop .page p{margin:0 0 10px}#shop .page .next{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line);color:#2f7f5a;font-weight:700;font-size:15px}
+    #shop .row img{flex:none;width:56px;height:42px}#shop .page img{float:left;width:min(300px,38%);aspect-ratio:4/3;margin:0 18px 0 0}
+    #shop .page{display:flow-root;overflow:auto;padding:4px 2px 2px;font-size:17px;line-height:1.6;word-break:keep-all}#shop .page p{margin:0 0 10px}#shop .page .next{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line);color:#2f7f5a;font-weight:700;font-size:15px}
     #log.new::after{content:'';display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:#ffd76a}
     #shop .empty{padding:12px 0;border-top:1px solid var(--line);color:#8a7558}
     #shop button{flex:none;min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--leaf);color:#fff;font-weight:700}

@@ -12,6 +12,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     const shop = page.locator('#shop');
     await expect(shop).toContainText('낯선 섬', { timeout: 60_000 });
     const go = shop.getByRole('button', { name: '계속' });
+    await expect.poll(() => page.evaluate(() => document.querySelector<HTMLImageElement>('#shop .page img')?.naturalWidth)).toBeGreaterThan(0);
     const [b, w] = [(await go.boundingBox())!, (await shop.boundingBox())!];
     expect(b.x + b.width).toBeLessThanOrEqual(568);
     expect(w.y).toBeGreaterThanOrEqual(0);
