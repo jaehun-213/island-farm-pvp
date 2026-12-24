@@ -565,6 +565,7 @@ floatTop.scale.setScalar(0.8);
 floatTop.position.y = 0.55;
 bobber.add(floatTop);
 const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: palette.light }));
+line.frustumCulled = false; // 처음 던진 자리로만 보이는지 따져서, 다른 데서 던지면 줄이 사라졌다
 scene.add(line);
 const drops = Array.from({ length: fx.splashCount }, () => {
   const d = mesh(geos.ball, 'light');
@@ -579,19 +580,31 @@ const splash = (at: THREE.Vector3) => drops.forEach((d, k) => {
   d.vel.set(Math.cos(a), 2, Math.sin(a)).multiplyScalar(fx.splashSpeed / 2);
   d.mesh.visible = true;
 });
-const atWaterEdge = () => !isArena(place) && !nearDock() && Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) >= limit - fishCfg.edge;
+// 찌가 떨어질 자리. 가장자리에서 가까운 물 쪽으로 던지고, 모래사장이 넓으면 물이 나올 때까지 더 멀리 던진다. 땅이 너무 이어지면 없다
+const castSpot = () => {
+  const { x, z } = player.position;
+  if (isArena(place) || nearDock() || Math.max(Math.abs(x), Math.abs(z)) < limit - fishCfg.edge) return null;
+  const out = Math.abs(x) > Math.abs(z) ? new THREE.Vector3(Math.sign(x), 0, 0) : new THREE.Vector3(0, 0, Math.sign(z));
+  const at = player.position.clone().addScaledVector(out, fx.castDistance);
+  for (let k = 0; shape.height(at.x, at.z) > cfg.waterLevel - 0.35; k++) {
+    if (k === 20) return null;
+    at.addScaledVector(out, 0.3);
+  }
+  // 매어 둔 배 안에 떨어질 자리면 부두 반대쪽 물로 비켜 던진다
+  for (const d of docks) {
+    const boat = boatOf(d).getWorldPosition(new THREE.Vector3()), way = out.x ? Math.sign(z - d.z) : Math.sign(x - d.x);
+    while (Math.hypot(at.x - boat.x, at.z - boat.z) < fx.boatGap) at[out.x ? 'z' : 'x'] += way * 0.3;
+  }
+  return at.setY(cfg.waterLevel);
+};
 const pressFish = () => {
   if (!fishing) {
-    if (!atWaterEdge()) return;
-    // 가까운 물 쪽을 보고 찌를 던진다
-    const { x, z } = player.position;
-    const out = Math.abs(x) > Math.abs(z) ? new THREE.Vector3(Math.sign(x), 0, 0) : new THREE.Vector3(0, 0, Math.sign(z));
-    player.rotation.y = Math.atan2(out.x, out.z);
-    bobber.position.copy(player.position).addScaledVector(out, fx.castDistance);
-    // 모래사장이 넓은 곳에서는 물이 나올 때까지 더 멀리 던진다
-    for (let k = 0; k < 20 && shape.height(bobber.position.x, bobber.position.z) > cfg.waterLevel - 0.35; k++) bobber.position.addScaledVector(out, 0.3);
-    bobber.position.y = cfg.waterLevel;
-    seaYaw = Math.atan2(-out.x, -out.z) + cfg.camera.seaAngle;
+    const spot = castSpot();
+    if (!spot) return;
+    const { x, z } = spot.clone().sub(player.position);
+    player.rotation.y = Math.atan2(x, z);
+    bobber.position.copy(spot);
+    seaYaw = Math.atan2(-x, -z) + cfg.camera.seaAngle;
     fishing = { wait: waitSeconds(Math.random(), farm.rod) };
     sound.cast();
     return;
@@ -1757,13 +1770,13 @@ renderer.setAnimationLoop((t) => {
     : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
     : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
-    : atWaterEdge() ? ko.hintFish
+    : castSpot() ? ko.hintFish
     : isArena(place) && fightTip > 0 ? (fight.me.weapon === 'bow' ? (isTouch ? ko.touchBowHint : ko.bowHint) : isTouch ? ko.touchHint : ko.fightHint) : '';
   const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting) : pack ? `${ko.pick} · ${lootText(pack.loot)}` : messageLeft > 0 ? message : around;
   // 핸드폰 버튼: E에는 지금 할 일을 적고, 할 수 없는 버튼은 흐리게
   const todo = /E: ([^·→\d\n(]+)/.exec(pack ? ko.pick : around)?.[1].trim() ?? '';
   keyLabel('KeyE', todo, !!todo);
-  keyLabel('KeyF', ko.fishing, !!fishing || atWaterEdge());
+  keyLabel('KeyF', ko.fishing, !!fishing || !!castSpot());
   keyLabel('KeyR', ko.plow, i >= 0 && !!fd.tiles[i]);
   fightTip -= dt;
   showGoal(now);

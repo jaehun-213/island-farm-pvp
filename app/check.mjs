@@ -82,6 +82,17 @@ console.log('확인 진행 옮기기');
 await wait(4000);
 shot('5-moved');
 
+// 1분 넘게 계속 저장하다가 홈으로 나가 앱을 바로 꺼도 마지막 진행이 남아 있는지
+await run("window.n = 0; window.t = setInterval(() => localStorage.setItem('probe', ++window.n), 500)");
+await wait(75000);
+const last = await run("clearInterval(window.t); localStorage.setItem('probe', ++window.n); String(window.n)");
+adb('shell input keyevent 3');
+await wait(1500);
+adb(`shell am force-stop ${pkg}`);
+adb(`shell am start -W -n ${pkg}/.MainActivity`);
+await until('다시 열림', () => run('!!window.game && window.game.ready()'), 180);
+same('바로 꺼도 마지막 저장이 남는다', await run("localStorage.getItem('probe')"), last);
+
 const front = () => text('shell dumpsys activity activities').match(/ResumedActivity[^\n]*/)?.[0].includes(pkg) ?? false;
 adb('shell input tap 1100 300'); // 한 번 만지면 뒤로 가기를 한 번 받아 줄 준비가 된다
 await wait(1500);
