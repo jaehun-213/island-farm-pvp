@@ -7,6 +7,7 @@ import { boatModel } from './props';
 // 로비 섬 건물(상점·대장간·은행·스킨샵), 부두, 분수, PvP 섬 폐허. 앞면이 +z를 본다
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const main = paint({ side: THREE.DoubleSide });
+const mast = paint({ side: THREE.DoubleSide }, 0.01); // 카메라 바로 앞에 오면 비워 화면을 가리지 않는다
 const cloth = paint({ side: THREE.DoubleSide, roughness: 0.9 }, 0.25);
 export const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: 2.6 });
 const fire = std({ color: '#ffc04a', emissive: '#ff8a1a', emissiveIntensity: 2.4 });
@@ -237,8 +238,7 @@ export const dockModel = (len: number, wide: number, flag: string, label: string
   // 끝 등불 기둥
   bits.push({ g: cyl(0.06, 0.07, 1.9, 8), c: '#4a3222', p: [wide / 2 - 0.15, 1.1, len - 0.2] }, { g: box(0.32, 0.04, 0.04), c: '#4a3222', p: [wide / 2 - 0.3, 2.0, len - 0.2] });
   // 깃대와 깃발(목적지 색). 깃발은 카메라 높이(2.75)보다 훨씬 위라 화면을 가리지 않는다
-  const fy = 3.9;
-  bits.push({ g: cyl(0.035, 0.045, fy + 0.3, 8), c: '#e8dcc0', p: [-wide / 2 - 0.2, fy / 2 + 0.15, 0.4] });
+  const fy = 3.9, flagBits: Bit[] = [{ g: cyl(0.035, 0.045, fy + 0.3, 8), c: '#e8dcc0', p: [-wide / 2 - 0.2, fy / 2 + 0.15, 0.4] }];
   // 끝이 갈라진 뱃사람 깃발: 바람에 물결치고, 가운데에 흰 줄
   const flagG = new THREE.PlaneGeometry(0.8, 0.42, 12, 6).translate(0.4, 0, 0);
   const fp = flagG.attributes.position;
@@ -247,8 +247,8 @@ export const dockModel = (len: number, wide: number, flag: string, label: string
     fp.setXYZ(i, t * (0.8 - 0.24 * (1 - Math.abs(y)) * t), fp.getY(i) * (1 - 0.25 * t) - 0.05 * t * t, Math.sin(t * 7) * 0.06 * t);
   }
   flagG.computeVertexNormals();
-  bits.push({ g: flagG, c: (_x, y) => (Math.abs(y - fy + 0.02) < 0.045 ? new THREE.Color('#fff3dc') : new THREE.Color(flag)), p: [-wide / 2 - 0.2, fy, 0.4], r: [0, Math.PI / 2, 0], sway: (x, _y, z) => 0.05 * Math.min(1, Math.hypot(x + wide / 2 + 0.2, z - 0.4) * 1.5) });
-  g.add(solid(join(bits), main));
+  flagBits.push({ g: flagG, c: (_x, y) => (Math.abs(y - fy + 0.02) < 0.045 ? new THREE.Color('#fff3dc') : new THREE.Color(flag)), p: [-wide / 2 - 0.2, fy, 0.4], r: [0, Math.PI / 2, 0], sway: (x, _y, z) => 0.05 * Math.min(1, Math.hypot(x + wide / 2 + 0.2, z - 0.4) * 1.5) });
+  g.add(solid(join(bits), main), solid(join(flagBits), mast));
   const light = new THREE.Mesh(ball(10), lamp);
   light.scale.set(0.09, 0.12, 0.09);
   light.position.set(wide / 2 - 0.42, 1.86, len - 0.2);
