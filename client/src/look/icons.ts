@@ -28,3 +28,10 @@ export const itemIcon: Record<string, string> = {
   salmon: fish('#ff9a7a', '#7d8fa0', 12, 5.2, '<g fill="#5a6a78"><circle cx="13" cy="13.8" r=".8"/><circle cx="17" cy="13" r=".8"/><circle cx="20" cy="14.4" r=".8"/></g>'),
   goldfish: fish('#ffd24a', '#ff8a1f', 11, 8, '<path d="M26 4l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" fill="#fff3a8" stroke="#f0b52a" stroke-width=".6"/>'),
 };
+
+// 장비 그림: 모양은 종류, 색은 등급(1 나무, 2 철, 3 바다 유물. 캐릭터가 입는 모습과 같은 색)
+for (const [t, [main, edge]] of [['#b98a52', '#7a5230'], ['#c3ced8', '#66727f'], ['#3cc2b0', '#1d6f74']].entries()) {
+  itemIcon[`sword${t + 1}`] = `<path d="M27 3l-3 9L13 22l-3-3L20 7z" fill="${main}" stroke="${edge}" stroke-width="1.2"/><path d="M7 17l8 8M10 22l-5 6" stroke="${edge}" stroke-width="3.2" stroke-linecap="round"/>`;
+  itemIcon[`bow${t + 1}`] = `<path d="M9 3c17 3 18 23 0 26" stroke="${edge}" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M9 3c17 3 18 23 0 26" stroke="${main}" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M9 3v26" stroke="#8a7a66" stroke-width="1"/><path d="M4 16h22m-4-3l5 3-5 3" stroke="#6b4a2a" stroke-width="1.6" fill="none"/>`;
+  itemIcon[`armor${t + 1}`] = `<path d="M10 4l6 3 6-3 7 5-3 6-3-1v14H9V14l-3 1-3-6z" fill="${main}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/><path d="M16 7v21M9 20h14" stroke="${edge}" stroke-width="1.4"/>`;
+}
