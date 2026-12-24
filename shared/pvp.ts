@@ -20,6 +20,10 @@ export function killReward(r: Record, victim: string, now: number, o: { friend?:
   return pay;
 }
 
+// 방금 받은 보상이 0원인 까닭(killReward 바로 뒤에 부른다)
+export const noPay = (r: Record, now: number, victimSpawnedAt: number) =>
+  now - victimSpawnedAt < P.protectSeconds ? 'protected' : r.earned >= P.dailyCap ? 'capped' : 'again';
+
 // 사망 대기: 10초. 4분 안에 또 죽으면 30 → 60 → 120초. 4분 동안 안 죽으면 처음으로
 export function deathWait(r: Record, now: number) {
   let streak = 0;

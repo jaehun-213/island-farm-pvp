@@ -155,6 +155,11 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
   await expect(page.locator('#dead')).toBeHidden({ timeout: 30_000 });
   // 봇이 주워 가면 그 봇을 가리키고, 그 봇이 쓰러지면 짐이 다시 나온다
   await expect(page.locator('#lost')).toContainText('내 짐');
+  const shift = (by: number) => page.evaluate((by) => { (window as any).game.fight.drops()[0].x += by; }, by);
+  await shift(20); // 짐이 부두 앞이면 줍기 안내가 먼저 나온다
+  await page.evaluate(() => { const g = (window as any).game, d = g.docks()[0]; g.player.position.set(d.x, 0, d.z); });
+  await expect(page.locator('#hint')).toContainText('지금 떠나면 떨어뜨린 짐을 잃어요', { timeout: 30_000 });
+  await shift(-20);
   await page.evaluate(({ x, z }) => { const f = (window as any).game.fight; Object.assign(f.bots()[1].f, { x, z }); }, at);
   await expect(page.locator('#lost')).toContainText('내 짐 든');
   await page.evaluate(() => {

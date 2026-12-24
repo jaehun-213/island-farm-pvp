@@ -34,6 +34,9 @@ test('이지는 잃는 것 없음, 노멀은 입은 장비와 가방, 하드는 
   expect(n.loot.items.map((i) => i.kind).sort()).toEqual(['armor', 'sword']);
   expect([n.loot.money, f.money, f.items.length, f.inventory]).toEqual([0, 76_000, 1, {}]);
   expect(stats(f).weapon).toBe('none');
+  // 되찾으러 가다 빈손으로 또 쓰러져도 빈 짐이 먼저 떨어뜨린 짐을 가리지 않는다. 다 팔아 0개인 것도 짐이 아니다
+  f.inventory = { wheat: 0 };
+  expect(dropOnDeath(f, 'normal', { x: 0, z: 0 }, 1, 'd2')).toBeNull();
   const h = rich(), hd = dropOnDeath(h, 'hard', { x: 0, z: 0 }, 0, 'd')!;
   expect([hd.loot.money, h.money, h.bank]).toEqual([76_000, 0, 5000]);
 });

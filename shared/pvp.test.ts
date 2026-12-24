@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { botCount, dayOf, deathWait, killReward, newRecord } from './pvp';
+import { botCount, dayOf, deathWait, killReward, newRecord, noPay } from './pvp';
 
 const T = 1_800_000_000; // 아무 날 오후
 const kill = (r = newRecord(), victim = 'a', at = T, o = {}) => killReward(r, victim, at, { victimSpawnedAt: 0, ...o });
@@ -31,6 +31,15 @@ test('하루 이지 수입은 5,000원까지, 다음 날(한국 자정) 다시',
   expect(kill(r, 'x', T + 86400)).toBe(100);
   expect(dayOf(Date.UTC(2026, 0, 1, 14, 59) / 1000)).toBe('2026-01-01'); // 한국 23:59
   expect(dayOf(Date.UTC(2026, 0, 1, 15, 0) / 1000)).toBe('2026-01-02'); // 한국 0:00
+});
+
+test('보상이 0원이면 까닭을 바르게 알려 준다', () => {
+  const r = newRecord();
+  for (let i = 0; i < 4; i++) kill(r, 'a', T + i);
+  expect(noPay(r, T + 3, 0)).toBe('again'); // 같은 상대 네 번째
+  expect(noPay(r, T + 3, T)).toBe('protected');
+  for (let i = 0; i < 60; i++) kill(r, `p${i}`, T + i);
+  expect(noPay(r, T + 60, 0)).toBe('capped');
 });
 
 test('사망 대기: 10초, 4분 안에 또 죽으면 30 → 60 → 120초, 4분 동안 안 죽으면 처음으로', () => {
