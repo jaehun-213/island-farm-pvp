@@ -196,10 +196,10 @@ const channelModel = () => solid(once('channel', () => {
   const r = rng(14), bits: Bit[] = [];
   for (let i = 0; i < 12; i++) for (let row = 0; row < 2; row++) {
     const a = ((i + row * 0.5) / 12) * Math.PI * 2;
-    bits.push({ g: new THREE.IcosahedronGeometry(1, LITE ? 0 : 1), c: C('#8d827b').lerp(C('#5a514d'), r()), s: [0.21, 0.14, 0.16], p: [Math.cos(a) * 0.62, 0.1 + row * 0.2, Math.sin(a) * 0.62], r: [r(), -a, r()] });
+    bits.push({ g: new THREE.DodecahedronGeometry(1), c: C('#6b625f').lerp(C('#332d2d'), r()), s: [0.2 + r() * 0.05, 0.13 + r() * 0.05, 0.17], p: [Math.cos(a) * 0.62, 0.1 + row * 0.2, Math.sin(a) * 0.62], r: [r() * 3, -a, r() * 3] }); // 모난 화산암
   }
   bits.push({ g: new THREE.CircleGeometry(0.54, seg(18)).rotateX(-Math.PI / 2), c: '#3fb7c4', p: [0, 0.3, 0] });
-  for (let i = 0; i < 7; i++) for (const s of [-1, 1]) bits.push({ g: new THREE.BoxGeometry(0.32, 0.22, 0.12), c: C('#8d827b').lerp(C('#5a514d'), r()), p: [0.78 + i * 0.32, 0.1, s * 0.2], r: [0, r() * 0.16, 0] });
+  for (let i = 0; i < 7; i++) for (const s of [-1, 1]) bits.push({ g: new THREE.BoxGeometry(0.32, 0.22, 0.12), c: C('#6b625f').lerp(C('#3a3333'), r()), p: [0.78 + i * 0.32, 0.1, s * 0.2], r: [0, r() * 0.16, 0] });
   bits.push({ g: new THREE.PlaneGeometry(2.3, 0.3).rotateX(-Math.PI / 2), c: '#46c3cf', p: [1.75, 0.13, 0] });
   return bits;
 }), main);

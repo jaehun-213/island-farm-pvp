@@ -1190,7 +1190,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse') return void (locked() || canvas.requestPointerLock()?.catch?.(() => {}));
   const finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
   if (!drag) drag = finger;
-  else if (!second) second = finger;
+  else if (!second && Math.hypot(finger.x - drag.x, finger.y - drag.y) < Math.max(innerWidth, innerHeight) * cfg.touch.pinch) second = finger; // 조이스틱을 빗나간 왼손 엄지는 치지 않는다
   canvas.setPointerCapture(e.pointerId);
 });
 // 마우스가 잠긴 동안: 왼쪽 = 공격, 오른쪽(누르고 있기) = 활 조준

@@ -5,9 +5,9 @@
   "places": {
     "home": { "song": "island", "shift": 0 },
     "lobby": { "song": "island", "shift": 0 },
-    "desert": { "song": "island", "shift": 0 },
-    "volcano": { "song": "island", "shift": 0 },
-    "polar": { "song": "island", "shift": 0 },
+    "desert": { "song": "island", "shift": 2 },
+    "volcano": { "song": "island", "shift": -3 },
+    "polar": { "song": "island", "shift": 4 },
     "easy": { "song": "arena", "shift": 0 },
     "normal": { "song": "arena", "shift": -2 },
     "hard": { "song": "arena", "shift": -4 }

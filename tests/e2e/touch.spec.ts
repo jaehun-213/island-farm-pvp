@@ -172,7 +172,9 @@ test.describe('핸드폰', () => {
     const near = await spread(60, 75);
     expect(near.zoom).toBeLessThan(before.zoom - 0.05);
     expect(near.yaw).toBeCloseTo(before.yaw, 5); // 거리를 바꾸는 동안 시점은 돌지 않는다
-    expect((await spread(100, 60)).zoom).toBeGreaterThan(near.zoom + 0.1);
+    const far = await spread(100, 60);
+    expect(far.zoom).toBeGreaterThan(near.zoom + 0.1);
+    expect((await spread(w * 0.35, w * 0.3)).zoom).toBeCloseTo(far.zoom, 5); // 양손 엄지가 따로 누른 것은 거리 조절이 아니다
   });
 
   test('뒤로 가기는 열린 창만 닫고, 창이 없으면 한 번 더 눌러야 나간다', async ({ page }) => {
