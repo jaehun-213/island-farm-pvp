@@ -163,18 +163,19 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
   await page.evaluate(({ x, z }) => { const f = (window as any).game.fight; Object.assign(f.bots()[1].f, { x, z }); }, at);
   await expect(page.locator('#lost')).toContainText('내 짐 든');
   await page.evaluate(() => {
-    const f = (window as any).game.fight, [a, b] = f.bots(), up = f.update;
+    const f = (window as any).game.fight, b = f.bots()[1], up = f.update;
     // 되살아난 봇은 생각이 새로 켜지므로 늘 멈춰 두고 멀리 띄워 놓는다. 주워 간 봇은 화살 한 발로 쓰러뜨린다
     f.update = (dt: number, t: number) => {
       f.bots().forEach((o: any, i: number) => { o.brain.next = 1e9; if (o !== b) Object.assign(o.f, { x: 35 - i * 4, z: 35 }); });
       if (b.f.alive && !f.drops().some((d: any) => d.id.startsWith('me'))) {
         Object.assign(b.f, { hp: 1, x: 0, z: 35 });
-        f.w.arrows.push({ x: 0, y: 1, z: 35, vx: 1, vy: 0, vz: 0, owner: a.f.id, life: 1, stuck: 0, power: 1 });
+        f.w.arrows.push({ x: 0, y: 1, z: 35, vx: 1, vy: 0, vz: 0, owner: 'me', life: 1, stuck: 0, power: 1 });
       }
       return up(dt, t);
     };
   });
   const back = await page.waitForFunction(() => (window as any).game.fight.drops().find((d: any) => d.id.startsWith('me')), null, { timeout: 60_000 });
+  await expect(page.locator('#hint')).toContainText('내 짐을 다시 주우세요');
   const spot = await back.evaluate((d: any) => ({ x: d.x, z: d.z }));
   await page.evaluate(({ x, z }) => { const g = (window as any).game; g.player.position.set(x, 0, z); }, spot);
   await expect(page.locator('#hint')).toContainText('E: 줍기');

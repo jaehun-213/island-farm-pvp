@@ -740,7 +740,7 @@ const showGoal = (now: number) => {
 const needText = (id: LandId) => needsOf(farm, id).map((q) => {
   const ok = q.have >= q.n ? '✓' : '✕';
   return (q.kind === 'land' ? `${ok} ${ko.places[q.id as LandId]} ${ko.landNeed} ${q.n}${ko.rodLevel}`
-    : q.kind === 'give' ? `${ok} ${names[q.id]} ${q.n}${ko.count} (${ko.now} ${q.have}${ko.count})`
+    : q.kind === 'give' ? `${ok} ${names[q.id]} ${q.n}${ko.count} (${ko.now} ${q.have}${ko.count}${farm.storage.goods[q.id] ? `, ${ko.inBank} ${farm.storage.goods[q.id]}${ko.count}` : ''})`
       : `${ok} ${ko.pay} ${won(q.n)}`).replaceAll(' ', '\u00a0'); // 조건 하나가 두 줄로 갈라지지 않게
 }).join('\u2003 ');
 const renderLands = () => {
@@ -1360,6 +1360,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if (e.type !== 'kill') return;
   // 노멀·하드의 봇은 입은 장비를 하나씩 반반 확률로 떨어뜨린다(봇 보상은 사람의 절반)
   const bot = fight.fighter(e.to)!;
+  let fell: keyof typeof ko.fell = 'none';
   if (bot.bot && (place === 'normal' || place === 'hard')) {
     const items = !bot.tier ? [] : (bot.weapon === 'none' ? ['armor'] : [bot.weapon, 'armor']).filter(() => Math.random() < pvpCfg.botRate)
       .map((kind) => ({ id: 'b', kind: kind as Loot['items'][number]['kind'], tier: bot.tier as 1, slots: [null, null, null], found: true as const }));
@@ -1368,6 +1369,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
       const d: Drop = { id: `${mineToo.length ? 'me' : bot.id}${Date.now()}`, x: bot.x, z: bot.z, at: Date.now() / 1000, loot, taken: null };
       fight.addDrop(d);
       if (mineToo.length) mine = d;
+      fell = mineToo.length ? 'mine' : 'gear';
     }
   }
   const [from, to] = [fight.fighter(e.from)!, fight.fighter(e.to)!];
@@ -1399,7 +1401,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
     if (pay) sound.coin();
     message = pay ? `${to.name} ${ko.killed} +${won(pay)}` : `${to.name} ${ko.killed} · ${ko.noPay[noPay(farm.pvp, t, victimSpawnedAt)]}`;
     messageLeft = 2.5;
-  }
+  } else if (e.from === 'me') [message, messageLeft] = [`${to.name} ${ko.killed} · ${ko.fell[fell]}`, 2.5];
 };
 // 화면이 따라갈 곳: 평소에는 나, 쓰러져 있으면 잠시 뒤부터 나를 쓰러뜨린 상대(그도 쓰러지면 가까운 다른 상대)
 const watched = (): { x: number; y: number; z: number } => {
@@ -1480,7 +1482,7 @@ renderer.setAnimationLoop((t) => {
   const simDt = stopLeft > 0 ? dt * cfg.feel.slow : dt; // 멈칫하는 동안은 싸움과 몸짓만 느리게
   stopLeft -= real;
   storyStep(real);
-  if (shopEl.hidden || win !== 'story') for (const e of fight.update(simDt, time)) onFight(e); // 이야기를 읽는 동안 결투는 멈춘다(봇뿐이라 가능)
+  if (shopEl.hidden || (win !== 'story' && win !== 'log')) for (const e of fight.update(simDt, time)) onFight(e); // 이야기를 읽는 동안 결투는 멈춘다(봇뿐이라 가능)
   if (!voyage) {
     const j = fight.jolt('me');
     player.position.set(me.x + j.x, me.y, me.z + j.z);
