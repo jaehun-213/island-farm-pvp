@@ -801,9 +801,9 @@ const renderShop = () => {
   const cols = el('div',
     el('section', el('h4', ko.sell), ...(goods.length ? goods : [empty])),
     el('section', el('h4', ko.buy),
-      ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
+      ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}\n${crops[c].growSeconds / 60}${ko.each} ${won(crops[c].sellPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
         [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)]))), // 한 번 넓힌 만큼 한꺼번에
-      next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
+      next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
         : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
       // 땅 넓히기는 그 땅의 가판대에서만(로비 상점에는 없다)
       ...!isFarm(place) ? [] : landCost !== undefined
@@ -841,6 +841,7 @@ const work = (i: number) => {
     dust(i);
   }
 };
+let plowOk = 0; // 이때까지는 R 한 번에 갈아엎는다
 let worked = -1; // E를 누른 채 마지막으로 지난 칸
 let jumpNext = false, rollNext = false, guardNext = false, rollLeft = 0, guardLeft = 0;
 // 키보드와 화면 버튼이 같은 함수를 부른다
@@ -870,7 +871,13 @@ const press = (code: string) => {
   if (digit) seed = digit;
   else if (i < 0) return;
   else if (code === 'KeyE') work(i);
-  else if (code === 'KeyR' && plow(farm, i, here)) {
+  else if (code === 'KeyR' && field().tiles[i] && performance.now() > plowOk) {
+    // 잘못 눌러 작물을 잃지 않게 한 번 더 눌러야 갈아엎는다. 이어서 갈아엎는 동안은 다시 묻지 않는다
+    plowOk = performance.now() + farmCfg.plowAgain * 1000;
+    [message, messageLeft] = [`${ko.plowAgain} (${ko.crops[field().tiles[i]!.crop]})`, farmCfg.plowAgain];
+  } else if (code === 'KeyR' && plow(farm, i, here)) {
+    plowOk = performance.now() + farmCfg.plowAgain * 1000;
+    messageLeft = 0;
     save();
     play('plow');
     dust(i);

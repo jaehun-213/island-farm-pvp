@@ -27,6 +27,9 @@ test('닫아 둔 시간만큼 자라 있고, 수확→새싹→갈아엎기→�
   // 새싹이어도 무슨 작물인지, 얼마나 남았는지 보인다(밀 2분)
   await expect(page.locator('#status')).toContainText(/밀 새싹 · [12]:\d\d 남음 · R: 갈아엎기/);
 
+  await page.keyboard.press('KeyR'); // 한 번은 묻기만 한다
+  await expect(page.locator('#status')).toContainText('한 번 더 R');
+  expect((await game(page)).farm.tiles[4].crop).toBe('wheat');
   await page.keyboard.press('KeyR');
   await page.keyboard.press('Digit2');
   await page.keyboard.press('KeyE');

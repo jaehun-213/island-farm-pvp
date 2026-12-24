@@ -4,5 +4,6 @@
   "startMoney": 500,
   "saveVersion": 1,
   "expandTiles": 8,
-  "margin": 1
+  "margin": 1,
+  "plowAgain": 4
 }
