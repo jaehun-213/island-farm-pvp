@@ -12,6 +12,7 @@
     "height": 2.75,
     "shoulder": 0.5,
     "lookHeight": 1.72,
+    "proud": { "seconds": 1.8, "speed": 6, "near": 0.45, "down": 0.5 },
     "follow": 10,
     "watchDelay": 1.6,
     "watchFollow": 3,

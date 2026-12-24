@@ -11,7 +11,7 @@ import shopCfg from '../../data/shop.json';
 import places from '../../data/places.json';
 import { seeThrough } from '../../shared/move';
 import { aimAt, arrowSpeed, drawn, lead } from '../../shared/combat';
-import { isFriend, killReward, newRecord, noPay } from '../../shared/pvp';
+import { dayOf, isFriend, killReward, newRecord, noPay } from '../../shared/pvp';
 import { type Drop, type Loot, alive as dropAlive, canEnter, dropOnDeath, mergeLoot, pickUp, receive } from '../../shared/drop';
 import pvpCfg from '../../data/pvp.json';
 import C from '../../data/combat.json';
@@ -528,6 +528,7 @@ const tileUnder = () => {
 // 낚시: 대기(wait초) → 입질(막대가 오가는 동안 F로 초록 칸 맞히기)
 const names: Record<string, string> = { ...ko.crops, ...ko.fish };
 let seaYaw: number | null = null; // 찌를 던지면 바다 쪽으로 돌아갈 시점(직접 돌리면 멈춘다)
+let proud = 0, proudK = 0; // 잡은 물고기를 자랑하는 동안 카메라가 다가간다
 let fishing: { wait: number } | { pos: number; dir: number; zone: number } | null = null;
 let message = '', messageLeft = 0;
 // 낚시 모습: 손에 든 낚싯대, 끝에서 찌까지 줄, 물에 뜬 찌, 물보라 알갱이
@@ -594,7 +595,8 @@ const pressFish = () => {
     did('fish');
     save();
     const { price, rare } = fishCfg.table.find((t) => t.id === id)!;
-    message = `${ko.fishCaught} ${names[id]} (${won(price)})`;
+    message = `${rare ? ko.fishRare : ko.fishCaught} ${names[id]} (${won(price)})`;
+    proud = cfg.camera.proud.seconds;
     sound.splash();
     sound.caught(rare);
     buzz('caught');
@@ -603,6 +605,7 @@ const pressFish = () => {
     player.rotation.y = turn.yaw; // 카메라를 보며 자랑한다
     play('catch', fish);
     puffs.burst({ at: bobber.position, count: 60, color: '#dff4ff', size: 0.07, speed: 1.3, up: 3.1, life: 0.9, gravity: 8 });
+    if (rare) puffs.burst({ at: tagAt.copy(player.position).setY(1.3), count: 40, color: '#ffd86b', size: 0.06, speed: 1.5, up: 2.2, life: 1.1, gravity: 4 });
   } else {
     message = ko.fishMissed;
     sound.missed();
@@ -735,6 +738,12 @@ const goLand = (id: LandId) => {
 // 화면 왼쪽 위 다음 목표: 얼마나 모았는지 칩이 차오른다
 const goalEl = document.getElementById('goal')!;
 const showGoal = (now: number) => {
+  if (isArena(place)) { // 결투장에서는 이번 결투 성적, 이지는 오늘 번 돈까지
+    const earned = farm.pvp.day === dayOf(now / 1000) ? farm.pvp.earned : 0, easy = place === 'easy';
+    setText('goal', `${ko.killed} ${score.kill} · ${ko.downs} ${score.down}${easy ? ` · ${ko.today} ${earned.toLocaleString()}/${won(pvpCfg.dailyCap)}` : ''}`);
+    goalEl.style.setProperty('--p', `${easy ? Math.floor((earned / pvpCfg.dailyCap) * 100) : 0}%`);
+    return;
+  }
   const g = goalOf(farm, now);
   const what = !g ? '' : g.kind === 'give' ? `${ko.places[g.land]} ${ko.goalFor} ${names[g.id!]}` : g.kind === 'dig' ? `${ko.places[g.land]} ${ko.dig[g.land as 'desert']}`
     : g.kind === 'clear' ? ko.clearing[g.land as 'desert'] : g.kind === 'flower' ? `${ko.crops.iceflower} ${ko.goalFlower}`
@@ -1501,7 +1510,7 @@ renderer.setAnimationLoop((t) => {
   const me = fight.me, fighting = isArena(place) && move > 0 && me.alive;
   const aiming = fighting && me.weapon === 'bow' && keys.has('Mouse2');
   const attack = fighting && (keys.has('Mouse0') || keys.has('Attack'));
-  if (input.x || input.z) fishing = null;
+  if (input.x || input.z) fishing = null, proud = 0;
   let face = player.rotation.y, aim = me.aim;
   if (attack || aiming || (fighting && (me.draw > 0 || me.swing >= 0 || guardNext || guardLeft > 0 || me.guard > 0))) [face, aim] = aimFor(aiming); // 활을 놓는 순간, 칼이 닿기 전, 막는 동안에도 겨눈 채로
   else if (input.x || input.z) face += Math.atan2(Math.sin(Math.atan2(input.x, input.z) - face), Math.cos(Math.atan2(input.x, input.z) - face)) * Math.min(1, cfg.player.turnSpeed * dt);
@@ -1587,11 +1596,12 @@ renderer.setAnimationLoop((t) => {
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 22);
 
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
-  const shoulder = cfg.camera.shoulder * (1 + aimK * 0.8);
+  proudK += (+((proud -= dt) > 0 && !fishing) - proudK) * Math.min(1, cfg.camera.proud.speed * dt);
+  const shoulder = cfg.camera.shoulder * (1 + aimK * 0.8) * (1 - proudK);
   const seen = watched();
-  pivotTo.set(seen.x + cosY * shoulder, cfg.camera.lookHeight + seen.y * 0.5, seen.z - sinY * shoulder);
+  pivotTo.set(seen.x + cosY * shoulder, cfg.camera.lookHeight + seen.y * 0.5 - cfg.camera.proud.down * proudK, seen.z - sinY * shoulder);
   pivot.lerp(pivotTo, Math.min(1, (seen === player.position ? cfg.camera.follow : cfg.camera.watchFollow) * dt));
-  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (1 - 0.5 * aimK);
+  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (1 - 0.5 * aimK) * (1 - cfg.camera.proud.near * proudK);
   back.set(sinY * Math.cos(turn.pitch), Math.sin(turn.pitch), cosY * Math.cos(turn.pitch));
   camera.position.copy(pivot).addScaledVector(back, far);
   if (ruinList.length) {
