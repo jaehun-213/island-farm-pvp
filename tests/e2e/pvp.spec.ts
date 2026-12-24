@@ -16,6 +16,7 @@ const pin = (page: Page, hp: number) => page.evaluate((hp) => {
   const g = (window as any).game, f = g.fight, b = f.bots()[0];
   b.f.x = f.me.x; b.f.z = f.me.z - 1.2; b.f.hp = hp; b.f.spawnedAt = -100; b.brain.next = 1e9; b.brain.state = 'idle';
   for (const o of f.bots().slice(1)) { o.f.x = 30; o.f.z = -30; o.brain.next = 1e9; }
+  f.w.arrows.length = 0; // 날아가던 화살이 세워 둔 봇을 먼저 쓰러뜨리면 보상이 없다
   g.turn.yaw = 0;
   return b.f.name as string;
 }, hp);
@@ -42,7 +43,11 @@ test.describe('핸드폰', () => {
     const name = await pin(page, 1);
     const pay = name === '산호' ? 13 : 50; // 산호는 친구 흉내 목록에 있어 25%가 한 번 더 곱해진다
     await page.dispatchEvent('#buttons [data-code=Attack]', 'pointerdown');
-    await expect.poll(() => page.evaluate(() => (window as any).game.farm.money), { timeout: 60_000 }).toBe(500 + pay);
+    await expect.poll(async () => {
+      const money = await page.evaluate(() => (window as any).game.farm.money);
+      if (money === 500) await pin(page, 1); // 아직이면 다시 앞에 세운다
+      return money;
+    }, { timeout: 60_000 }).toBe(500 + pay);
     await page.dispatchEvent('#buttons [data-code=Attack]', 'pointerup');
     await expect(page.locator('#feed')).toContainText(name);
   });

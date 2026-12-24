@@ -32,3 +32,20 @@ test('버튼으로 고른 화질은 다시 열어도 그대로다', async ({ pag
   await page.reload();
   await expect(page.locator('#quality')).toHaveText('그래픽: 낮음');
 });
+
+// 홈 화면 앱과 크롬 탭은 같은 저장을 쓴다. 먼저 열어 둔 쪽이 옛 진행으로 새 진행을 덮으면 안 된다
+test('게임을 두 창에 열어도, 돌아온 창이 다른 창의 새 진행을 이어받는다', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const open = async (p: typeof page) => { await p.goto('/?q=min'); await p.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 }); };
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  // 다른 창에서 밀을 거둔다(거두면 저장된다)
+  await other.evaluate(() => { const f = (window as any).game.farm; for (const t of f.tiles) if (t) t.plantedAt = 0; });
+  await other.keyboard.press('KeyE');
+  await expect.poll(() => other.evaluate(() => (window as any).game.farm.inventory.wheat ?? 0), { timeout: 30_000 }).toBe(1);
+  // 먼저 열어 둔 창으로 돌아온다
+  await page.bringToFront();
+  await page.evaluate(() => { dispatchEvent(new Event('focus')); });
+  await expect.poll(() => page.evaluate(() => (window as any).game?.farm.inventory.wheat ?? 0).catch(() => 0), { timeout: 60_000 }).toBe(1);
+});
