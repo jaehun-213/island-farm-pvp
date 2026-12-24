@@ -62,6 +62,7 @@
   ],
   "effects": {
     "castDistance": 2.6,
+    "boatGap": 1.7,
     "rodLength": 1.7,
     "bobberSize": 0.08,
     "bobSpeed": 12,
