@@ -216,8 +216,8 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
     if (withGlow) s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; varying float vSway;')
       .replace('#include <opaque_fragment>', `
-        // 카메라 바로 앞을 가리는 잎은 점점이 비운다
-        if (vViewPosition.z < 2.6 && fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(1.3, 2.6, vViewPosition.z)) discard;
+        // 카메라 바로 앞을 가리는 잎과 깃대는 고르게 솎아 비운다
+        if (vViewPosition.z < 2.4 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= smoothstep(1.7, 2.4, vViewPosition.z)) discard;
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 2.0);
           outgoingLight += diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * ${glow.toFixed(2)} * step(0.0001, vSway); }
