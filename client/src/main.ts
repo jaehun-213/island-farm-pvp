@@ -1050,6 +1050,14 @@ fullEl.onclick = async () => {
   const got = await goFull();
   if (got !== 'ok') [message, messageLeft] = [got === 'none' ? ko.fullHome : ko.fullBlocked, 5];
 };
+// 핸드폰 뒤로 가기: 창이 열려 있으면 창만 닫고, 아니면 한 번은 묻는다. 터치할 때마다 되돌아올 자리를 하나 마련해 둔다
+let backReady = false;
+if (isTouch) addEventListener('pointerup', () => { if (!backReady) history.pushState(null, ''), (backReady = true); });
+addEventListener('popstate', () => {
+  backReady = false;
+  if (!shopEl.hidden) return void (growing || openShop(false));
+  [message, messageLeft] = [ko.backAgain, 3];
+});
 const fullLabel = () => (fullEl.textContent = reallyFull() ? ko.fullOff : ko.full);
 document.addEventListener('fullscreenchange', fullLabel);
 addEventListener('resize', fullLabel);
@@ -1166,7 +1174,7 @@ const lineup = new URLSearchParams(location.search).has('lineup')
 const loadEl = document.getElementById('loading')!;
 const loadBar = document.getElementById('loadbar')!;
 let ready = 0, walked = 0, sprayIn = 1, smokeIn = 0;
-// 시점 돌리기: PC는 화면을 한 번 누르면 마우스가 잠겨 움직이기만 해도 돈다(Esc로 풀림). 핸드폰은 빈 화면 끌기. 방향키(←→↑↓). 휠로 거리 조절
+// 시점 돌리기: PC는 화면을 한 번 누르면 마우스가 잠겨 움직이기만 해도 돈다(Esc로 풀림). 핸드폰은 빈 화면 끌기. 방향키(←→↑↓). 휠이나 두 손가락으로 거리 조절
 const turn = { yaw: 0, pitch: Math.atan2(cfg.camera.height - cfg.camera.lookHeight, cfg.camera.distance), zoom: 1 };
 const rotateView = (dx: number, dy: number) => {
   if (dx || dy) seaYaw = null;
@@ -1174,12 +1182,15 @@ const rotateView = (dx: number, dy: number) => {
   turn.pitch = THREE.MathUtils.clamp(turn.pitch + dy, cfg.camera.pitchMin, cfg.camera.pitchMax);
 };
 const canvas = renderer.domElement;
-let drag: { id: number; x: number; y: number } | null = null;
+type Finger = { id: number; x: number; y: number };
+let drag: Finger | null = null, second: Finger | null = null; // 빈 화면에 댄 첫 손가락(시점)과 둘째 손가락(거리)
+const zoomBy = (k: number) => (turn.zoom = THREE.MathUtils.clamp(turn.zoom * k, cfg.camera.zoomMin, cfg.camera.zoomMax));
 const locked = () => document.pointerLockElement === canvas;
 canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse') return void (locked() || canvas.requestPointerLock()?.catch?.(() => {}));
-  if (drag) return;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  const finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  if (!drag) drag = finger;
+  else if (!second) second = finger;
   canvas.setPointerCapture(e.pointerId);
 });
 // 마우스가 잠긴 동안: 왼쪽 = 공격, 오른쪽(누르고 있기) = 활 조준
@@ -1191,6 +1202,13 @@ addEventListener('mousedown', (e) => {
 addEventListener('mouseup', (e) => keys.delete(`Mouse${e.button}`));
 addEventListener('mousemove', (e) => locked() && rotateView(e.movementX * cfg.camera.mouseSpeed, e.movementY * cfg.camera.mouseSpeed));
 canvas.addEventListener('pointermove', (e) => {
+  if (drag && second) {
+    // 두 손가락: 벌리면 가까이, 오므리면 멀리
+    const f = drag.id === e.pointerId ? drag : second.id === e.pointerId ? second : null, gap = Math.hypot(drag.x - second.x, drag.y - second.y);
+    if (!f) return;
+    [f.x, f.y] = [e.clientX, e.clientY];
+    return void zoomBy(gap / Math.max(1, Math.hypot(drag.x - second.x, drag.y - second.y)));
+  }
   if (drag?.id !== e.pointerId) return;
   let [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
   if (document.documentElement.classList.contains('turn')) [dx, dy] = [dy, -dx]; // 돌린 화면 기준으로
@@ -1198,14 +1216,15 @@ canvas.addEventListener('pointermove', (e) => {
   [drag.x, drag.y] = [e.clientX, e.clientY];
 });
 const dragEnd = (e: PointerEvent) => {
-  if (drag?.id === e.pointerId) drag = null;
+  if (drag?.id === e.pointerId) [drag, second] = [second, null];
+  if (second?.id === e.pointerId) second = null;
 };
 canvas.addEventListener('pointerup', dragEnd);
 canvas.addEventListener('pointercancel', dragEnd);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  turn.zoom = THREE.MathUtils.clamp(turn.zoom * Math.exp(e.deltaY * 0.001), cfg.camera.zoomMin, cfg.camera.zoomMax);
+  zoomBy(Math.exp(e.deltaY * 0.001));
 }, { passive: false });
 // 카메라와 캐릭터 사이를 건물·기둥·벽·바위가 가리면 카메라는 그대로 두고, 가리는 것을 통째로 비쳐 보이게 한다
 // (카메라를 당기거나 들면 결투 중 시점이 흔들리고, 큰 건물 앞에서는 지붕이나 머리만 보인다)
@@ -1452,7 +1471,10 @@ if (trying) {
   player.position.set(d.x, 0, d.z);
 }
 
+let lastTick = -1e9;
 renderer.setAnimationLoop((t) => {
+  if (isTouch && t - lastTick < look.touchGap) return; // 120Hz 핸드폰은 60번만 그려 발열과 배터리를 아낀다
+  lastTick = t;
   timer.update(t);
   const real = timer.getDelta();
   const dt = Math.min(real, 0.1);

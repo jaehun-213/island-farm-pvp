@@ -94,6 +94,7 @@
   "botDetail": 0.6,
   "minFps": 42,
   "windowEvery": 3,
+  "touchGap": 10,
   "holdSeconds": 3,
   "rays": 0.42,
   "ground": {
