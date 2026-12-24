@@ -61,6 +61,7 @@ const cropBits = (crop: string, stage: number): Bit[] => {
   const put = (n: number, spread: number, make: (x: number, z: number, i: number) => void) => {
     for (let i = 0; i < n; i++) make(((i % 3) - 1) * spread + (r() - 0.5) * 0.08, (Math.floor(i / 3) - (Math.ceil(n / 3) - 1) / 2) * spread + (r() - 0.5) * 0.08, i);
   };
+  const corners = [[-0.22, -0.2], [0.21, -0.23], [-0.2, 0.22], [0.23, 0.2]]; // 한 칸에 네 포기
   // 넓은 잎과 덩굴(호박·수박·고구마)
   const vines = (n: number, warm: number, stemColor?: string) => {
     for (let i = 0; i < n; i++) {
@@ -160,41 +161,58 @@ const cropBits = (crop: string, stage: number): Bit[] => {
       }
     }
   } else if (crop === 'pepper') {
-    // 고추: 가지가 갈라진 작은 나무, 다 자라면 빨간 고추가 늘어진다
-    const big = stage === 2, H = big ? 0.5 : 0.3;
-    put(big ? 4 : 4, 0.4, (x, z) => {
-      bits.push({ g: cyl(0.008, 0.012, H, 5), c: '#5a7a2a', p: [x, H / 2, z] });
-      for (let k = 0; k < 9; k++) bits.push({ g: leaf(0.13, 0.04, 0.05), c: green(0.25 + r() * 0.4), p: [x, H * (0.45 + (k / 9) * 0.55), z], r: [0, r() * 6.3, 0], sway: rise(0.12) });
+    // 고추: 잎이 우거진 작은 나무, 다 자라면 끝이 휜 빨간 고추가 늘어진다
+    const big = stage === 2, H = big ? 0.46 : 0.28;
+    for (const [x, z] of corners) {
+      bits.push({ g: cyl(0.01, 0.016, H, 5), c: '#5a7a2a', p: [x, H / 2, z] });
+      const n = big ? 16 : 10;
+      for (let k = 0; k < n; k++) bits.push({ g: leaf(big ? 0.19 : 0.14, 0.055, 0.05), c: green(0.1 + r() * 0.4), p: [x, H * (0.4 + (k / n) * 0.6), z], r: [0, k * 2.4 + r() * 0.5, 0], sway: rise(0.12) });
       if (big) for (let k = 0; k < 6; k++) {
-        const a = r() * 6.3, d = 0.06 + r() * 0.05;
-        bits.push({ g: new THREE.ConeGeometry(0.018, 0.11, 7).rotateX(Math.PI), c: k % 4 ? '#e8301c' : '#ff7a1c', p: [x + Math.cos(a) * d, H * (0.5 + r() * 0.35), z + Math.sin(a) * d], r: [(r() - 0.5) * 0.4, 0, (r() - 0.5) * 0.4], sway: 0.012 });
+        const a = k * 1.05 + r() * 0.5, d = 0.12 + r() * 0.05, y = H * (0.62 + r() * 0.3);
+        const g = new THREE.ConeGeometry(0.023, 0.15, 7, 3).rotateX(Math.PI).translate(0, -0.075, 0), p = g.attributes.position;
+        for (let j = 0; j < p.count; j++) p.setX(j, p.getX(j) + p.getY(j) ** 2 * 1.6);
+        bits.push({ g, c: k % 4 ? '#e8301c' : '#ff7a1c', p: [x + Math.cos(a) * d, y, z + Math.sin(a) * d], r: [0, -a, 0.12], sway: 0.012 });
+        bits.push({ g: cyl(0.006, 0.02, 0.03, 6), c: '#6f9a35', p: [x + Math.cos(a) * d, y + 0.01, z + Math.sin(a) * d], sway: 0.012 });
       }
-    });
+    }
   } else if (crop === 'yam') {
     // 화산 고구마: 땅을 기는 하트 모양 잎, 다 자라면 흙 위로 보라색 고구마
     const big = stage === 2;
     vines(big ? 12 : 9, 0.3, '#7a3a8a');
     if (big) for (const [x, z, a] of [[-0.13, 0.1, 0.4], [0.14, -0.08, 2.1], [0.05, 0.24, 1.2]]) bits.push({ g: sphere(14), c: (_x, y) => C('#7a2ea8').lerp(C('#c070e0'), Math.max(0, y) * 3), s: [0.17, 0.09, 0.09], p: [x, 0.17, z], r: [0, a, 0.2] });
   } else if (crop === 'dragon') {
-    // 용과: 세모난 줄기의 선인장이 휘어 오르고, 끝에 분홍 열매
-    const big = stage === 2, n = big ? 5 : 3;
+    // 용과: 세모난 줄기가 분수처럼 휘어 늘어지고, 다 자라면 끝마다 비늘 달린 분홍 열매가 매달린다
+    const big = stage === 2, n = big ? 7 : 4, H = big ? 0.52 : 0.26;
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.28 + 0.4, lean = 0.35 + r() * 0.2, L = big ? 0.62 : 0.34;
-      const stem = new THREE.CylinderGeometry(0.03, 0.04, L, 3, 4).translate(0, L / 2, 0);
-      bits.push({ g: stem, c: (_x, y) => C('#3f8a3a').lerp(C('#8fbf55'), y * 1.2), p: [Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05], r: [Math.sin(a) * lean, 0, -Math.cos(a) * lean] });
-      if (big && i % 2 === 0) {
-        const tip = new THREE.Vector3(0, L, 0).applyEuler(new THREE.Euler(Math.sin(a) * lean, 0, -Math.cos(a) * lean));
-        bits.push({ g: sphere(14), c: '#ff4fa8', s: [0.07, 0.09, 0.07], p: [tip.x + Math.cos(a) * 0.05, tip.y + 0.04, tip.z + Math.sin(a) * 0.05] });
-        for (let k = 0; k < 6; k++) bits.push({ g: new THREE.ConeGeometry(0.018, 0.06, 4), c: '#9fdc5a', p: [tip.x + Math.cos(a) * 0.05 + Math.cos(k) * 0.05, tip.y + 0.04 + Math.sin(k * 2) * 0.05, tip.z + Math.sin(a) * 0.05 + Math.sin(k) * 0.05], r: [Math.sin(k) * 0.9, 0, -Math.cos(k) * 0.9] });
+      const a = (i / n) * 6.28 + r() * 0.4, h = H * (0.85 + r() * 0.3), far = big ? 0.27 + r() * 0.07 : 0.12;
+      const at = (d: number, y: number) => new THREE.Vector3(Math.cos(a) * d, y, Math.sin(a) * d);
+      const tip = at(far, h * (big ? 0.62 : 0.95));
+      bits.push({ g: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([at(0.03, 0), at(0.05, h * 0.6), at(far * 0.55, h), tip]), 10, big ? 0.034 : 0.026, 3), c: (_x, y) => C('#2f7a3a').lerp(C('#9ccf5a'), Math.max(0, y) * 1.4) });
+      if (!big || i % 2) continue;
+      const y = tip.y - 0.07;
+      bits.push({ g: sphere(12), c: (_x, py) => C('#ff3f9c').lerp(C('#ff86c0'), THREE.MathUtils.clamp((py - y) * 6, 0, 1)), s: [0.075, 0.1, 0.075], p: [tip.x, y, tip.z] });
+      for (let k = 0; k < 9; k++) {
+        const t = k * 2.4, up = 0.07 - Math.floor(k / 3) * 0.055, out = 0.068 - Math.abs(up) * 0.25;
+        bits.push({ g: new THREE.ConeGeometry(0.02, 0.085, 4).translate(0, 0.03, 0), c: (_x, py) => C('#ff5aa8').lerp(C('#a8e05a'), py > y + up + 0.02 ? 1 : 0.1), p: [tip.x + Math.cos(t) * out, y + up, tip.z + Math.sin(t) * out], r: [Math.sin(t) * 0.75, 0, -Math.cos(t) * 0.75] });
       }
     }
   } else if (crop === 'berry') {
-    // 얼음딸기: 서리 낀 잎 위로 하얀 점박이 빨간 열매
+    // 얼음딸기: 서리 낀 잎 둘레로 통통한 딸기가 하얀 씨를 달고 늘어진다
     const big = stage === 2;
-    put(9, 0.29, (x, z) => {
-      for (let k = 0; k < 4; k++) bits.push({ g: leaf(big ? 0.16 : 0.11, 0.06, 0.04), c: green(0.3 + r() * 0.3).lerp(C('#dff4ff'), 0.08), p: [x, 0.03, z], r: [0, k * 1.57 + r(), 0], sway: rise(0.1) });
-      if (big) for (let k = 0; k < 2; k++) bits.push({ g: new THREE.ConeGeometry(0.052, 0.1, 9).rotateX(Math.PI), c: (px, py) => (Math.sin(px * 180) * Math.sin(py * 170) > 0.85 ? C('#f2fbff') : C('#f0305f')), p: [x + (k - 0.5) * 0.09, 0.06, z + (r() - 0.5) * 0.06], sway: 0.01 });
-    });
+    const shape = [[0, -0.075], [0.022, -0.06], [0.046, -0.02], [0.054, 0.015], [0.042, 0.042], [0, 0.048]].map(([u, v]) => new THREE.Vector2(u, v));
+    for (const [x, z] of corners) {
+      for (let k = 0; k < (big ? 9 : 6); k++) bits.push({ g: leaf(big ? 0.17 : 0.12, 0.07, big ? 0.13 : 0.08), c: green(0.15 + r() * 0.3).lerp(C('#e6f7ff'), k % 3 ? 0.05 : 0.35), p: [x, 0.05, z], r: [0, k * 2.4 + r() * 0.4, 0], sway: rise(0.08) });
+      if (big) for (let k = 0; k < 4; k++) {
+        const a = k * 1.57 + 0.5 + r() * 0.5, d = 0.15, q = new THREE.Euler(-Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5);
+        const at = new THREE.Vector3(x + Math.cos(a) * d, 0.1 + r() * 0.03, z + Math.sin(a) * d);
+        bits.push({ g: new THREE.LatheGeometry(shape, LITE ? 8 : 12), c: C('#f0204f').lerp(C('#ff7a96'), r() * 0.3), p: at.toArray(), r: [q.x, 0, q.z] });
+        for (let j = 0; j < (LITE ? 0 : 8); j++) {
+          const t = j * 2.4, v = new THREE.Vector3(Math.cos(t) * 0.05, 0.02 - (j % 3) * 0.022, Math.sin(t) * 0.05).multiply(new THREE.Vector3(1 - (j % 3) * 0.12, 1, 1 - (j % 3) * 0.12)).applyEuler(q).add(at);
+          bits.push({ g: new THREE.OctahedronGeometry(0.006, 0), c: '#fffbe8', p: v.toArray() });
+        }
+        for (let j = 0; j < 4; j++) bits.push({ g: leaf(0.05, 0.022, 0.012), c: green(0.55), p: new THREE.Vector3(0, 0.044, 0).applyEuler(q).add(at).toArray(), r: [0, j * 1.57 + a, 0] });
+      }
+    }
   } else if (crop === 'cabbage') {
     // 눈꽃배추: 가장자리가 하얀 넓은 잎이 겹겹이, 다 자라면 가운데 단단한 속
     const big = stage === 2, n = big ? 12 : 8;
@@ -208,19 +226,26 @@ const cropBits = (crop: string, stage: number): Bit[] => {
     }
     if (big) bits.push({ g: sphere(16), c: (_x, y) => C('#bfe8d4').lerp(C('#f4fff8'), y * 4), s: [0.14, 0.13, 0.14], p: [0, 0.12, 0] });
   } else {
-    // 빙하꽃: 얼음 결정 꽃잎이 빛나는 꽃
-    const big = stage === 2, H = big ? 0.42 : 0.24;
-    put(big ? 3 : 3, 0.38, (x, z, i) => {
-      if (i % 2 && !big) return;
-      bits.push({ g: cyl(0.007, 0.01, H, 5), c: '#5aa8a0', p: [x, H / 2, z], sway: rise(0.08) });
-      for (let k = 0; k < 2; k++) bits.push({ g: leaf(0.14, 0.04, 0.05), c: C('#6ac0b8'), p: [x, H * 0.3, z], r: [0, k * 3.1 + r(), 0], sway: rise(0.1) });
-      const petals = big ? 6 : 4;
-      for (let k = 0; k < petals; k++) {
-        const a = (k / petals) * 6.28;
-        bits.push({ g: new THREE.OctahedronGeometry(1, 0), c: C('#9fe6ff').lerp(C('#ffffff'), r() * 0.5), s: [0.02, big ? 0.075 : 0.045, 0.01], p: [x + Math.cos(a) * 0.04, H + 0.02, z + Math.sin(a) * 0.04], r: [Math.sin(a) * 1.0, 0, -Math.cos(a) * 1.0], sway: rise(0.08) });
+    // 빙하꽃: 서리 돋은 얼음 결정 사이에서 겹꽃잎이 활짝 핀다. 가운데는 스스로 빛난다
+    const big = stage === 2, spots = [[-0.2, 0.44, 0.16], [0.2, 0.36, 0.06], [-0.02, 0.29, -0.24]];
+    for (const [x, tall, z] of spots) {
+      const H = big ? tall : tall * 0.5;
+      bits.push({ g: cyl(0.009, 0.014, H, 5), c: '#4f9fa0', p: [x, H / 2, z], sway: rise(0.08) });
+      for (let k = 0; k < 5; k++) { // 밑동의 얼음 결정
+        const a = k * 1.26 + r();
+        bits.push({ g: new THREE.OctahedronGeometry(1, 0), c: C('#6fc4dc').lerp(C('#f4fdff'), r() * 0.7), s: [0.022, 0.05 + r() * 0.045, 0.022], p: [x + Math.cos(a) * 0.05, 0.05, z + Math.sin(a) * 0.05], r: [Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6] });
       }
-      bits.push({ g: sphere(8), c: '#ffffff', s: 0.022, p: [x, H + 0.02, z], sway: rise(0.08) });
-    });
+      const ring = (n: number, long: number, open: number, from: string, off: number) => {
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * 6.28 + off;
+          bits.push({ g: new THREE.OctahedronGeometry(1, 0).scale(long * 0.33, long, 0.012).translate(0, long * 0.85, 0).rotateX(open), c: C(from).lerp(C('#ffffff'), (k % 2) * 0.35), p: [x, H, z], r: [0, -a + Math.PI / 2, 0], sway: rise(0.08) });
+        }
+      };
+      if (!big) { ring(4, 0.05, 0.25, '#7fd4f4', 0); continue; }
+      ring(8, 0.1, 1.15, '#58bdf0', 0);
+      ring(5, 0.075, 0.6, '#b4ecff', 0.3);
+      bits.push({ g: sphere(8), c: C('#fff2b8').multiplyScalar(1.8), s: 0.026, p: [x, H + 0.035, z], sway: rise(0.08) });
+    }
   }
   return bits;
 };
