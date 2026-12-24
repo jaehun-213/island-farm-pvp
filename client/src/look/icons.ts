@@ -35,3 +35,7 @@ for (const [t, [main, edge]] of [['#b98a52', '#7a5230'], ['#c3ced8', '#66727f'],
   itemIcon[`bow${t + 1}`] = `<path d="M9 3c17 3 18 23 0 26" stroke="${edge}" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M9 3c17 3 18 23 0 26" stroke="${main}" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M9 3v26" stroke="#8a7a66" stroke-width="1"/><path d="M4 16h22m-4-3l5 3-5 3" stroke="#6b4a2a" stroke-width="1.6" fill="none"/>`;
   itemIcon[`armor${t + 1}`] = `<path d="M10 4l6 3 6-3 7 5-3 6-3-1v14H9V14l-3 1-3-6z" fill="${main}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/><path d="M16 7v21M9 20h14" stroke="${edge}" stroke-width="1.4"/>`;
 }
+
+// 상점의 낚싯대와 땅 확장
+itemIcon.rod = '<path d="M5 29L23 5" stroke="#8a5a2c" stroke-width="2.8" stroke-linecap="round"/><path d="M5 29l5-6.7" stroke="#4a2e1a" stroke-width="4.4" stroke-linecap="round"/><circle cx="12.5" cy="22.5" r="2.6" fill="#c3ced8" stroke="#66727f"/><path d="M23 5c5 1 5 9 4 15" stroke="#66727f" stroke-width="1" fill="none"/><circle cx="27" cy="22" r="3" fill="#f5f1e8"/><path d="M24 22a3 3 0 0 1 6 0z" fill="#e8301c"/>';
+itemIcon.field = '<path d="M16 10l14 8-14 8L2 18z" fill="#6b4226"/><path d="M2 18v4l14 8 14-8v-4l-14 8z" fill="#4a2e1a"/><path d="M8.5 14.3l14 8M12.2 12.2l14 8M4.8 16.4l14 8" stroke="#8a5a36" stroke-width="1.4"/><path d="M16 17V9" stroke="#4f8a2a" stroke-width="2"/><path d="M16 10c-1-5-5-6-8-5 1 4 4 6 8 5zm0 0c1-5 5-6 8-5-1 4-4 6-8 5z" fill="#7cc95a"/>';

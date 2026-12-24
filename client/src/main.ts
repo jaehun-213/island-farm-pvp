@@ -155,13 +155,24 @@ const dress = () => {
   if (!fight.me.alive) play('die'); // 쓰러져 장비를 떨어뜨린 뒤에도 누운 채로
 };
 dress();
+let saved: string | null = null;
 const save = () => {
   if (trying) return;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ version: farmCfg.saveVersion, farm }));
+    localStorage.setItem(SAVE_KEY, saved = JSON.stringify({ version: farmCfg.saveVersion, farm }));
   } catch {} // 저장이 막힌 브라우저에서도 게임은 된다
 };
 save();
+// 홈 화면 앱과 크롬 탭처럼 두 곳에 열어 두면 저장을 함께 쓴다. 다른 창이 그새 저장했으면 옛 진행으로 덮지 않게 새 진행으로 다시 연다
+const catchUp = () => {
+  if (trying || document.hidden) return;
+  try {
+    const now = localStorage.getItem(SAVE_KEY);
+    if (now && now !== saved) location.reload();
+  } catch {}
+};
+addEventListener('focus', catchUp);
+document.addEventListener('visibilitychange', catchUp);
 // 지금(또는 마지막으로) 있던 땅. 씨앗 칸·상점·밭은 이 땅 것을 쓴다
 let here: LandId = 'home';
 const field = () => fieldOf(farm, here)!;
@@ -844,14 +855,14 @@ const renderShop = () => {
     el('section', el('h4', ko.buy),
       ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} ${won(crops[c].seedPrice)}\n${crops[c].growSeconds / 60}${ko.each} ${won(crops[c].sellPrice)} · ${farm.seeds[c] ?? 0}${ko.have}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
         [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)]))), // 한 번 넓힌 만큼 한꺼번에
-      next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
-        : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
+      pic('rod', next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
+        : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0)),
       // 땅 넓히기는 그 땅의 가판대에서만(로비 상점에는 없다)
       ...!isFarm(place) ? [] : landCost !== undefined
-        ? [row(`${ko.places[here]} ${ko.land} ${fd.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost && isReady(fd, Date.now()), () => {
+        ? [pic('field', row(`${ko.places[here]} ${ko.land} ${fd.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost && isReady(fd, Date.now()), () => {
           if (expand(farm, here)) growIsland();
-        })]
-        : [row(`${ko.land} ${ko.landMax}`, ko.buy, false, () => 0)]));
+        }))]
+        : [pic('field', row(`${ko.land} ${ko.landMax}`, ko.buy, false, () => 0))]));
   cols.className = 'cols';
   // 다시 그려도 보던 자리를 지킨다
   const at = [...shopEl.querySelectorAll('section')].map((x) => x.scrollTop);
