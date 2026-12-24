@@ -718,8 +718,11 @@ const renderBank = () => {
     const [first, ...more] = [...shopCfg.bankAmounts.map((a): Act => [won(a), have >= a, () => act(a)]), [ko.allMoney, have > 0, () => act(have)] as Act];
     return pic('coin', row(ko.money, ...first, ...more));
   };
-  const goods = (from: Record<string, number>, what: string, act: (k: string) => unknown) =>
-    Object.entries(from).filter(([, n]) => n > 0).map(([k, n]) => pic(k, row(`${names[k]} ${n}${ko.count}`, what, true, () => act(k))));
+  const goods = (from: Record<string, number>, what: string, act: (k: string) => unknown) => {
+    const kinds = Object.entries(from).filter(([, n]) => n > 0);
+    return [...kinds.length > 1 ? [pic(kinds[0][0], row(ko.goodsAll, `${ko.allMoney} ${what}`, true, () => kinds.forEach(([k]) => act(k))))] : [],
+      ...kinds.map(([k, n]) => pic(k, row(`${names[k]} ${n}${ko.count}`, what, true, () => act(k))))];
+  };
   const bag = farm.items.filter((i) => i.id !== farm.equip.weapon && i.id !== farm.equip.armor);
   frame(`${ko.buildings.bank} · ${ko.money} ${won(farm.money)} · ${ko.banked} ${won(farm.bank)}`,
     [ko.bagSide, [cash(farm.money, (a) => deposit(farm, a)),
@@ -737,6 +740,11 @@ const goLand = (id: LandId) => {
 };
 // 화면 왼쪽 위 다음 목표: 얼마나 모았는지 칩이 차오른다
 const goalEl = document.getElementById('goal')!;
+// 다른 땅에서 다 자란 칸(지금 서 있는 땅은 눈에 보이니 뺀다). 결투장에서는 숨긴다
+const showRipe = (now: number) => {
+  const list = isArena(place) ? [] : landIds.filter((l) => l !== place).map((l) => [ko.places[l], (fieldOf(farm, l)?.tiles ?? []).filter((t) => stageOf(t, now) === 2).length] as const).filter(([, c]) => c);
+  setText('ripe', list.length ? `${ko.stages[2]}: ${list.map(([l, c]) => `${l} ${c}${ko.tiles}`).join(' · ')}` : '');
+};
 const showGoal = (now: number) => {
   if (isArena(place)) { // 결투장에서는 이번 결투 성적, 이지는 오늘 번 돈까지
     const earned = farm.pvp.day === dayOf(now / 1000) ? farm.pvp.earned : 0, easy = place === 'easy';
@@ -866,6 +874,9 @@ const renderShop = () => {
   const fd = field(), landCost = expandCost(here, fd.land);
   const goods = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) =>
     pic(id, row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}\n= ${won(c * sellPrice(id))}${keepFor(id)}`, ko.sellAll, true, () => sellAll(farm, id))));
+  // 두 가지가 넘으면 한 번에 판다. 뱃길에 낼 물건은 남긴다
+  const free = Object.keys(farm.inventory).filter((id) => farm.inventory[id] > 0 && !keepFor(id));
+  if (free.length > 1) goods.unshift(pic('coin', row(`${ko.sellRest}\n= ${won(free.reduce((n, id) => n + farm.inventory[id] * sellPrice(id), 0))}`, ko.allMoney, true, () => free.forEach((id) => sellAll(farm, id)))));
   const empty = el('div', ko.nothingToSell);
   empty.className = 'empty';
   const cols = el('div',
@@ -918,6 +929,7 @@ let jumpNext = false, rollNext = false, guardNext = false, rollLeft = 0, guardLe
 const press = (code: string) => {
   if (code === 'KeyE') worked = tileUnder();
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
+  if (code === 'Escape') return void (shopEl.hidden || openShop(false)); // PC에서는 Esc로도 창을 닫는다
   if (voyage || !fight.me.alive) return;
   // C로도 구른다: 윈도우는 Shift를 다섯 번 이어 누르면 '고정 키' 창을 띄워 결투를 끊는다
   if (code === 'Space' || code === 'KeyC' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
@@ -1730,6 +1742,7 @@ renderer.setAnimationLoop((t) => {
   keyLabel('KeyR', ko.plow, i >= 0 && !!fd.tiles[i]);
   fightTip -= dt;
   showGoal(now);
+  showRipe(now);
   const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0);
   const bagKey = JSON.stringify(bag);
   if (bagKey !== bagShown) {

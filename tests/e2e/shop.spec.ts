@@ -42,3 +42,33 @@ test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로
   expect(farm.rod).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test('상점·은행: 작물과 물고기를 한 번에 팔고 맡기되, 뱃길에 낼 물건은 팔지 않는다. Esc로 닫는다', async ({ page }) => {
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    Object.assign(g.farm, { money: 0, inventory: { wheat: 3, carp: 2, goldfish: 1 } });
+    g.farm.fields.desert = { land: 0, readyAt: 1, tiles: [{ crop: 'melon', plantedAt: 0 }, { crop: 'melon', plantedAt: 0 }, ...Array(7).fill(null)] };
+    g.go('lobby');
+  });
+  const open = async (id: string) => {
+    await page.evaluate((id) => { const g = (window as any).game, d = g.doors().find((d: any) => d.id === id); g.player.position.set(d.x, 0, d.z); }, id);
+    await expect(page.locator('#hint')).toContainText('E:');
+    await page.keyboard.press('KeyE');
+  };
+  const shop = page.locator('#shop'), farm = () => page.evaluate(() => (window as any).game.farm);
+  await expect(page.locator('#ripe')).toHaveText('다 자람: 사막 2칸'); // 떠나 있어도 거둘 때를 안다
+  await open('shop');
+  await shop.locator('.row', { hasText: '한 번에 팔기' }).getByRole('button').click();
+  expect(await farm()).toMatchObject({ money: 45, inventory: { wheat: 0, carp: 0, goldfish: 1 } }); // 황금물고기는 남극 뱃길에 쓴다
+  await page.keyboard.press('Escape');
+  await expect(shop).toBeHidden();
+
+  await page.evaluate(() => ((window as any).game.farm.inventory.wheat = 4));
+  await open('bank');
+  await shop.getByRole('button', { name: '전부 맡기기' }).click();
+  expect((await farm()).storage.goods).toEqual({ wheat: 4, goldfish: 1 });
+  await shop.getByRole('button', { name: '전부 찾기' }).click();
+  expect((await farm()).inventory).toMatchObject({ wheat: 4, goldfish: 1 });
+});

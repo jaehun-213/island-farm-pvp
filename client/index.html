@@ -28,7 +28,7 @@
     html.keep body{position:fixed;left:var(--kx);top:var(--ky);width:var(--kw);height:var(--kh);transform:translate(0)} /* 메뉴바가 잠깐 나와도 게임 크기는 그대로 */
     #hud{position:fixed;top:calc(14px + var(--t));left:calc(16px + var(--l));color:#fff;font-size:12px;line-height:1.5;text-shadow:0 1px 3px rgba(0,0,0,.55);opacity:.88}
     #title{font-size:17px;letter-spacing:-.01em}
-    #goal{width:max-content;margin:7px 0 5px;padding:4px 11px;border-radius:99px;background:linear-gradient(90deg,rgba(255,190,70,.5) var(--p,0%),transparent var(--p,0%)),var(--glass);font-size:12px;font-weight:600}#goal:empty{display:none}
+    #notes{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 5px}#goal,#ripe{padding:4px 11px;border-radius:99px;font-size:12px;font-weight:600}#goal{background:linear-gradient(90deg,rgba(255,190,70,.5) var(--p,0%),transparent var(--p,0%)),var(--glass)}#ripe{background:rgba(79,140,60,.8)}#goal:empty,#ripe:empty{display:none}
     #help{width:fit-content;margin-top:6px;padding:7px 12px;border-radius:12px;background:var(--glass);white-space:pre-line;line-height:1.6;display:block;animation:bye 1s 14s forwards}@keyframes bye{to{opacity:0}}
     #quality,#sound,#full,#log{margin-left:6px;padding:5px 11px;border:0;border-radius:99px;background:var(--glass);color:#fff;font-size:12px}
     #money,#bag{position:fixed;right:calc(16px + var(--r));padding:7px 14px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(30,20,10,.22)}
@@ -133,7 +133,7 @@
 <body>
   <div id="tags"></div>
   <div id="hurt"></div>
-  <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><button id="quality"></button><button id="sound"></button><button id="full"></button><button id="log"></button><div id="goal"></div><span id="help"></span></div>
+  <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><button id="quality"></button><button id="sound"></button><button id="full"></button><button id="log"></button><div id="notes"><div id="goal"></div><div id="ripe"></div></div><span id="help"></span></div>
   <div id="status"><span id="money"></span><span id="bag"></span><div id="dock"><span id="hint"></span><span id="seed"></span><div id="slots"></div></div></div>
   <div id="hp" hidden><span id="hpnum"></span></div>
   <div id="skills" hidden><span id="shield" hidden></span><span id="cdRoll"></span><span id="cdGuard"></span></div>
