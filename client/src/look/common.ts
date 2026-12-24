@@ -161,21 +161,28 @@ export const bevel = (x: number, y: number, z: number, r: number) => {
 
 // 조각들을 색 입혀 하나로 합친다(그리는 횟수를 줄이려고). sway: 바람에 흔들리는 정도
 type V3 = [number, number, number];
-export type Bit = { g: THREE.BufferGeometry; c: THREE.ColorRepresentation | ((x: number, y: number, z: number) => THREE.Color); p?: V3; r?: V3; s?: V3 | number; sway?: number | ((x: number, y: number, z: number) => number) };
+export type Bit = { g: THREE.BufferGeometry; c: THREE.ColorRepresentation | ((x: number, y: number, z: number) => THREE.Color); p?: V3; r?: V3; s?: V3 | number; sway?: number | ((x: number, y: number, z: number) => number); flat?: boolean }; // flat: 삼각형마다 한 가지 색(줄무늬가 번지지 않게)
 export const join = (bits: Bit[]) => {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], sw: number[] = [], idx: number[] = [];
   const m = new THREE.Matrix4(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), q = new THREE.Quaternion();
   for (const b of bits) {
-    const g = b.g, base = pos.length / 3, tri = g.index; // 이웃 삼각형이 꼭짓점을 함께 써서 그래픽카드 일이 크게 준다
+    const g = b.flat && b.g.index ? b.g.toNonIndexed() : b.g, base = pos.length / 3, tri = g.index; // 이웃 삼각형이 꼭짓점을 함께 써서 그래픽카드 일이 크게 준다
     for (let i = 0, n = tri?.count ?? g.attributes.position.count; i < n; i++) idx.push(base + (tri ? tri.getX(i) : i));
     const s = typeof b.s === 'number' ? [b.s, b.s, b.s] : b.s ?? [1, 1, 1];
     m.compose(new THREE.Vector3(...(b.p ?? [0, 0, 0])), q.setFromEuler(new THREE.Euler(...(b.r ?? [0, 0, 0]))), new THREE.Vector3(...(s as V3)));
     nm.getNormalMatrix(m);
     const fixed = typeof b.c === 'function' ? null : new THREE.Color(b.c);
-    for (let i = 0; i < g.attributes.position.count; i++) {
-      v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(m);
+    const at = g.attributes.position, mid = new THREE.Vector3(), one = new THREE.Vector3();
+    for (let i = 0; i < at.count; i++) {
+      if (b.flat && i % 3 === 0) {
+        mid.set(0, 0, 0);
+        for (let k = 0; k < 3; k++) mid.add(one.fromBufferAttribute(at, i + k));
+        mid.divideScalar(3).applyMatrix4(m);
+      }
+      v.fromBufferAttribute(at, i).applyMatrix4(m);
       pos.push(v.x, v.y, v.z);
-      const c = fixed ?? (b.c as (x: number, y: number, z: number) => THREE.Color)(v.x, v.y, v.z);
+      const o = b.flat ? mid : v;
+      const c = fixed ?? (b.c as (x: number, y: number, z: number) => THREE.Color)(o.x, o.y, o.z);
       col.push(c.r, c.g, c.b);
       sw.push(typeof b.sway === 'function' ? b.sway(v.x, v.y, v.z) : b.sway ?? 0);
       v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(nm).normalize();

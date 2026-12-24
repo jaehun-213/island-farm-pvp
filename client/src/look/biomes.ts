@@ -38,7 +38,7 @@ const tint = (o: THREE.Object3D, color: string) => {
 
 // 돛대와 돛: 탐험선(오른쪽 배)을 왼쪽 나룻배와 다르게 보이게 한다
 export const mastModel = () => solid(once('mast', () => {
-  const sail = new THREE.PlaneGeometry(0.9, 1.25, 6, 8);
+  const sail = new THREE.PlaneGeometry(0.9, 1.25, 6, 10);
   const p = sail.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const t = p.getY(i) / 1.25 + 0.5, s = p.getX(i) / 0.9 + 0.5;
@@ -47,7 +47,7 @@ export const mastModel = () => solid(once('mast', () => {
   sail.computeVertexNormals();
   return [
     { g: cyl(0.025, 0.035, 2.0, 8), c: '#6f4a2c', p: [0.05, 1.25, 0] },
-    { g: sail, c: (_x, y) => (Math.floor((y - 0.5) * 5) % 2 ? C('#fff3dc') : C('#e7563f')), p: [0.08, 1.3, 0], sway: (_x, y) => 0.02 * Math.max(0, y - 0.6) },
+    { g: sail, flat: true, c: (_x, y) => (Math.floor((y - 0.675) * 4) % 2 ? C('#fff3dc') : C('#e7563f')), p: [0.08, 1.3, 0], sway: (_x, y) => 0.02 * Math.max(0, y - 0.6) },
     { g: new THREE.PlaneGeometry(0.34, 0.18), c: '#ffd76a', p: [0.22, 2.22, 0], sway: 0.05 },
   ];
 }), main);
@@ -136,7 +136,7 @@ const cactusModel = (seed: number) => solid(once(`cactus${seed}`, () => {
 // 천막: 줄무늬 천을 기둥에 씌운 사막 쉼터(카메라가 피해 가는 물체)
 const tentModel = () => {
   const g = new THREE.Group();
-  const cloth = new THREE.ConeGeometry(1.6, 1.7, seg(8), 4, true);
+  const cloth = new THREE.ConeGeometry(1.6, 1.7, 16, 4, true);
   const p = cloth.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i);
@@ -145,7 +145,7 @@ const tentModel = () => {
   }
   cloth.computeVertexNormals();
   g.add(solid(join([
-    { g: cloth, c: (x, _y, z) => (Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 4)) % 2 ? C('#e8d2a6') : C('#c0503a')), p: [0, 0.95, 0] },
+    { g: cloth, flat: true, c: (x, _y, z) => (Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 4)) % 2 ? C('#e8d2a6') : C('#c0503a')), p: [0, 0.95, 0] },
     { g: cyl(0.04, 0.05, 2.1, 6), c: '#6f4a2c', p: [0, 1.05, 0] },
     { g: new THREE.CircleGeometry(0.5, seg(10), -0.6, 1.2).rotateY(Math.PI / 2), c: '#3a2a20', p: [1.3, 0.25, 0], r: [0, 0, 0.5] },
     ...[0, 1, 2, 3].map((i): Bit => ({ g: cyl(0.02, 0.02, 0.9, 5), c: '#8a6a4a', p: [Math.cos(i * 1.57 + 0.78) * 1.8, 0.3, Math.sin(i * 1.57 + 0.78) * 1.8], r: [Math.sin(i * 1.57 + 0.78) * 0.9, 0, -Math.cos(i * 1.57 + 0.78) * 0.9] })),
