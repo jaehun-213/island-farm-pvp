@@ -194,10 +194,10 @@ export const buildingModel = (id: Building, label: string, extra = '') => {
     const R = 2.0;
     bits.push({ g: cyl(R + 0.25, R + 0.3, 0.22, 6), c: '#8a6038', p: [0, 0.11, 0] });
     for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; bits.push({ g: cyl(0.07, 0.08, 2.3), c: '#5f3c22', p: [Math.cos(a) * R, 1.27, Math.sin(a) * R] }); }
-    const wallG = new THREE.CylinderGeometry(R - 0.05, R - 0.05, 2.0, seg(36), 1, true, Math.PI * 0.62, Math.PI * 1.76);
-    bits.push({ g: wallG, c: (x, _y, z) => C(Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 9)) % 2 ? '#f6e6c8' : '#8a4fc0'), p: [0, 1.22, 0] });
-    const roofG = new THREE.LatheGeometry(Array.from({ length: 9 }, (_, i) => { const t = i / 8; return new THREE.Vector2((R + 0.45) * (1 - t) ** 1.25, 2.3 + 1.7 * t - 0.25 * Math.sin(t * Math.PI)); }), seg(36));
-    bits.push({ g: roofG, c: (x, _y, z) => C(Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 9)) % 2 ? '#ffd76a' : '#8a4fc0'), p: [0, 0, 0] });
+    const wallG = new THREE.CylinderGeometry(R - 0.05, R - 0.05, 2.0, 32, 1, true, Math.PI * 11 / 18, Math.PI * 16 / 9);
+    bits.push({ g: wallG, flat: true, c: (x, _y, z) => C(Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 9)) % 2 ? '#f6e6c8' : '#8a4fc0'), p: [0, 1.22, 0] });
+    const roofG = new THREE.LatheGeometry(Array.from({ length: 9 }, (_, i) => { const t = i / 8; return new THREE.Vector2((R + 0.45) * (1 - t) ** 1.25, 2.3 + 1.7 * t - 0.25 * Math.sin(t * Math.PI)); }), 36);
+    bits.push({ g: roofG, flat: true, c: (x, _y, z) => C(Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 9)) % 2 ? '#ffd76a' : '#8a4fc0'), p: [0, 0, 0] });
     bits.push({ g: cyl(0.025, 0.025, 0.8), c: '#5f3c22', p: [0, 4.3, 0] });
     for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; bits.push({ g: new THREE.ConeGeometry(0.16, 0.3, 3).rotateX(Math.PI), c: i % 2 ? '#ffd76a' : '#8a4fc0', p: [Math.cos(a) * (R + 0.42), 2.2, Math.sin(a) * (R + 0.42)], r: [0, -a, 0], sway: 0.01 }); }
     // 여러 색 스카프를 줄에 걸어 둔다(스카프 색 = 플레이어 색)

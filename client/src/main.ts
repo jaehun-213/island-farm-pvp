@@ -358,12 +358,15 @@ const enter = (to: PlaceId, from: PlaceId) => {
 
 // 이 장소에서 쓰는 조작만 잠깐 보여 준다(PC)
 const helpEl = document.getElementById('help')!;
+let helpBox: DOMRect | null = null; // 조작 안내가 보이는 동안 차지하는 자리(건물 이름이 비켜난다)
 const showHelp = () => {
   helpEl.textContent = ko.help[isFarm(place) ? 'farm' : place === 'lobby' ? 'lobby' : 'arena'];
   helpEl.style.animation = 'none';
   void helpEl.offsetWidth; // 사라지는 동작을 처음부터 다시
   helpEl.style.animation = '';
+  helpBox = helpEl.getBoundingClientRect();
 };
+helpEl.onanimationend = () => { helpBox = null; };
 
 // 로비: 건물과 부두 위에 이름을 띄워 멀리서도 어디로 갈지 안다
 const labels = [...lobby.buildings.map((b) => ({ x: b.x, y: cfg.lobbyTag.building, z: b.z, text: () => ko.buildings[b.id as keyof typeof ko.buildings], kind: 'go' })),
@@ -385,6 +388,7 @@ const showLabels = () => {
     // 위쪽 단추·목표 글자보다 아래에 두고, 다른 이름과 겹치면 한 줄 내린다
     const x = ((tagAt.x + 1) / 2) * document.body.clientWidth;
     let y = Math.max(T.top, ((1 - tagAt.y) / 2) * document.body.clientHeight);
+    if (helpBox && x - l.w / 2 < helpBox.right) y = Math.max(y, helpBox.bottom + T.row);
     for (const o of shown) if (Math.abs(o.x - x) < (o.w + l.w) / 2 && Math.abs(o.y - y) < T.row) y = o.y + T.row;
     shown.push({ x, y, w: l.w });
     l.tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
