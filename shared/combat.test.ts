@@ -29,6 +29,13 @@ test('같은 등급끼리 쉬지 않고 싸우면 검은 평균 5~8초, 활(몸�
   }
 });
 
+test('시간이 0초 흐른 장면에서도 위치와 속도가 깨지지 않는다(깨지면 화면이 검어진다)', () => {
+  const a = newFighter('a', 'A', gear(1, 'sword'), { x: 0, z: 0 }, 0), w = world([a]);
+  a.input.mx = 1;
+  for (const dt of [0.02, 0]) stepWorld(w, dt);
+  expect([a.x, a.z, a.vx, a.vz].every(Number.isFinite)).toBe(true);
+});
+
 test('로비(평화)에서는 공격해도 피해 0', () => {
   const a = newFighter('a', 'A', gear(3, 'sword'), { x: 0, z: 0 }, 0), b = newFighter('b', 'B', gear(1, 'sword'), { x: 0, z: 1.5 }, 0);
   const w = world([a, b], 1, true);
