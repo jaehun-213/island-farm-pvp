@@ -7,6 +7,12 @@ const moveLocked = (page: import('@playwright/test').Page, x: number) =>
 test('마우스를 움직이면 시점이 돌고, W는 보는 쪽으로 걷는다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // 화면 없는 검사 브라우저는 진짜로 고정한 채 오래 두면 메모리가 계속 늘어 멈춘다. 진짜 고정은 다음 검사가 확인한다
+  await page.addInitScript(() => {
+    let at: Element | null = null;
+    Object.defineProperty(document, 'pointerLockElement', { get: () => at });
+    Element.prototype.requestPointerLock = async function () { at = this; };
+  });
   await page.goto('/?q=min');
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
   const state = () => page.evaluate(() => {
