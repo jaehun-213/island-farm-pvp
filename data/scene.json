@@ -27,9 +27,8 @@
     "floor": 0.5,
     "seaAngle": 0.45,
     "seaSpeed": 3,
-    "ghost": 0.22,
-    "ghostHouse": 0.1,
-    "ghostSelf": 0.35,
+    "ghost": 0.1,
+    "ghostSelf": 0.18,
     "selfNear": 3,
     "selfWide": 0.7,
     "ghostSpeed": 10

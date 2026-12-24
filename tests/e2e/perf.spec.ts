@@ -16,7 +16,7 @@ test('로비와 이지 섬 한 장면의 그리기 횟수가 정해진 만큼 �
     r.info.autoReset = true;
     return r.info.render.calls as number;
   }, place);
-  expect(await calls('lobby')).toBeLessThan(125); // 합치기 전에는 145번
+  expect(await calls('lobby')).toBeLessThan(165); // 가게 주인 셋이 약 40번
   expect(await calls('easy')).toBeLessThan(285); // 합치기 전에는 299번
   // 같은 작물은 한 번에 그린다: 9칸과 89칸의 차이가 거의 없다(칸마다 그리면 80번 넘게 는다)
   const field = async (n: number) => {
@@ -34,7 +34,7 @@ test('결투장을 여러 번 오가도 그래픽 메모리가 쌓이지 않는�
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 90_000 });
   const trip = () => page.evaluate(async () => {
     const g = (window as any).game;
-    for (const to of ['easy', 'home']) g.go(to), await new Promise((r) => setTimeout(r, 1000));
+    for (const to of ['easy', 'lobby', 'home']) g.go(to), await new Promise((r) => setTimeout(r, 1000));
     const { geometries, textures } = g.renderer.info.memory;
     return { geometries, textures } as { geometries: number; textures: number };
   });
