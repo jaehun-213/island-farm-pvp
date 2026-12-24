@@ -25,6 +25,7 @@
     #buttons button{position:relative;padding:0;line-height:1.1}#buttons small{display:block;overflow:hidden;font-size:11px;letter-spacing:-.04em;white-space:nowrap}#buttons .dim{opacity:.55}#buttons [data-code=KeyF]{grid-column:2}#buttons [data-code=KeyE]{grid-column:3} /* 장소가 바뀌어도 엄지 자리는 그대로 */
     #buttons svg{width:32px;height:32px;vertical-align:middle}#buttons b{position:absolute;right:-2px;bottom:-4px;min-width:20px;border-radius:99px;background:var(--ink);font-size:12px;line-height:20px}#buttons .on{border-color:#ffd76a;background:rgba(74,52,24,.66)}
     html.turn body{position:fixed;top:0;left:100vw;left:100dvw;width:100vh;width:100dvh;height:100vw;height:100dvw;transform:rotate(90deg);transform-origin:top left}
+    html.keep body{position:fixed;left:var(--kx);top:var(--ky);width:var(--kw);height:var(--kh);transform:translate(0)} /* 메뉴바가 잠깐 나와도 게임 크기는 그대로 */
     #hud{position:fixed;top:calc(14px + var(--t));left:calc(16px + var(--l));color:#fff;font-size:12px;line-height:1.5;text-shadow:0 1px 3px rgba(0,0,0,.55);opacity:.88}
     #title{font-size:17px;letter-spacing:-.01em}
     #goal{width:max-content;margin:7px 0 5px;padding:4px 11px;border-radius:99px;background:linear-gradient(90deg,rgba(255,190,70,.5) var(--p,0%),transparent var(--p,0%)),var(--glass);font-size:12px;font-weight:600}#goal:empty,.arena #goal{display:none}

@@ -932,6 +932,7 @@ const knobEl = document.getElementById('knob')!;
 const padMove = (e: PointerEvent) => {
   const rect = padEl.getBoundingClientRect();
   const r = rect.width / 2;
+  if (!r) return padEnd(); // 민 채로 창이 열리면 조이스틱이 사라져 크기가 0이다. 0으로 나누면 캐릭터 위치가 깨져 화면이 검어진다
   let [dx, dz] = [e.clientX - rect.left - r, e.clientY - rect.top - r];
   if (document.documentElement.classList.contains('turn')) [dx, dz] = [dz, -dx]; // 돌린 화면 기준으로
   const len = Math.hypot(dx, dz);
@@ -950,6 +951,7 @@ padEl.addEventListener('pointerdown', (e) => {
 padEl.addEventListener('pointermove', (e) => padEl.hasPointerCapture(e.pointerId) && padMove(e));
 padEl.addEventListener('pointerup', padEnd);
 padEl.addEventListener('pointercancel', padEnd);
+padEl.addEventListener('lostpointercapture', padEnd);
 document.querySelectorAll<HTMLButtonElement>('#buttons button').forEach((b) => {
   let finger = -1;
   const code = b.dataset.code!, hold = code === 'Attack' || code === 'KeyE';
@@ -1054,9 +1056,35 @@ qualityEl.onclick = () => {
   view.cycle();
   qualityEl.blur();
 };
+// 전체 화면에서 시스템 메뉴바가 잠깐 나와 화면이 조금 줄면, 게임은 원래 크기 그대로 두고 메뉴바가 위에 덮이게 한다.
+// 메뉴바가 오래 남아 있으면(barSeconds) 버튼이 가려지지 않게 줄어든 크기에 맞춘다
+let big = { w: 0, h: 0, edges: {} as Record<string, string> }, barTimer = 0, barLate = false;
+const keepSize = () => {
+  const root = document.documentElement, css = root.style, sides = ['--t', '--r', '--b', '--l'], [w, h] = [innerWidth, innerHeight], k = cfg.touch.barRatio;
+  const full = isTouch && (installed || !!document.fullscreenElement) && !root.classList.contains('turn');
+  if (!full || (w >= big.w && h >= big.h) || w > big.w || h > big.h || w < big.w * k || h < big.h * k) {
+    for (const s of sides) css.removeProperty(s);
+    const now = getComputedStyle(root);
+    big = { w, h, edges: Object.fromEntries(sides.map((s) => [s, now.getPropertyValue(s)])) };
+    clearTimeout(barTimer);
+    [barTimer, barLate] = [0, false];
+  }
+  const keep = !barLate && (w < big.w || h < big.h);
+  root.classList.toggle('keep', keep);
+  if (!keep) return sides.forEach((s) => css.removeProperty(s));
+  if (!barTimer) barTimer = window.setTimeout(() => { barLate = true; fit(); }, cfg.touch.barSeconds * 1000);
+  // 줄어든 화면은 위로 상태 표시줄, 옆으로 카메라 구멍과 메뉴바만큼 밀려 있다. 그만큼 되돌려 그림이 제자리에 있게 한다
+  for (const [s, v] of Object.entries(big.edges)) css.setProperty(s, v);
+  const left = screen.orientation?.angle === 270 ? big.w - w - (parseFloat(big.edges['--r']) || 0) : parseFloat(big.edges['--l']) || 0;
+  for (const [s, v] of [['--kw', big.w], ['--kh', big.h], ['--kx', -left], ['--ky', h - big.h]] as const) css.setProperty(s, `${v}px`);
+};
+let fitted = '';
 const fit = () => {
   turnScreen();
+  keepSize();
   const [w, h] = [document.body.clientWidth, document.body.clientHeight];
+  if (fitted === `${w}x${h}`) return; // 크기가 그대로면 다시 만들지 않는다(다시 만들면 한 번 깜빡인다)
+  fitted = `${w}x${h}`;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   view.resize(w, h);
@@ -1064,6 +1092,7 @@ const fit = () => {
 view.apply();
 new ResizeObserver(fit).observe(document.body); // 전체 화면이 되거나 주소창이 사라질 때도 꽉 채운다
 addEventListener('resize', fit);
+document.addEventListener('fullscreenchange', fit);
 fit();
 
 // 아래쪽 씨앗 칸: 눌러도 고를 수 있다. 땅을 옮기면 그 땅의 작물로 바뀐다

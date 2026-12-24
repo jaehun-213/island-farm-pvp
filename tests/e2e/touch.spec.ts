@@ -25,6 +25,25 @@ test.describe('핸드폰', () => {
     await expect(page.locator('html')).not.toHaveClass('turn');
   });
 
+  test('조이스틱을 민 채로 창이 열려도 캐릭터와 시점이 멀쩡하다(화면이 검어지지 않는다)', async ({ page }) => {
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    const pad = (await page.locator('#pad').boundingBox())!, [cx, cy] = [pad.x + pad.width / 2, pad.y + pad.height / 2];
+    await page.evaluate(() => { const g = (window as any).game, d = g.explorer(); g.player.position.set(d.x, 0, d.z); });
+    await expect(page.locator('#hint')).toContainText('탐험선');
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.keyboard.press('KeyE'); // 다른 손가락으로 E를 누른 것과 같다
+    await expect(page.locator('#shop')).toBeVisible();
+    for (let i = 0; i < 5; i++) await page.mouse.move(cx + i, cy - 20);
+    await page.waitForTimeout(500);
+    const at = await page.evaluate(() => { const g = (window as any).game; return [...g.player.position.toArray(), ...g.camera.position.toArray()]; });
+    expect(at.every(Number.isFinite)).toBe(true);
+    await page.mouse.up();
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#hint')).toContainText('탐험선'); // 창을 닫으면 그 자리 그대로
+  });
+
   test('조이스틱으로 걷고 화면 버튼으로 씨앗 고르기·상점 열기', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -95,6 +114,27 @@ test.describe('핸드폰', () => {
     await page.locator('#full').tap();
     await expect.poll(full).toBe(true);
     await expect(page.locator('#full')).toHaveText('전체 화면 끄기');
+  });
+
+  test('홈 화면에 설치한 앱에서 메뉴바가 나와 화면이 줄어도 게임은 작아지지 않고, 오래 남아 있으면 맞춘다', async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (q: string) => (q.includes('display-mode') ? { matches: true } as MediaQueryList : real(q));
+    });
+    await page.setViewportSize({ width: 832, height: 384 });
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    const size = () => page.evaluate(() => { const c = document.querySelector('canvas')!, r = document.querySelector('#money')!.getBoundingClientRect(); return [c.clientWidth, c.clientHeight, Math.round(r.right), Math.round(innerHeight - r.top)]; });
+    const before = await size();
+    expect(before.slice(0, 2)).toEqual([832, 384]);
+    await page.setViewportSize({ width: 770, height: 354 }); // 위 상태 표시줄 30, 오른쪽 메뉴바 62
+    await page.waitForTimeout(500);
+    expect(await size()).toEqual(before); // 화면 맨 아래에서 잰 위치까지 그대로
+    await page.setViewportSize({ width: 832, height: 384 });
+    await expect(page.locator('html')).not.toHaveClass(/keep/);
+    expect(await size()).toEqual(before);
+    await page.setViewportSize({ width: 770, height: 354 });
+    await expect.poll(async () => (await size()).slice(0, 2), { timeout: 30_000 }).toEqual([770, 354]);
   });
 
   test('앱 안 브라우저처럼 전체 화면이 가짜로 켜지면 끄고 크롬에서 열라고 알려 준다', async ({ page }) => {
