@@ -15,6 +15,7 @@ export type Farm = {
   bank: number; items: Item[]; equip: { weapon?: string; armor?: string }; pvp: PvpRecord;
   storage: { items: Item[]; goods: Record<string, number> }; // 은행 보관함: 쓰러져도 떨어뜨리지 않는다
   story: { seen: string[]; deeds: string[] }; // 읽은 일지, 해 본 일(shared/story.ts)
+  caught: Record<string, number>; // 물고기 도감: 여태 낚은 마릿수
 };
 
 export const newFarm = (now: number): Farm => ({
@@ -27,6 +28,7 @@ export const newFarm = (now: number): Farm => ({
   items: [],
   storage: { items: [], goods: {} },
   story: { seen: [], deeds: [] },
+  caught: {},
   fields: {},
   equip: {},
   pvp: newRecord(),
