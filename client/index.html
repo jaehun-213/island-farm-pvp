@@ -78,8 +78,9 @@
     body.shopping :is(#touch,#dock,#hud,#money,#bag){display:none}
     /* 섬이 커지는 장면 동안 상점과 글자를 잠깐 숨긴다 */
     #shop{transition:opacity .25s}body.growing #shop{opacity:0;visibility:hidden}body.growing :is(#touch,#dock,#hud){display:none}
+    .sailing :is(#pad,#buttons button:not([data-code=KeyE]),#seed,#slots){visibility:hidden} /* 배를 타는 동안은 '빨리 가기'만 누를 수 있다 */
     /* 배 여행: 바다 빛으로 화면이 잠깐 덮인다 */
-    #fade{position:fixed;inset:0;z-index:4;display:grid;place-content:center;background:radial-gradient(circle at 50% 40%,#2f7f9a,#0d3b52 75%);color:#fff;font-size:22px;font-weight:800;letter-spacing:.04em;text-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:none}
+    #fade{position:fixed;inset:0;z-index:4;display:grid;place-content:center;background:radial-gradient(circle at 50% 40%,#2f7f9a,#0d3b52 75%);color:#fff;font-size:34px;font-weight:800;letter-spacing:.04em;text-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:none}
     /* 내 섬 밖에서는 밭 조작(씨앗·갈아엎기)을 숨긴다 */
     body.away :is(#seed,#slots,#buttons [data-code^=Digit],#buttons [data-code=KeyR]){display:none}
     /* PvP: 머리 위 이름표·피해 숫자, 내 체력, 처치 소식, 조준 십자선, 맞았을 때 붉은 테두리, 쓰러졌을 때 */

@@ -6,6 +6,7 @@ import look from '../../../data/look.json';
 export const sunDir = new THREE.Vector3().fromArray(look.sunDir).normalize();
 export const shared = {
   uTime: { value: 0 },
+  uWake: { value: new THREE.Vector4() }, // 가는 배: 자리(x, z)와 가는 방향 × 빠르기(0이면 물살 없음)
   uSun: { value: sunDir },
   uSunColor: { value: new THREE.Color().fromArray(look.sunColor) },
   uPlayer: { value: new THREE.Vector3() },
