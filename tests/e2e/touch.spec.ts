@@ -157,6 +157,24 @@ test.describe('핸드폰', () => {
     expect(await bite()).toBe(0);
   });
 
+  test('아이폰: 전체 화면 기능이 없으면 홈 화면에 추가하라고 알려 주고, 손가락을 뗄 때 소리가 켜진다', async ({ page }) => {
+    await page.addInitScript(() => {
+      delete (Element.prototype as any).requestFullscreen;
+      delete (Element.prototype as any).webkitRequestFullscreen;
+      // 아이폰처럼 손가락을 뗄 때 부른 resume만 듣는다
+      (window as any).AudioContext = class extends AudioContext {
+        on = false;
+        get state(): any { return this.on ? 'running' : 'suspended'; }
+        async resume() { if (['pointerup', 'touchend'].includes(window.event?.type ?? '')) (window as any).heard = this.on = true; }
+      };
+    });
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.locator('#full').tap();
+    await expect(page.locator('#hint')).toContainText('홈 화면에 추가');
+    expect(await page.evaluate(() => (window as any).heard)).toBe(true);
+  });
+
   test('앱 안 브라우저처럼 전체 화면이 가짜로 켜지면 끄고 크롬에서 열라고 알려 준다', async ({ page }) => {
     // 주소창이 남아 화면보다 창이 작은 상황을 흉내 낸다
     await page.addInitScript(() => Object.defineProperty(screen, 'width', { get: () => 2000 }));

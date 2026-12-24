@@ -55,7 +55,14 @@ const setText = (id: string, text: string) => {
   if (el.textContent !== text) el.textContent = text;
 };
 
-const renderer = new THREE.WebGLRenderer({ antialias: !LITE, powerPreference: 'high-performance' });
+const renderer = (() => {
+  try {
+    return new THREE.WebGLRenderer({ antialias: !LITE, powerPreference: 'high-performance' });
+  } catch (e) {
+    document.getElementById('loading')!.textContent = ko.no3d; // 3D를 못 여는 브라우저에서 불러오는 화면에 멈춰 있지 않게
+    throw e;
+  }
+})();
 // 핸드폰이 그래픽 메모리를 회수하면 화면이 검게 굳는다. 진행은 늘 저장돼 있으므로 다시 연다
 renderer.domElement.addEventListener('webglcontextlost', () => {
   forgetLevel(); // 고른 화질이 기기에 벅찼을 수 있으니 다시 열 때는 기기에 맞는 화질로 시작한다
@@ -903,7 +910,8 @@ const press = (code: string) => {
   if (code === 'KeyE') worked = tileUnder();
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
   if (voyage || !fight.me.alive) return;
-  if (code === 'Space' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
+  // C로도 구른다: 윈도우는 Shift를 다섯 번 이어 누르면 '고정 키' 창을 띄워 결투를 끊는다
+  if (code === 'Space' || code === 'KeyC' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
   if (code === 'KeyQ' && isArena(place) && shopEl.hidden) return void (guardNext = true);
   if (code === 'KeyE' && !shopEl.hidden && win === 'story' && performance.now() - openedAt < cfg.story.hold * 1000) return; // 수확하던 E가 막 펼쳐진 쪽을 넘기지 않게
   if (code === 'KeyJ' && (shopEl.hidden || win === 'log')) return void (growing || openShop(!!shopEl.hidden, 'log'));
@@ -990,7 +998,8 @@ const keyLabel = (code: string, text: string, can: boolean) => {
 };
 // 핸드폰 진동: 화면을 보지 않아도 입질과 맞은 것을 안다. 소리를 끄면 진동도 끈다
 const buzz = (kind: keyof typeof cfg.touch.buzz) => { if (isTouch && soundMode !== 'off') navigator.vibrate?.(cfg.touch.buzz[kind]); };
-const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
+// 손가락 화면이 달린 노트북은 PC로 본다(주로 쓰는 것이 마우스). 주된 입력을 잘못 알리는 핸드폰은 이름으로 가려낸다
+const isTouch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
 document.getElementById('touch')!.hidden = !isTouch;
 
 // 핸드폰은 가로로만: 세로로 들고 있으면 화면 전체를 90도 돌려 가로로 보여 준다. 첫 터치에 되는 기기는 전체 화면 + 가로 고정
@@ -1007,7 +1016,8 @@ const reallyFull = () => {
     && Math.min(innerWidth, innerHeight) >= Math.min(screen.width, screen.height) * r
     && Math.max(innerWidth, innerHeight) >= Math.max(screen.width, screen.height) * r;
 };
-const goFull = async (): Promise<'ok' | 'fail' | 'fake'> => {
+const goFull = async (): Promise<'ok' | 'fail' | 'fake' | 'none'> => {
+  if (!page.requestFullscreen && !page.webkitRequestFullscreen) return 'none'; // 아이폰: 홈 화면에 추가해야만 전체 화면이 된다
   try {
     await (page.requestFullscreen ? page.requestFullscreen({ navigationUI: 'hide' }) : page.webkitRequestFullscreen!());
   } catch {
@@ -1026,6 +1036,7 @@ const goFull = async (): Promise<'ok' | 'fail' | 'fake'> => {
 const fullEl = document.getElementById('full')!;
 fullEl.textContent = ko.full;
 fullEl.hidden = installed;
+if (installed) navigator.storage?.persist?.().catch(() => {}); // 핸드폰 저장 공간이 모자라도 진행을 지우지 않게 부탁한다
 const firstTouch = async (e: Event) => {
   if (e.target === fullEl || document.fullscreenElement) return removeEventListener('pointerup', firstTouch);
   const got = await goFull();
@@ -1036,7 +1047,8 @@ if (!installed) addEventListener('pointerup', firstTouch);
 fullEl.onclick = async () => {
   fullEl.blur();
   if (reallyFull()) return void document.exitFullscreen();
-  if (await goFull() !== 'ok') [message, messageLeft] = [ko.fullBlocked, 5];
+  const got = await goFull();
+  if (got !== 'ok') [message, messageLeft] = [got === 'none' ? ko.fullHome : ko.fullBlocked, 5];
 };
 const fullLabel = () => (fullEl.textContent = reallyFull() ? ko.fullOff : ko.full);
 document.addEventListener('fullscreenchange', fullLabel);
@@ -1069,7 +1081,7 @@ soundEl.onclick = () => {
   showSound();
   soundEl.blur();
 };
-addEventListener('pointerdown', sound.start);
+for (const e of ['pointerdown', 'pointerup', 'touchend']) addEventListener(e, sound.start); // 아이폰은 손가락을 뗄 때만 소리를 켤 수 있다
 addEventListener('keydown', sound.start);
 qualityEl.onclick = () => {
   view.cycle();
@@ -1378,7 +1390,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if (e.from === 'me') score.kill++, did('kill'), place === 'hard' && did('champion');
   if (e.to === 'me') {
     [watch, downAt] = [from.id, fight.w.time];
-    const tips = [...ko.tips[fight.me.weapon === 'bow' ? (from.weapon === 'bow' ? 'bowVsBow' : 'bowVsMelee') : from.weapon === 'bow' ? 'bow' : 'melee'], ...ko.tips.any];
+    const tips = [...(worn(farm, 'weapon') ? [] : [`${ko.bareTip} (${won(priceOf(1))})`]), ...ko.tips[fight.me.weapon === 'bow' ? (from.weapon === 'bow' ? 'bowVsBow' : 'bowVsMelee') : from.weapon === 'bow' ? 'bow' : 'melee'], ...ko.tips.any];
     setText('downBy', `${from.name}(${from.weapon === 'none' ? ko.fists : `${ko.items[from.weapon]} ${from.tier}${ko.tier}`})${ko.downBy} · ${ko.soFar} ${ko.killed} ${score.kill} / ${ko.downs} ${score.down + 1}`);
     setText('tip', tips[score.down++ % tips.length]);
     play('die');
@@ -1424,7 +1436,7 @@ const showHitFrom = (dt: number) => {
 };
 const [skillsEl, chanceEl, pullEl, shieldEl] = ['skills', 'chance', 'pull', 'shield'].map((id) => document.getElementById(id)!);
 chanceEl.textContent = ko.chance;
-document.getElementById('cdRoll')!.textContent = ko.roll + (isTouch ? '' : ' Shift'); // PC는 키 이름도 함께
+document.getElementById('cdRoll')!.textContent = ko.roll + (isTouch ? '' : ' Shift·C'); // PC는 키 이름도 함께
 document.getElementById('cdGuard')!.textContent = ko.guard + (isTouch ? '' : ' Q');
 const cooldown = (id: string, k: number) => {
   const e = document.getElementById(id)!, v = Math.max(0, Math.min(1, k));
