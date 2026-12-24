@@ -18,6 +18,7 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
   private WebView web;
   private String url;
+  private boolean moved; // 진행을 막 옮겨 받았는지
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
@@ -36,7 +37,8 @@ public class MainActivity extends Activity {
         return !r.getUrl().toString().startsWith(url); // 게임 밖 주소는 열지 않는다
       }
       @Override public void onPageFinished(WebView v, String u) {
-        v.clearHistory();
+        if (moved) v.clearHistory(); // 옮기기 전 게임으로 뒤로 가지 않게 한다
+        moved = false;
       }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
         recreate(); // 메모리가 모자라 그림이 꺼지면 앱이 죽지 않고 저장된 진행으로 다시 연다
@@ -62,7 +64,10 @@ public class MainActivity extends Activity {
     String save = i.getData() == null ? null : i.getData().getQueryParameter("d");
     if (save == null) return;
     new AlertDialog.Builder(this).setMessage(R.string.ask).setNegativeButton(R.string.no, null)
-      .setPositiveButton(R.string.yes, (d, w) -> web.loadUrl(url + "?moved=" + System.currentTimeMillis() + "#save=" + Uri.encode(save))).show();
+      .setPositiveButton(R.string.yes, (d, w) -> {
+        moved = true;
+        web.loadUrl(url + "?moved=" + System.currentTimeMillis() + "#save=" + Uri.encode(save));
+      }).show();
   }
 
   @Override public void onWindowFocusChanged(boolean focus) {
