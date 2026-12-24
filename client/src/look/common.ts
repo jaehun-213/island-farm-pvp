@@ -230,6 +230,13 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
   m.userData.depth = depth;
   return m;
 };
+
+// 화면에서 빼면서 모양을 그래픽 메모리에서도 내린다(다시 쓰면 저절로 다시 올라간다)
+export const discard = (o: THREE.Object3D) => {
+  o.removeFromParent();
+  o.traverse((c) => { if (c instanceof THREE.Mesh) c.geometry.dispose(); });
+};
+
 export const solid = (g: THREE.BufferGeometry, m: THREE.MeshStandardMaterial) => {
   const o = new THREE.Mesh(g, m);
   o.castShadow = o.receiveShadow = true;

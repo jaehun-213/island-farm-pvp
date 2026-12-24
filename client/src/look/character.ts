@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import palette from '../../../data/palette.json';
-import { join, paint, rng, shared, solid, type Bit } from './common';
+import { discard, join, paint, rng, shared, solid, type Bit } from './common';
 
 // 주인공: 난파해 섬에 정착한 탐험가. 명세 2-1장
 export type Armor = 0 | 1 | 2 | 3; // 없음, 표류물, 철, 바다 유물
@@ -592,8 +592,8 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
     scarf.update(dt, t);
   };
   void shared;
-  // 장비를 바꿀 때 옛 모습을 치운다
-  const dispose = () => scene.remove(...all);
+  // 장비를 바꾸거나 결투장을 떠날 때 옛 모습을 그래픽 메모리에서도 치운다
+  const dispose = () => all.forEach(discard);
   // 물에 비칠 수 없는 섬 안쪽에서는 비침 그림에서 뺀다(겉모습은 같다)
   let mirrored = true;
   const mirror = (on: boolean) => {

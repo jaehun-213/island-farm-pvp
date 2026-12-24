@@ -137,13 +137,15 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
   scene.add(dome);
 
   // 하늘빛으로 물체를 비추는 주변광. 장소 분위기가 바뀌면 다시 만든다
+  let light: THREE.WebGLRenderTarget | null = null;
   const relight = () => {
     if (tile < nx * ny) return;
     const env = new THREE.Scene();
     env.add(new THREE.Mesh(dome.geometry, dome.material));
     const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment?.dispose();
-    scene.environment = pm.fromScene(env, 0.02, 1, 1000).texture;
+    light?.dispose(); // 그림만 지우면 그래픽 메모리에 남으므로 그린 판째로 지운다
+    light = pm.fromScene(env, 0.02, 1, 1000);
+    scene.environment = light.texture;
     scene.environmentIntensity = look.envPower;
     pm.dispose();
   };

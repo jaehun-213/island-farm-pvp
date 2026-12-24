@@ -13,7 +13,7 @@ import { tierOf } from '../../shared/items';
 import { type Drop, alive, pickUp } from '../../shared/drop';
 import look_ from '../../data/look.json';
 import { std, withDetail } from './look/lite';
-import { join, solid } from './look/common';
+import { discard, join, solid } from './look/common';
 import { type Act, type Armor, createPlayer } from './look/character';
 import type { createPuffs, createSound } from './look/fx';
 
@@ -141,9 +141,9 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     for (const f of floats) f.el.remove();
     floats.length = 0;
     jolts.clear();
-    for (const d of drops) scene.remove(d.look);
+    for (const d of drops) discard(d.look);
     drops = [];
-    for (const k of packs) scene.remove(k.look);
+    for (const k of packs) discard(k.look);
     packs = [];
     w.packs = [];
   };
@@ -270,7 +270,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       x.look.rotation.y = time * 0.8;
       x.look.children[1].scale.y = 1 + Math.sin(time * 3) * 0.08;
     }
-    for (const x of drops.filter((x) => !alive(x.d, t))) scene.remove(x.look);
+    for (const x of drops.filter((x) => !alive(x.d, t))) discard(x.look);
     drops = drops.filter((x) => alive(x.d, t));
     // 모습 맞추기
     const v = new THREE.Vector3();
