@@ -15,7 +15,8 @@ const until = async (what, f, s = 90) => {
   throw new Error(`${what}: ${s}초 안에 되지 않음`);
 };
 const shot = (name) => writeFileSync(`app/build/shots/${name}.png`, adb('exec-out screencap -p'));
-const same = (what, a, b) => { if (a !== b) throw new Error(`${what}: ${a} (기대 ${b})`); console.log(`확인 ${what}: ${a}`); };
+let wrong = 0; // 틀린 것이 있어도 끝까지 보고 마지막에 실패로 끝낸다
+const same = (what, a, b) => { if (a !== b) wrong++; console.log(`확인 ${what}: ${a}${a === b ? '' : ` ← 틀림, 기대 ${b}`}`); };
 // 앱 안의 게임 페이지에서 코드를 돌린다
 const run = async (code) => {
   const pid = text(`shell pidof ${pkg}`).trim();
@@ -30,7 +31,8 @@ const run = async (code) => {
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
   return result.result.value;
 };
-const bars = () => text('shell dumpsys window').split('\n').filter((l) => /transient/i.test(l)).map((l) => l.trim()).join(' | '); // 잠깐 나온 메뉴바
+const block = () => text('shell dumpsys window windows').split(/\n(?=  Window #)/).find((w) => w.startsWith('  Window #') && w.split('\n')[0].includes('NavigationBar')) ?? '';
+const bars = () => /isVisible=true/.test(block()); // 메뉴바가 화면에 나와 있는지
 
 mkdirSync('app/build/shots', { recursive: true });
 adb(`shell am start -W -n ${pkg}/.MainActivity`);
@@ -43,15 +45,12 @@ same('앱에서 열린 것을 게임이 안다', await run("document.getElementB
 const size = 'innerWidth + "x" + innerHeight';
 const before = await run(size);
 await run('window.sizes = []; addEventListener("resize", () => sizes.push(innerWidth + "x" + innerHeight))');
-const hidden = bars();
-console.log('숨은 메뉴바', hidden);
+same('메뉴바가 숨어 있다', bars(), false);
 console.log('화면', before, await run('devicePixelRatio + " " + screen.width + "x" + screen.height'));
 for (let i = 0; i < 3; i++) {
   adb('shell input swipe 2335 540 1700 540 250'); // 오른쪽 끝에서 안으로 밀어 메뉴바를 꺼낸다
+  same('메뉴바가 나왔다', bars(), true);
   shot(`2-bars-${i}`);
-  const shown = bars();
-  if (shown === hidden) throw new Error('메뉴바가 나오지 않음');
-  console.log('나온 메뉴바', shown);
   same('메뉴바가 나와 있을 때 크기', await run(size), before);
   await wait(6000);
 }
@@ -93,3 +92,4 @@ same('뒤로 가기 한 번은 남아 있다', front(), true);
 adb('shell input keyevent 4');
 await until('뒤로 가기 두 번이면 나감', () => !front(), 15);
 console.log('확인 뒤로 가기');
+if (wrong) { console.log(block()); process.exit(1); }
