@@ -45,7 +45,6 @@ type Color = keyof typeof palette;
 document.title = ko.title;
 document.getElementById('title')!.textContent = ko.title;
 document.getElementById('version')!.textContent = `${ko.version} ${__VERSION__}`;
-document.getElementById('help')!.textContent = ko.help;
 const fpsEl = document.getElementById('fps')!;
 const barEl = document.getElementById('bar')!;
 const zoneEl = document.getElementById('zone')!;
@@ -286,6 +285,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
   view.hold();
   const home = isFarm(to);
   document.body.classList.toggle('away', !home);
+  showHelp();
   if (home) {
     here = to as LandId;
     layout();
@@ -317,6 +317,15 @@ const enter = (to: PlaceId, from: PlaceId) => {
   fishing = null;
   if (home && isFarm(from)) return explorer; // 땅에서 땅으로는 탐험선을 타고 온다
   return docks.find((d) => d.to === from) ?? docks[0];
+};
+
+// 이 장소에서 쓰는 조작만 잠깐 보여 준다(PC)
+const helpEl = document.getElementById('help')!;
+const showHelp = () => {
+  helpEl.textContent = ko.help[isFarm(place) ? 'farm' : place === 'lobby' ? 'lobby' : 'arena'];
+  helpEl.style.animation = 'none';
+  void helpEl.offsetWidth; // 사라지는 동작을 처음부터 다시
+  helpEl.style.animation = '';
 };
 
 // 로비: 건물과 부두 위에 이름을 띄워 멀리서도 어디로 갈지 안다
@@ -1372,7 +1381,7 @@ renderer.setAnimationLoop((t) => {
   if (ready < 1) {
     ready = sky.bakeStep();
     loadBar.style.width = `${ready * 100}%`;
-    if (ready === 1) loadEl.classList.add('done');
+    if (ready === 1) loadEl.classList.add('done'), showHelp();
   }
   const sailing = sailStep(dt);
   const move = shopEl.hidden && !growing && !voyage ? 1 : 0;
