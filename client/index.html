@@ -60,7 +60,8 @@
     #shop section{min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
     #shop .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
     #shop .row span{flex:1;min-width:0;white-space:pre-line;word-break:keep-all}
-    @media(max-width:640px) and (orientation:landscape),(max-height:640px) and (orientation:portrait){#shop{padding:10px 12px;font-size:13px}#shop .cols{gap:0 14px}#shop .row{gap:6px}#shop .row svg{width:24px;height:24px}#shop .row button{padding:0 9px}#hint{padding:7px 11px;font-size:13px}}
+    #shop .dex+h4{padding:2px 0}#shop .dex{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#shop .dex>div{padding:4px 2px;border-radius:10px;background:#fff8;text-align:center;font-size:12px;word-break:keep-all}#shop .dex b{display:block;font-size:13px}#shop .dex svg{display:block;width:44px;height:44px;margin:-7px auto -8px}#shop .unmet{color:#8a7558}#shop .unmet svg{filter:brightness(0);opacity:.28}
+    @media(max-width:640px) and (orientation:landscape),(max-height:640px) and (orientation:portrait){#shop{padding:10px 12px;font-size:13px}#shop .cols{gap:0 14px}#shop .dex>div,#shop .dex b{font-size:11px;letter-spacing:-.05em}#shop .row{gap:6px}#shop .row svg{width:24px;height:24px}#shop .row button{padding:0 9px}#hint{padding:7px 11px;font-size:13px}}
     /* 항해일지 한 쪽 */
     #shop .row img{flex:none;width:56px;height:42px}#shop .page img{float:left;width:min(300px,38%);aspect-ratio:4/3;margin:0 18px 0 0}
     #shop .page{display:flow-root;overflow:auto;padding:4px 2px 2px;font-size:17px;line-height:1.6;word-break:keep-all}#shop .page p{margin:0 0 10px}#shop .page .next{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line);color:#2f7f5a;font-weight:700;font-size:15px}

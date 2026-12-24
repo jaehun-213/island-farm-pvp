@@ -5,6 +5,13 @@ const locals = fish.lands as Record<string, (typeof fish.lands)['desert'] | unde
 export const fishTable = (land = 'home') => fish.table.map((f, i) => ({ ...f, ...locals[land]?.[i] }));
 export const localFish = Object.values(fish.lands).flat();
 
+// 물고기 도감: 땅마다 네 종, 황금물고기는 어디서나. 장비 칸(확률 0)은 뺀다
+export const dex: Record<string, { id: string; price: number }[]> = { ...Object.fromEntries(['home', ...Object.keys(fish.lands)].map((l) => [l, fishTable(l).slice(0, 4)])), any: [fish.table[4]] };
+export const dexIds = Object.values(dex).flat().map((f) => f.id);
+// 도감이 없던 저장은 지금 가지고 있는 물고기로 시작한다
+export const dexFrom = (...bags: Record<string, number>[]) =>
+  Object.fromEntries(dexIds.map((id) => [id, bags.reduce((n, b) => n + (b[id] ?? 0), 0)]).filter(([, n]) => n));
+
 // 낚싯대 단계별 확률표: 희귀 이상은 rareMul배, 나머지는 합이 100%가 되게 줄인다
 export function chances(rod = 0, land = 'home') {
   const mul = fish.rods[rod].rareMul;

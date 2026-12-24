@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import fish from '../data/fish.json';
 import ko from '../lang/ko.json';
-import { chances, fishTable, localFish, rollFish, waitSeconds } from './fish';
+import { chances, dexFrom, dexIds, fishTable, localFish, rollFish, waitSeconds } from './fish';
 import { sellPrice } from './shop';
 
 test('확률표: 5종 50/30/13/6/1%, 장비 0%', () => {
@@ -52,6 +52,12 @@ test('대기 시간: 기본 5~15초, 2단계 −20%, 3단계 −40%', () => {
   expect(waitSeconds(1, 1)).toBe(12);
   expect(waitSeconds(0, 2)).toBe(3);
   expect(waitSeconds(1, 2)).toBe(9);
+});
+
+test('도감은 17종이 한 번씩이고, 도감이 없던 저장은 가진 물고기로 시작한다', () => {
+  expect(dexIds.length).toBe(17);
+  expect(new Set(dexIds).size).toBe(17);
+  expect(dexFrom({ carp: 2, wheat: 5 }, { carp: 1, goldfish: 1 })).toEqual({ carp: 3, goldfish: 1 });
 });
 
 test('땅마다 물고기가 다르고 확률은 같으며, 뒤의 땅일수록 비싸다. 황금물고기는 어디서나 낚인다', () => {

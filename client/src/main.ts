@@ -19,7 +19,7 @@ import { type Block, type Dock, type PlaceId, arenaLayout, isArena, isFarm, lobb
 import { type LandId, canOpen, cropsOf, expandCost, fieldOf, digCost, isLand, isReady, landIds, needsOf, openLand, startDig } from '../../shared/lands';
 import landCfg from '../../data/lands.json';
 import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/story';
-import { fishTable, rollFish, waitSeconds } from '../../shared/fish';
+import { dex, dexFrom, dexIds, fishTable, rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type Kind, buyItem, equipItem, priceOf, sellItem, sellPriceOf, stats, tierOf, unequip, worn } from '../../shared/items';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
@@ -155,7 +155,7 @@ const loadFarm = (): Farm => {
   }
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -627,10 +627,12 @@ const pressFish = () => {
     splash(bobber.position);
     const id = rollFish(Math.random(), farm.rod, place);
     farm.inventory[id] = (farm.inventory[id] ?? 0) + 1;
+    const first = !farm.caught[id];
+    farm.caught[id] = (farm.caught[id] ?? 0) + 1;
     did('fish');
     save();
     const { price, rare } = fishTable(place).find((t) => t.id === id)!;
-    message = `${rare ? ko.fishRare : ko.fishCaught} ${names[id]} (${won(price)})`;
+    message = `${first ? ko.fishNew : rare ? ko.fishRare : ko.fishCaught} ${names[id]} (${won(price)})`;
     proud = cfg.camera.proud.seconds;
     sound.splash();
     sound.caught(rare);
@@ -702,7 +704,7 @@ shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
 // 창 하나를 상점·대장간·은행이 같이 쓴다
-type Win = 'shop' | 'smith' | 'bank' | 'lands' | 'story' | 'log';
+type Win = 'shop' | 'smith' | 'bank' | 'lands' | 'story' | 'log' | 'dex';
 let win: Win = 'shop';
 const openShop = (open: boolean, kind: Win = win) => {
   win = kind;
@@ -837,16 +839,31 @@ const renderPage = () => {
   body.onclick = () => performance.now() - openedAt > cfg.story.hold * 1000 && openShop(false); // 글 아무 데나 눌러도 넘어간다
   shopEl.replaceChildren(el('header', el('h3', p.title), ok), body);
 };
+// 물고기 도감: 낚아 본 것은 그림과 마릿수를, 아직인 것은 윤곽만 보여 준다
+const dexTitle = () => `${ko.dex} ${dexIds.filter((id) => farm.caught[id]).length}/${dexIds.length}`;
+const renderDex = () => {
+  const cards = (land: string) => {
+    const div = el('div', ...dex[land].map(({ id, price }) => {
+      const n = farm.caught[id], card = pic(id, el('div', el('b', n ? names[id] : '???'), n ? `×${n.toLocaleString()} · ${won(price)}` : ''));
+      card.classList.toggle('unmet', !n);
+      return card;
+    }));
+    div.className = 'dex';
+    return div;
+  };
+  frame(dexTitle(), [ko.places.home, [cards('home'), el('h4', ko.places.desert), cards('desert'), el('h4', ko.anywhere), cards('any')]],
+    [ko.places.volcano, [cards('volcano'), el('h4', ko.places.polar), cards('polar')]]);
+};
 const renderLog = () => {
   const { seen } = farm.story, left = pageIds.filter((id) => !seen.includes(id));
   const auto = row(ko.storyAuto, storyOn() ? ko.turnOff : ko.turnOn, true, () => { try { localStorage.setItem(STORY_KEY, storyOn() ? 'off' : 'on'); } catch {} });
   const todo = left.map((id) => { const d = el('div', `??? · ${ko.story[id].when}`); d.className = 'empty'; return d; });
   frame(`${ko.storyLog} ${seen.length}/${pageIds.length}`,
-    [ko.pagesRead, pageIds.filter((id) => seen.includes(id)).map((id) => {
+    [ko.pagesRead, [pic('goldfish', row(dexTitle(), ko.see, true, () => openShop(true, 'dex'))), ...pageIds.filter((id) => seen.includes(id)).map((id) => {
       const r = row(ko.story[id].title, ko.read, true, () => showPage(id));
       r.prepend(picture(id));
       return r;
-    })],
+    })]],
     [ko.pagesLeft, [auto, ...todo]]);
 };
 const logEl = document.getElementById('log')!;
@@ -910,6 +927,7 @@ const renderShop = () => {
   if (win === 'bank') return renderBank();
   if (win === 'lands') return renderLands();
   if (win === 'log') return renderLog();
+  if (win === 'dex') return renderDex();
   if (win === 'story') return renderPage();
   const close = el('button', ko.close);
   close.onclick = () => openShop(false);
