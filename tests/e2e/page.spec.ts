@@ -71,3 +71,15 @@ test.describe('손가락 화면이 달린 노트북', () => {
     await expect(page.locator('#touch')).toBeHidden();
   });
 });
+
+test('큰 모니터(QHD)에서는 상점 창과 글자가 함께 커지고 화면 가운데에 있다', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1300 });
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.evaluate(() => (window as any).game.player.position.set(-1.7, 0, -1.7));
+  await expect(page.locator('#hint')).toContainText('상점');
+  await page.keyboard.press('KeyE');
+  const box = (await page.locator('#shop').boundingBox())!;
+  expect(box.width).toBeGreaterThan(1000);
+  expect(Math.abs(box.x + box.width / 2 - 1280)).toBeLessThan(3);
+});

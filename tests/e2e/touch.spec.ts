@@ -157,6 +157,37 @@ test.describe('핸드폰', () => {
     expect(await bite()).toBe(0);
   });
 
+  test('빈 화면에서 두 손가락을 벌리면 가까이, 오므리면 멀리 본다', async ({ page }) => {
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    const cdp = await page.context().newCDPSession(page), { width: w, height: h } = page.viewportSize()!;
+    const spread = async (from: number, to: number) => {
+      const at = (d: number) => [-1, 1].map((k, id) => ({ x: w / 2 + k * d, y: h * 0.35, id }));
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from) });
+      for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from + ((to - from) * i) / 5) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      return page.evaluate(() => ({ ...(window as any).game.turn }));
+    };
+    const before = await page.evaluate(() => ({ ...(window as any).game.turn }));
+    const near = await spread(60, 75);
+    expect(near.zoom).toBeLessThan(before.zoom - 0.05);
+    expect(near.yaw).toBeCloseTo(before.yaw, 5); // 거리를 바꾸는 동안 시점은 돌지 않는다
+    expect((await spread(100, 60)).zoom).toBeGreaterThan(near.zoom + 0.1);
+  });
+
+  test('뒤로 가기는 열린 창만 닫고, 창이 없으면 한 번 더 눌러야 나간다', async ({ page }) => {
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.locator('#log').tap();
+    await expect(page.locator('#shop')).toBeVisible();
+    await page.evaluate(() => history.back());
+    await expect(page.locator('#shop')).toBeHidden();
+    await page.locator('#buttons [data-code="Digit2"]').tap();
+    await page.evaluate(() => history.back());
+    await expect(page.locator('#hint')).toContainText('한 번 더 누르면');
+    expect(await page.evaluate(() => (window as any).game.ready())).toBeTruthy(); // 게임은 그대로 켜져 있다
+  });
+
   test('아이폰: 전체 화면 기능이 없으면 홈 화면에 추가하라고 알려 주고, 손가락을 뗄 때 소리가 켜진다', async ({ page }) => {
     await page.addInitScript(() => {
       delete (Element.prototype as any).requestFullscreen;
