@@ -42,7 +42,8 @@
     "fullCheckMs": 400,
     "deadZone": 0.15,
     "barRatio": 0.75,
-    "barSeconds": 8
+    "barSeconds": 8,
+    "buzz": { "bite": [70, 50, 70], "caught": [30], "hurt": [35], "parry": [20, 30, 40], "down": [220] }
   },
   "grow": {
     "seconds": 3.4,

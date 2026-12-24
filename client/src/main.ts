@@ -577,6 +577,7 @@ const pressFish = () => {
     message = `${ko.fishCaught} ${names[id]} (${won(price)})`;
     sound.splash();
     sound.caught(rare);
+    buzz('caught');
     const fish = fishModel(id);
     fish.scale.setScalar(1.15);
     player.rotation.y = turn.yaw; // 카메라를 보며 자랑한다
@@ -974,6 +975,8 @@ const keyLabel = (code: string, text: string, can: boolean) => {
   b.classList.toggle('dim', !can);
   if (small.textContent !== text) small.textContent = text;
 };
+// 핸드폰 진동: 화면을 보지 않아도 입질과 맞은 것을 안다. 소리를 끄면 진동도 끈다
+const buzz = (kind: keyof typeof cfg.touch.buzz) => { if (isTouch && soundMode !== 'off') navigator.vibrate?.(cfg.touch.buzz[kind]); };
 const isTouch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
 document.getElementById('touch')!.hidden = !isTouch;
 
@@ -1325,9 +1328,11 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if ((e.type === 'parry' && (e.to === 'me' || e.from === 'me')) || (e.type === 'dodge' && e.who === 'me')) {
     stopLeft = Math.max(stopLeft, e.type === 'parry' ? cfg.feel.parryStop : cfg.feel.dodgeStop);
     trauma = Math.min(1, trauma + (e.type === 'parry' ? cfg.feel.shakeTake : 0));
+    buzz('parry');
   }
   if (e.type === 'hit' && e.to === 'me') {
     play('hurt');
+    buzz('hurt');
     hurtLeft = 0.35;
     [hitBy, hitByLeft] = [fight.fighter(e.from), cfg.feel.hitFrom];
   }
@@ -1360,6 +1365,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
     setText('downBy', `${from.name}(${from.weapon === 'none' ? ko.fists : `${ko.items[from.weapon]} ${from.tier}${ko.tier}`})${ko.downBy} · ${ko.soFar} ${ko.killed} ${score.kill} / ${ko.downs} ${score.down + 1}`);
     setText('tip', tips[score.down++ % tips.length]);
     play('die');
+    buzz('down');
     fight.down(farm.pvp);
     did('down');
     const d = dropOnDeath(farm, place, fight.me, Date.now() / 1000, `me${Date.now()}`);
@@ -1613,6 +1619,7 @@ renderer.setAnimationLoop((t) => {
     splash(bobber.position);
     sound.splash();
     sound.bite();
+    buzz('bite');
     puffs.burst({ at: bobber.position, count: 24, color: '#dff4ff', size: 0.05, speed: 0.9, up: 1.8, life: 0.6, gravity: 7 });
   }
   if (fishing && 'pos' in fishing) {

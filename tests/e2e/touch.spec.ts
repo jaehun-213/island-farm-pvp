@@ -137,6 +137,26 @@ test.describe('핸드폰', () => {
     await expect.poll(async () => (await size()).slice(0, 2), { timeout: 30_000 }).toEqual([770, 354]);
   });
 
+  test('입질이 오면 진동하고, 소리를 끄면 진동하지 않는다', async ({ page }) => {
+    await page.addInitScript(() => { (window as any).buzzes = 0; navigator.vibrate = () => { (window as any).buzzes++; return true; }; });
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    const bite = async () => {
+      await page.evaluate(() => (window as any).game.player.position.set(0, 0, 2.45));
+      await expect.poll(async () => { await page.keyboard.press('KeyF'); return page.evaluate(() => !!(window as any).game.fishing()); }).toBe(true);
+      await page.evaluate(() => { (window as any).game.fishing().wait = 0.01; });
+      await expect.poll(() => page.evaluate(() => 'pos' in ((window as any).game.fishing() ?? {}))).toBe(true);
+      return page.evaluate(() => (window as any).buzzes as number);
+    };
+    expect(await bite()).toBe(1);
+    await page.reload();
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.locator('#sound').click();
+    await page.locator('#sound').click();
+    await expect(page.locator('#sound')).toContainText('꺼짐');
+    expect(await bite()).toBe(0);
+  });
+
   test('앱 안 브라우저처럼 전체 화면이 가짜로 켜지면 끄고 크롬에서 열라고 알려 준다', async ({ page }) => {
     // 주소창이 남아 화면보다 창이 작은 상황을 흉내 낸다
     await page.addInitScript(() => Object.defineProperty(screen, 'width', { get: () => 2000 }));
