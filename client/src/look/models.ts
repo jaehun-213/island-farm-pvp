@@ -174,7 +174,7 @@ const cropBits = (crop: string, stage: number): Bit[] => {
     // 화산 고구마: 땅을 기는 하트 모양 잎, 다 자라면 흙 위로 보라색 고구마
     const big = stage === 2;
     vines(big ? 12 : 9, 0.3, '#7a3a8a');
-    if (big) for (const [x, z, a] of [[-0.12, 0.08, 0.4], [0.14, -0.06, 2.1], [0.02, 0.2, 1.2]]) bits.push({ g: sphere(14), c: (_x, y) => C('#7a2ea8').lerp(C('#c070e0'), Math.max(0, y) * 6), s: [0.12, 0.06, 0.06], p: [x, 0.04, z], r: [0, a, 0.2] });
+    if (big) for (const [x, z, a] of [[-0.13, 0.1, 0.4], [0.14, -0.08, 2.1], [0.05, 0.24, 1.2]]) bits.push({ g: sphere(14), c: (_x, y) => C('#7a2ea8').lerp(C('#c070e0'), Math.max(0, y) * 3), s: [0.17, 0.09, 0.09], p: [x, 0.17, z], r: [0, a, 0.2] });
   } else if (crop === 'dragon') {
     // 용과: 세모난 줄기의 선인장이 휘어 오르고, 끝에 분홍 열매
     const big = stage === 2, n = big ? 5 : 3;
@@ -192,8 +192,8 @@ const cropBits = (crop: string, stage: number): Bit[] => {
     // 얼음딸기: 서리 낀 잎 위로 하얀 점박이 빨간 열매
     const big = stage === 2;
     put(9, 0.29, (x, z) => {
-      for (let k = 0; k < 4; k++) bits.push({ g: leaf(big ? 0.16 : 0.11, 0.06, 0.04), c: green(0.3 + r() * 0.3).lerp(C('#dff4ff'), 0.25), p: [x, 0.03, z], r: [0, k * 1.57 + r(), 0], sway: rise(0.1) });
-      if (big) for (let k = 0; k < 2; k++) bits.push({ g: new THREE.ConeGeometry(0.035, 0.07, 9).rotateX(Math.PI), c: (px, py) => (Math.sin(px * 180) * Math.sin(py * 170) > 0.85 ? C('#f2fbff') : C('#ff5f86')), p: [x + (k - 0.5) * 0.09, 0.06, z + (r() - 0.5) * 0.06], sway: 0.01 });
+      for (let k = 0; k < 4; k++) bits.push({ g: leaf(big ? 0.16 : 0.11, 0.06, 0.04), c: green(0.3 + r() * 0.3).lerp(C('#dff4ff'), 0.08), p: [x, 0.03, z], r: [0, k * 1.57 + r(), 0], sway: rise(0.1) });
+      if (big) for (let k = 0; k < 2; k++) bits.push({ g: new THREE.ConeGeometry(0.052, 0.1, 9).rotateX(Math.PI), c: (px, py) => (Math.sin(px * 180) * Math.sin(py * 170) > 0.85 ? C('#f2fbff') : C('#f0305f')), p: [x + (k - 0.5) * 0.09, 0.06, z + (r() - 0.5) * 0.06], sway: 0.01 });
     });
   } else if (crop === 'cabbage') {
     // 눈꽃배추: 가장자리가 하얀 넓은 잎이 겹겹이, 다 자라면 가운데 단단한 속
