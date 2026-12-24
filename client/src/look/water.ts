@@ -68,7 +68,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uLandSize, uLevel, uSpin; uniform sampler2D uLand, uPattern, uClouds; uniform vec3 uSun, uSunColor, uTint; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
+      uniform float uTime, uLandSize, uLevel, uSpin; uniform vec4 uWake; uniform sampler2D uLand, uPattern, uClouds; uniform vec3 uSun, uSunColor, uTint; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
       varying vec3 vW; varying vec2 vP; varying float vH; varying float vAmp;
       ${waves} ${skyGLSL}
       vec2 ripple(vec2 p, float s, vec2 v){ return texture2D(uPattern, p * s + v * uTime).rg * 2.0 - 1.0; }
@@ -137,6 +137,16 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         foam = max(foam, roll * smoothstep(0.25, 0.62, lace + roll * 0.25));
         float wash = smoothstep(0.03, 0.2, b0) * (1.0 - smoothstep(3.0, 9.0, d0));
         foam = max(foam, wash * smoothstep(0.60, 0.9, lace) * 0.6);
+        // 배가 지나간 자리: 뒤로 벌어지는 두 줄과 가운데 소용돌이
+        float go = length(uWake.zw);
+        if (go > 0.02) {
+          vec2 dir = uWake.zw / go, off = vP - uWake.xy;
+          float back2 = 0.9 - dot(off, dir), side = abs(off.x * dir.y - off.y * dir.x);
+          float fade = smoothstep(0.0, 0.5, back2) * (1.0 - smoothstep(0.0, 1.5 + 6.5 * go, back2)) * smoothstep(0.02, 0.35, go);
+          float arm = 1.0 - smoothstep(0.0, 0.14 + back2 * 0.06, abs(side - 0.42 - back2 * 0.28));
+          float churn = 1.0 - smoothstep(0.12, 0.5, side);
+          foam = max(foam, fade * smoothstep(0.25, 0.8, max(arm, churn * 0.8) * (0.45 + lace)));
+        }
         foam *= step(0.0005, depth);
         vec3 col = mix(body, refl, F) + spec * (1.0 - foam);
         alpha = max(alpha, max(F, clamp(dot(spec, vec3(0.33)), 0.0, 1.0)));

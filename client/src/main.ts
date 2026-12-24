@@ -404,7 +404,6 @@ ferry.visible = false;
 scene.add(ferry);
 const fadeEl = document.getElementById('fade')!;
 const deadEl = document.getElementById('dead')!, hpEl = document.getElementById('hp')!, feedEl = document.getElementById('feed')!, crossEl = document.getElementById('cross')!, hurtEl = document.getElementById('hurt')!;
-fadeEl.textContent = ko.sailing;
 type Leg = 'walkOut' | 'sailOut' | 'sailIn' | 'walkIn';
 let voyage: { to: PlaceId; from: PlaceId; leg: Leg; t: number; len: number; dock: Dock; boat?: THREE.Object3D; at: THREE.Vector3; q: THREE.Quaternion; fast?: true } | null = null;
 const boatOf = (d: Dock) => boats[docks.indexOf(d)] ?? boats[0];
@@ -420,6 +419,8 @@ const sail = (d: Dock) => {
   openShop(false);
   const to = place === 'lobby' && d.to === 'home' ? here : d.to; // 로비의 '내 섬' 배는 마지막에 있던 땅으로
   voyage = { to, from: place, ...legFor('walkOut', d, boatOf(d)) };
+  fadeEl.textContent = ko.places[to];
+  document.body.classList.add('sailing');
 };
 const sailStep = (dt: number) => {
   if (!voyage) return false;
@@ -444,9 +445,11 @@ const sailStep = (dt: number) => {
     if (v.boat) v.boat.visible = false;
   } else {
     // 바다로 나갔다가(점점 빨리) 새 부두로 들어온다(점점 천천히)
+    const [way, pace] = v.leg === 'sailOut' ? [1, k] : [-1, 1 - k];
     const out = v.leg === 'sailOut' ? S.speed * v.len * k * k : S.speed * v.len * (1 - k) ** 2;
     ferry.position.set(v.at.x + d.ox * out, THREE.MathUtils.lerp(v.at.y, cfg.waterLevel + 0.02, Math.min(1, out / 1.2)) + Math.sin(v.t * 2.4) * 0.04, v.at.z + d.oz * out);
-    ferry.quaternion.copy(v.q).slerp(travelQ(d.ox, d.oz), v.leg === 'sailOut' ? smooth(k, 0, 0.5) : 1 - smooth(k, 0.5, 1));
+    ferry.quaternion.copy(v.q).slerp(travelQ(d.ox * way, d.oz * way), v.leg === 'sailOut' ? smooth(k, 0, 0.5) : 1 - smooth(k, 0.5, 1));
+    shared.uWake.value.set(ferry.position.x, ferry.position.z, d.ox * way * pace, d.oz * way * pace);
     ferry.rotateX(Math.sin(v.t * 1.7) * 0.03);
     player.position.copy(ferry.position).setY(ferry.position.y + 0.3);
     face = v.leg === 'sailOut' ? Math.atan2(d.ox, d.oz) : Math.atan2(-d.ox, -d.oz);
@@ -458,7 +461,7 @@ const sailStep = (dt: number) => {
   const yaw = Math.atan2(-Math.sin(face), -Math.cos(face));
   turn.yaw += Math.atan2(Math.sin(yaw - turn.yaw), Math.cos(yaw - turn.yaw)) * Math.min(1, 2.5 * dt);
   if (k < 1) return moving;
-  if (v.leg === 'walkOut') Object.assign(v, legFor('sailOut', d, v.boat));
+  if (v.leg === 'walkOut') sound.splash(), Object.assign(v, legFor('sailOut', d, v.boat));
   else if (v.leg === 'sailOut') {
     if (v.boat) v.boat.visible = true;
     const next = enter(v.to, v.from);
@@ -472,6 +475,7 @@ const sailStep = (dt: number) => {
     ferry.visible = false;
     player.position.set(d.x, 0, d.z);
     voyage = null;
+    document.body.classList.remove('sailing');
   }
   return moving;
 };

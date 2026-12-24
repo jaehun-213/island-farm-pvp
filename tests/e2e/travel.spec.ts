@@ -37,6 +37,8 @@ test('배 여행: 내 섬 → 로비 → PvP 이지·노멀·하드 → 로비 �
   const before = await game(page);
   await expect(page.locator('#slots')).toBeVisible();
   await sail(page, 'lobby');
+  await expect(page.locator('#fade')).toHaveText('로비 섬'); // 어두워질 때 도착할 곳 이름이 뜬다
+  await expect(page.locator('body')).not.toHaveClass(/sailing/); // 내리면 숨긴 단추가 돌아온다
   await expect(page.locator('#slots')).toBeHidden(); // 섬 밖에서는 씨앗 칸을 숨긴다
   for (const mode of ['easy', 'normal', 'hard']) {
     await sail(page, mode);
