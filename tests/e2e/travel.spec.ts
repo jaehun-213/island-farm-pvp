@@ -12,6 +12,12 @@ const sail = async (page: import('@playwright/test').Page, to: string) => {
   }, to);
   await expect(page.locator('#hint')).toContainText('배 타기');
   await page.keyboard.press('KeyE');
+  if (to === 'lobby') { // 가는 동안 E를 한 번 더 누르면 빨리 간다
+    await expect(page.locator('#hint')).toContainText('빨리 가기');
+    await page.keyboard.press('KeyE');
+    expect(await page.evaluate(() => (window as any).game.voyage()?.fast ?? true)).toBe(true);
+    await expect(page.locator('#hint')).not.toContainText('빨리 가기');
+  }
   // 이 테스트는 배 여행만 본다: PvP 섬에 닿자마자 봇은 멀리 세워 둔다
   await expect.poll(() => page.evaluate(() => {
     const g = (window as any).game;

@@ -8,7 +8,7 @@ import scene_ from '../../data/scene.json';
 import ko from '../../lang/ko.json';
 import { type Event, type Fighter, type Pack, type Weapon, type World, newFighter, revive, stepWorld } from '../../shared/combat';
 import { type Brain, botThink, newBrain } from '../../shared/bot';
-import { type Record, botCount, deathWait, newRecord } from '../../shared/pvp';
+import { type Record, botCount, deathWait } from '../../shared/pvp';
 import { tierOf } from '../../shared/items';
 import { type Drop, alive, pickUp } from '../../shared/drop';
 import look_ from '../../data/look.json';
@@ -18,7 +18,7 @@ import { type Act, type Armor, createPlayer } from './look/character';
 import type { createPuffs, createSound } from './look/fx';
 
 type Mode = 'easy' | 'normal' | 'hard';
-type Bot = { f: Fighter; brain: Brain; look: ReturnType<typeof createPlayer>; tag: HTMLElement; bar: HTMLElement; rec: Record; wake: number; bag: Drop[] };
+type Bot = { f: Fighter; brain: Brain; look: ReturnType<typeof createPlayer>; tag: HTMLElement; bar: HTMLElement; wake: number; bag: Drop[] };
 const now = () => Date.now() / 1000;
 const F = scene_.feel;
 // 몇 번째 베기인지에 따라 몸짓이 다르다
@@ -130,7 +130,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     tag.querySelector('i')!.textContent = ko.bot;
     tags.append(tag);
     w.fighters.push(f);
-    bots.push({ f, brain: newBrain(w.time, mode), look, tag, bar: tag.querySelector('em')!, rec: newRecord(), wake: 0, bag: [] });
+    bots.push({ f, brain: newBrain(w.time, mode), look, tag, bar: tag.querySelector('em')!, wake: 0, bag: [] });
   };
 
   const clear = () => {
@@ -253,7 +253,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
         if (e.to === 'me' || e.from === 'me' || Math.hypot(to.x - me.x, to.z - me.z) < 16) sound.die();
         puffs.burst({ at: new THREE.Vector3(to.x, 0.2, to.z), count: 30, color: '#d8c6a0', size: 0.12, speed: 1.2, up: 1.0, life: 0.9, gravity: 2, spread: 0.6 });
         const b = bots.find((x) => x.f.id === e.to);
-        if (b) b.wake = w.time + deathWait(b.rec, now());
+        if (b) b.wake = w.time + P.waits[0]; // 봇은 늘 10초. 사람처럼 점점 길어지면 섬에 한 명만 남아 심심하다
       }
     }
     // 봇 부활: 사람에게서 먼 곳에서

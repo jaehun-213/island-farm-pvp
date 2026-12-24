@@ -231,3 +231,26 @@ test('PvP: 화면 밖에서 맞으면 맞은 쪽을 붉게 가리킨다', async 
     }), { intervals: [50] }).toBe(deg);
   }
 });
+
+test('PvP: 둘레에 아무도 없으면 가까운 상대 쪽을 알려 주고, 봇은 몇 번을 쓰러져도 10초 뒤 일어난다', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => (window as any).game.go('easy'));
+  await expect.poll(() => page.evaluate(() => { const g = (window as any).game; return g.fight.me.x === g.player.position.x && g.fight.me.z === g.player.position.z; })).toBe(true);
+  const hold = () => page.evaluate(() => { for (const o of (window as any).game.fight.bots()) o.brain.next = 1e9, o.brain.state = 'idle', o.brain.wait = 1e9, Object.assign(o.f, { x: 35, z: -35, shield: 0 }); });
+  await hold();
+  await page.evaluate(() => ((window as any).game.fight.w.time += 5));
+  await expect(page.locator('#lost')).toContainText('가까운 상대');
+  for (let k = 0; k < 2; k++) {
+    await hold();
+    const wait = await page.evaluate(async () => {
+      const f = (window as any).game.fight, b = f.bots()[0];
+      Object.assign(b.f, { x: 0, z: 35, hp: 1 });
+      f.w.arrows.push({ x: 0, y: 1, z: 35, vx: 1, vy: 0, vz: 0, owner: 'me', life: 1, stuck: 0, power: 1 });
+      while (b.f.alive) await new Promise(requestAnimationFrame);
+      return b.wake - b.f.diedAt;
+    });
+    expect(Math.round(wait)).toBe(10);
+    await page.evaluate(() => ((window as any).game.fight.w.time += 10));
+    await expect.poll(() => page.evaluate(() => (window as any).game.fight.bots()[0].f.alive)).toBe(true);
+  }
+});
