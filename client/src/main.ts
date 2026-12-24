@@ -388,7 +388,7 @@ const fadeEl = document.getElementById('fade')!;
 const deadEl = document.getElementById('dead')!, hpEl = document.getElementById('hp')!, feedEl = document.getElementById('feed')!, crossEl = document.getElementById('cross')!, hurtEl = document.getElementById('hurt')!;
 fadeEl.textContent = ko.sailing;
 type Leg = 'walkOut' | 'sailOut' | 'sailIn' | 'walkIn';
-let voyage: { to: PlaceId; from: PlaceId; leg: Leg; t: number; len: number; dock: Dock; boat?: THREE.Object3D; at: THREE.Vector3; q: THREE.Quaternion } | null = null;
+let voyage: { to: PlaceId; from: PlaceId; leg: Leg; t: number; len: number; dock: Dock; boat?: THREE.Object3D; at: THREE.Vector3; q: THREE.Quaternion; fast?: true } | null = null;
 const boatOf = (d: Dock) => boats[docks.indexOf(d)] ?? boats[0];
 const travelQ = (dx: number, dz: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(-dz, dx), 0)); // 배 앞뒤(x축)를 가는 방향으로
 const legFor = (leg: Leg, d: Dock, boat?: THREE.Object3D) => {
@@ -406,7 +406,7 @@ const sail = (d: Dock) => {
 const sailStep = (dt: number) => {
   if (!voyage) return false;
   const v = voyage, d = v.dock;
-  v.t = Math.min(v.len, v.t + dt);
+  v.t = Math.min(v.len, v.t + dt * (v.fast ? S.fast : 1));
   const k = v.t / v.len;
   const board = v.at.clone().setY(v.at.y + 0.3);
   const dock = new THREE.Vector3(d.x, 0, d.z);
@@ -930,6 +930,7 @@ const press = (code: string) => {
   if (code === 'KeyE') worked = tileUnder();
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
   if (code === 'Escape') return void (shopEl.hidden || openShop(false)); // PC에서는 Esc로도 창을 닫는다
+  if (voyage && code === 'KeyE') voyage.fast = true;
   if (voyage || !fight.me.alive) return;
   // C로도 구른다: 윈도우는 Shift를 다섯 번 이어 누르면 '고정 키' 창을 띄워 결투를 끊는다
   if (code === 'Space' || code === 'KeyC' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
@@ -1348,6 +1349,14 @@ const aimFor = (cross: boolean): [number, number] => {
 };
 // 내가 떨어뜨린 짐: 화면 안이면 그 위에, 밖이면 그쪽 가장자리에 거리와 남은 시간을 보여 준다. 봇이 주워 갔으면 그 봇을 가리킨다
 const lostEl = document.getElementById('lost')!, lostAt = new THREE.Vector3();
+// 둘레에 아무도 안 보인 지 조금 지나면 가장 가까운 상대가 있는 쪽을 알려 준다
+let sawFoe = 0;
+const quietFoe = () => {
+  const me = player.position, foes = fight.bots().map((b) => b.f).filter((f) => f.alive);
+  const far = (f: { x: number; z: number }) => Math.hypot(f.x - me.x, f.z - me.z);
+  if (!fight.me.alive || foes.some((f) => far(f) < cfg.lost.near && seeThrough(me, f, fight.w.blocks))) sawFoe = fight.w.time;
+  return fight.w.time - sawFoe > cfg.lost.quiet ? foes.sort((a, b) => far(a) - far(b))[0] : undefined;
+};
 const showLost = (on: boolean) => {
   const t = Date.now() / 1000;
   const bot = mine?.taken ? fight.bots().find((b) => b.f.id === mine!.taken && b.bag.includes(mine!))?.f : undefined;
@@ -1356,16 +1365,18 @@ const showLost = (on: boolean) => {
     mine = null;
   }
   if (bot && thief !== mine!.id) (thief = mine!.id), ([message, messageLeft] = [`${bot.name}: ${ko.stolen}`, 4]);
-  lostEl.hidden = !on || !mine;
-  if (lostEl.hidden || !mine) return;
-  const at = bot ?? mine, far = Math.hypot(at.x - player.position.x, at.z - player.position.z);
+  const foe = on && !mine ? quietFoe() : undefined, at = bot ?? mine ?? foe;
+  lostEl.hidden = !on || !at;
+  lostEl.classList.toggle('foe', !!foe);
+  if (lostEl.hidden || !at) return;
+  const far = Math.hypot(at.x - player.position.x, at.z - player.position.z);
   lostAt.set(at.x, 2.6, at.z).applyMatrix4(camera.matrixWorldInverse);
   const behind = lostAt.z > 0, side = Math.sign(lostAt.x) || 1;
   lostAt.applyMatrix4(camera.projectionMatrix);
   const x = behind ? side : lostAt.x, edge = Math.abs(x) > cfg.lost.edge;
   const [W, H] = [document.body.clientWidth, document.body.clientHeight];
   const px = ((THREE.MathUtils.clamp(x, -cfg.lost.edge, cfg.lost.edge) + 1) / 2) * W, py = edge ? cfg.lost.side * H : THREE.MathUtils.clamp((1 - lostAt.y) / 2, cfg.lost.top, cfg.lost.bottom) * H;
-  const text = `${bot ? `${ko.lostBy} ${bot.name}` : ko.lost} ${Math.round(far)}m${bot ? '' : ` · ${Math.ceil(pvpCfg.dropSeconds - (t - mine.at))}${ko.sec}`}`;
+  const text = `${bot ? `${ko.lostBy} ${bot.name}` : mine ? ko.lost : ko.foeNear} ${Math.round(far)}m${bot || !mine ? '' : ` · ${Math.ceil(pvpCfg.dropSeconds - (t - mine.at))}${ko.sec}`}`;
   setText('lost', edge ? (x < 0 ? `◀ ${text}` : `${text} ▶`) : text);
   lostEl.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
 };
@@ -1723,7 +1734,7 @@ renderer.setAnimationLoop((t) => {
   const i = tileUnder();
   const st = stageOf(fd.tiles[i], now), clearing = !isReady(fd, now);
   const pack = fight.me.alive && fight.dropNear(places.range); // 꾸러미 위에서는 줍기 안내가 먼저
-  const around = voyage || !fight.me.alive ? ''
+  const around = voyage && !voyage.fast ? ko.hintFast : voyage || !fight.me.alive ? ''
     : nearStall() ? ko.hintShop
     : nearDock() === explorer ? ko.hintLands
     : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : mine ? `\n${ko.leaveLoot}` : ''}`
