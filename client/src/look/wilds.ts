@@ -88,7 +88,7 @@ const spot = (w: Wild, h: number, t: number, far: number) => { // t: 왼쪽 끝 
 };
 export const wildLand = (id: LandId, h: number, pattern: THREE.Texture) => {
   const w = wilds(h)[id as 'desert'];
-  const [A, R] = LITE ? [90, 34] : [230, 90];
+  const [A, R] = !LITE ? [230, 90] : id === 'volcano' ? [180, 60] : [90, 34]; // 가는 용암 줄기는 그물이 성기면 각져 보인다
   const pos: number[] = [], idx: number[] = [], hot: number[] = [];
   for (let j = 0; j <= R; j++) for (let i = 0; i <= A; i++) {
     const [x, y, z] = spot(w, h, i / A, 3.6 * Math.pow(j / R, 1.9));

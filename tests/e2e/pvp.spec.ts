@@ -128,9 +128,10 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
   });
   await page.evaluate(() => {
     const f = (window as any).game.fight, b = f.bots()[0];
-    for (const o of f.bots()) o.f.x = 35, o.f.z = -35;
+    // 봇이 짐을 바로 줍지 못하게 멀리 멈춰 세우고, 날아온 화살에 쓰러지게 한다
+    f.bots().forEach((o: any, i: number) => { o.brain.next = 1e9; Object.assign(o.f, { x: 35 - i * 4, z: -35 }); });
     f.me.hp = 1;
-    Object.assign(b.f, { x: f.me.x, z: f.me.z - 1, weapon: 'sword', attack: 30 });
+    f.w.arrows.push({ x: f.me.x, y: 1, z: f.me.z, vx: 1, vy: 0, vz: 0, owner: b.f.id, life: 1, stuck: 0, power: 1 });
   });
   await expect(page.locator('#dead')).toBeVisible({ timeout: 60_000 });
   const at = await page.evaluate(() => {
@@ -141,7 +142,7 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
   await page.evaluate(() => {
     const g = (window as any).game;
     g.fight.w.time += 10;
-    for (const o of g.fight.bots()) o.brain.next = 1e9, o.f.x = 35, o.f.z = -35; // 봇이 먼저 줍지 못하게
+    g.fight.bots().forEach((o: any, i: number) => { o.brain.next = 1e9; o.f.input.attack = false; Object.assign(o.f, { x: 35 - i * 4, z: -35 }); }); // 봇이 먼저 줍거나 저희끼리 싸우지 못하게 띄워 세운다
   });
   await expect(page.locator('#dead')).toBeHidden({ timeout: 30_000 });
   // 봇이 주워 가면 그 봇을 가리키고, 그 봇이 쓰러지면 짐이 다시 나온다
@@ -150,9 +151,13 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
   await expect(page.locator('#lost')).toContainText('내 짐 든');
   await page.evaluate(() => {
     const f = (window as any).game.fight, [a, b] = f.bots(), up = f.update;
+    // 되살아난 봇은 생각이 새로 켜지므로 늘 멈춰 두고 멀리 띄워 놓는다. 주워 간 봇은 화살 한 발로 쓰러뜨린다
     f.update = (dt: number, t: number) => {
-      if (f.drops().some((d: any) => d.id.startsWith('me'))) { for (const o of f.bots()) o.f.input.attack = false, Object.assign(o.f, { x: -30, z: 30 }); } // 밀려난 봇이 또 줍지 못하게 모두 멀리
-      else if (b.f.alive) Object.assign(b.f, { hp: 1, x: a.f.x, z: a.f.z + 1, spawnedAt: -999 }), Object.assign(a.f, { weapon: 'sword', face: 0 }), Object.assign(a.f.input, { attack: true, face: 0, mx: 0, mz: 0 });
+      f.bots().forEach((o: any, i: number) => { o.brain.next = 1e9; if (o !== b) Object.assign(o.f, { x: 35 - i * 4, z: 35 }); });
+      if (b.f.alive && !f.drops().some((d: any) => d.id.startsWith('me'))) {
+        Object.assign(b.f, { hp: 1, x: 0, z: 35 });
+        f.w.arrows.push({ x: 0, y: 1, z: 35, vx: 1, vy: 0, vz: 0, owner: a.f.id, life: 1, stuck: 0, power: 1 });
+      }
       return up(dt, t);
     };
   });
