@@ -45,7 +45,10 @@ test('배 여행: 내 섬 → 로비 → PvP 이지·노멀·하드 → 로비 �
 test('로비: 건물을 뚫고 지나가지 못하고, 상점 문 앞 E로 상점이 열린다', async ({ page }) => {
   await page.goto('/?q=min');
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  const label = page.locator('.tag.go', { hasText: '대장간' });
+  await expect(label).toBeHidden(); // 이름표는 로비에서만
   await page.evaluate(() => (window as any).game.go('lobby'));
+  await expect(label).toBeVisible();
   // 상점 건물 한가운데로 옮겨 놓아도 밖으로 밀려난다
   await page.evaluate(() => (window as any).game.player.position.set(-7.5, 0, -7));
   await page.keyboard.down('KeyW');
