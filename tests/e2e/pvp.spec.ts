@@ -80,9 +80,12 @@ test('PC 활: 오른쪽 버튼으로 조준하면 십자선이 뜨고, 십자선
   test.setTimeout(200_000);
   await start(page, 'bow');
   await page.evaluate(() => (window as any).game.go('easy'));
+  await expect(page.locator('#cdGuard')).toBeHidden(); // 활은 막지 못한다
   await page.locator('canvas').click();
   await expect.poll(() => page.evaluate(() => !!document.pointerLockElement)).toBe(true);
-  await page.mouse.down({ button: 'right' });
+  // 창 없는 브라우저의 page.mouse는 누를 때마다 시점을 크게 튀게 한다. 움직임 없는 이벤트로 누르고 뗀다
+  const mouse = (type: string, button: number) => page.evaluate(([type, button]) => { dispatchEvent(new MouseEvent(type as string, { button: button as number })); }, [type, button]);
+  await mouse('mousedown', 2);
   await expect(page.locator('#cross')).toBeVisible();
   // 십자선이 가리키는 곳(카메라 가운데 줄 10m 앞)에 봇을 세워 둔다
   const pinAhead = () => page.evaluate(() => {
@@ -93,14 +96,14 @@ test('PC 활: 오른쪽 버튼으로 조준하면 십자선이 뜨고, 십자선
   });
   // 누르고 있으면 당기고, 떼면 쏜다
   await expect.poll(async () => {
-    await page.mouse.down({ button: 'left' });
+    await mouse('mousedown', 0);
     await expect.poll(async () => (await pinAhead(), page.evaluate(() => (window as any).game.fight.me.draw)), { timeout: 60_000 }).toBeGreaterThan(0.5);
     await expect(page.locator('#pull')).toBeVisible();
-    await page.mouse.up({ button: 'left' });
+    await mouse('mouseup', 0);
     await page.waitForTimeout(700);
     return pinAhead();
   }, { timeout: 150_000 }).toBeLessThan(100);
-  await page.mouse.up({ button: 'right' });
+  await mouse('mouseup', 2);
   await expect(page.locator('#cross')).toBeHidden();
 });
 

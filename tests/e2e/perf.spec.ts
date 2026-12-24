@@ -26,3 +26,22 @@ test('로비와 이지 섬 한 장면의 그리기 횟수가 정해진 만큼 �
   const small = await field(9);
   expect(await field(89)).toBeLessThan(small + 15);
 });
+
+// 떠난 곳의 모양·그림이 그래픽 메모리에 남으면 오래 할수록 느려지다 화면이 꺼진다
+test('결투장을 여러 번 오가도 그래픽 메모리가 쌓이지 않는다', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 90_000 });
+  const trip = () => page.evaluate(async () => {
+    const g = (window as any).game;
+    for (const to of ['easy', 'home']) g.go(to), await new Promise((r) => setTimeout(r, 1000));
+    const { geometries, textures } = g.renderer.info.memory;
+    return { geometries, textures } as { geometries: number; textures: number };
+  });
+  await trip();
+  const first = await trip();
+  await trip();
+  const last = await trip();
+  expect(last.geometries - first.geometries).toBeLessThan(20); // 치우기 전에는 한 번에 60개씩 쌓였다
+  expect(last.textures).toBeLessThanOrEqual(first.textures + 1);
+});
