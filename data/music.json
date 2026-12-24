@@ -2,15 +2,17 @@
   "master": 0.6,
   "fade": 1.2,
   "ahead": 0.35,
+  "waves": [{ "type": "lowpass", "hz": 420, "q": 1, "vol": 0.16, "every": 0.105 }, { "type": "lowpass", "hz": 900, "q": 1, "vol": 0.06, "every": 0.073 }],
+  "bird": { "every": 11, "hz": 3300, "vol": 0.022 },
   "places": {
-    "home": { "song": "island", "shift": 0 },
-    "lobby": { "song": "island", "shift": 0 },
-    "desert": { "song": "island", "shift": 2 },
-    "volcano": { "song": "island", "shift": -3 },
-    "polar": { "song": "island", "shift": 4 },
-    "easy": { "song": "arena", "shift": 0 },
-    "normal": { "song": "arena", "shift": -2 },
-    "hard": { "song": "arena", "shift": -4 }
+    "home": { "song": "island", "shift": 0, "step": 1500, "bird": true, "air": [{ "type": "bandpass", "hz": 3200, "q": 0.6, "vol": 0.02, "every": 0.13 }] },
+    "lobby": { "song": "island", "shift": 0, "step": 1500, "bird": true, "air": [{ "type": "bandpass", "hz": 3200, "q": 0.6, "vol": 0.02, "every": 0.13 }] },
+    "desert": { "song": "island", "shift": 2, "step": 1900, "air": [{ "type": "bandpass", "hz": 520, "q": 1.2, "vol": 0.2, "every": 0.07 }, { "type": "bandpass", "hz": 1500, "q": 3, "vol": 0.05, "every": 0.11 }] },
+    "volcano": { "song": "island", "shift": -3, "step": 800, "air": [{ "type": "lowpass", "hz": 95, "q": 1, "vol": 0.7, "every": 0.09 }, { "type": "bandpass", "hz": 300, "q": 1, "vol": 0.08, "every": 0.17 }] },
+    "polar": { "song": "island", "shift": 4, "step": 3400, "air": [{ "type": "bandpass", "hz": 760, "q": 3.5, "vol": 0.18, "every": 0.08 }, { "type": "bandpass", "hz": 1250, "q": 7, "vol": 0.1, "every": 0.13 }] },
+    "easy": { "song": "arena", "shift": 0, "step": 1500, "air": [{ "type": "bandpass", "hz": 600, "q": 0.8, "vol": 0.06, "every": 0.09 }] },
+    "normal": { "song": "arena", "shift": -2, "step": 1300, "air": [{ "type": "bandpass", "hz": 450, "q": 1, "vol": 0.12, "every": 0.09 }] },
+    "hard": { "song": "arena", "shift": -4, "step": 1100, "air": [{ "type": "lowpass", "hz": 110, "q": 1, "vol": 0.5, "every": 0.07 }, { "type": "bandpass", "hz": 380, "q": 1.5, "vol": 0.16, "every": 0.1 }] }
   },
   "songs": {
     "island": {
