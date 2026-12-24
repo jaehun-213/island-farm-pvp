@@ -36,6 +36,7 @@ import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilM
 import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound, type SoundMode } from './look/fx';
 import { type Armor, createPlayer, fishModel, type Weapon } from './look/character';
+import { createKeepers } from './look/keepers';
 import { createView, forgetLevel, pickLevel } from './look/view';
 import { createFight, swingAct } from './fight';
 
@@ -112,6 +113,7 @@ const mesh = (geo: THREE.BufferGeometry, c: Color) => {
 const geos = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(1, 14, 10) };
 // 키 1.8m. 장비를 바꾸면 dress()로 모습을 새로 만든다
 let { root: player, animate, play, dispose, mirror } = createPlayer(scene);
+const keepers = createKeepers(scene);
 // 그림자를 끈 화질(최저)에서도 캐릭터가 떠 보이지 않게 발밑에 둥근 그림자를 깐다
 const blob = (() => {
   const c = document.createElement('canvas');
@@ -344,6 +346,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
   play('stand');
   deadEl.hidden = true;
   fightTip = 8;
+  keepers.show(to === 'lobby');
   setMood(to);
   findBoxes();
   fishing = null;
@@ -1612,6 +1615,7 @@ renderer.setAnimationLoop((t) => {
 
   mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);
   animate(simDt, time, (input.x || input.z) && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming || (fighting && me.draw > 0));
+  keepers.update(dt, time, player.position, camera.position);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);
@@ -1670,8 +1674,7 @@ renderer.setAnimationLoop((t) => {
         for (const r of ruinList) if (!hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
       }
     }
-    const to = isArena(place) ? cfg.camera.ghost : cfg.camera.ghostHouse;
-    for (const r of ruinList) r.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, hides.has(r), dt, to); });
+    for (const r of ruinList) r.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, hides.has(r), dt, cfg.camera.ghost); });
   }
   // 붙어 싸울 때 내 몸이 상대를 가리면 내 몸을 비쳐 보이게: 상대가 휘두르는 것이 보여야 막고 피한다
   const foe = lockEl.hidden ? null : assistTarget();

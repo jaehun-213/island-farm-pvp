@@ -27,7 +27,7 @@ export const lobbyLayout = (radius: number) => {
     const door = { x: b.x + fx * (Math.abs(fx) * w + 0.9), z: b.z + fz * (Math.abs(fz) * d + 0.9) };
     return { ...b, w, d, door };
   });
-  const blocks: Block[] = [...buildings.map(({ x, z, w, d }) => ({ x, z, w, d })), { ...L.fountain }];
+  const blocks: Block[] = [...buildings.map(({ x, z, w, d }) => ({ x, z, w, d })), { ...L.fountain }, ...L.keepers.map(({ x, z }) => ({ x, z, r: L.keeperRadius }))];
   const docks = L.docks.map((d) => dockAt(h - radius, d.side as Side, d.at, d.to as PlaceId));
   return { size: L.size, buildings, blocks, docks };
 };
