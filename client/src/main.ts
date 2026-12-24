@@ -286,7 +286,8 @@ const layout = () => {
 layout();
 
 // 장소 분위기: 내 섬·로비는 늦은 오후, PvP는 이지 → 노멀 → 하드로 갈수록 어둡고 붉게
-const calm = { dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, ripple: 0, mote: [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
+const calm = { dust: '#b99a6c', dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, ripple: 0, mote: [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
+let dustColor = calm.dust; // 걸을 때 이는 먼지 색
 const setMood = (to: PlaceId) => {
   const m = { ...calm, ...(places.moods as Record<string, Partial<typeof calm>>)[to] };
   shared.uSandLo.value.fromArray(m.ground.sand[0]);
@@ -301,6 +302,7 @@ const setMood = (to: PlaceId) => {
   shared.uMoteMove.value.fromArray(m.moteMove);
   shared.uTint.value.fromArray(m.tint);
   shared.uDry.value = m.dry;
+  dustColor = m.dust;
   shared.uSunColor.value.fromArray(m.sun);
   sun.color.fromArray(m.sun);
   sun.intensity = m.sunPower;
@@ -1637,7 +1639,7 @@ renderer.setAnimationLoop((t) => {
     if (walked > 0.75) {
       walked = 0;
       sound.step();
-      puffs.burst({ at: player.position, count: 4, color: '#b99a6c', size: 0.07, speed: 0.5, up: 0.5, life: 0.5, gravity: 1.5 });
+      puffs.burst({ at: player.position, count: 4, color: dustColor, size: 0.07, speed: 0.5, up: 0.5, life: 0.5, gravity: 1.5 });
     }
   }
   // 바위에 부딪혀 튀는 물보라

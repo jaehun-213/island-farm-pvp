@@ -50,3 +50,12 @@ test('음악: 모든 장소에 곡이 있고, PvP 곡이 섬 곡보다 빠르며
     for (const bar of lead) expect(bar).toHaveLength(8);
   }
 });
+
+test('바탕 소리: 장소마다 바람과 발소리가 있고, 새소리는 내 섬과 로비에서만 난다', () => {
+  const all = Object.entries(M.places as Record<string, { air: { vol: number }[]; step: number; bird?: boolean }>);
+  for (const [, p] of all) {
+    expect(p.air.length).toBeGreaterThan(0);
+    expect(p.step).toBeGreaterThan(0);
+  }
+  expect(all.filter(([, p]) => p.bird).map(([id]) => id)).toEqual(['home', 'lobby']);
+});

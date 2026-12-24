@@ -72,13 +72,54 @@ export const createMotes = (scene: THREE.Scene, count: number) => {
 
 // 소리도 파일 없이 만든다. 브라우저 규칙상 첫 입력 뒤에 시작한다
 export type SoundMode = 'on' | 'effects' | 'off'; // 모두, 효과음만(음악 끔), 끔
+type Air = { type: BiquadFilterType; hz: number; q: number; vol: number; every: number };
+const places = musicCfg.places as Record<string, { air: Air[]; bird?: boolean; step: number }>;
 export const createSound = () => {
   let ctx: AudioContext | null = null, out: GainNode, tune: GainNode, noise: AudioBuffer, music: ReturnType<typeof createMusic>;
-  let mode: SoundMode = 'on', at = 'home';
+  let mode: SoundMode = 'on', at = 'home', wind: { gain: AudioParam; stop: (at: number) => void } | null = null;
   const level = () => {
     if (!ctx) return;
     out.gain.value = mode === 'off' ? 0 : musicCfg.master;
     tune.gain.value = mode === 'on' ? 1 : 0;
+  };
+  // 파도와 바람: 거른 잡음 여러 겹이 서로 다른 박자로 커졌다 작아진다
+  const air = (layers: Air[]) => {
+    const bus = ctx!.createGain(), nodes: AudioScheduledSourceNode[] = [];
+    bus.connect(out);
+    for (const { type, hz, q, vol, every } of layers) {
+      const s = ctx!.createBufferSource(), f = ctx!.createBiquadFilter(), g = ctx!.createGain(), lfo = ctx!.createOscillator(), depth = ctx!.createGain();
+      s.buffer = noise; s.loop = true;
+      f.type = type; f.frequency.value = hz; f.Q.value = q;
+      g.gain.value = vol * 0.6; lfo.frequency.value = every; depth.gain.value = vol * 0.5;
+      lfo.connect(depth).connect(g.gain);
+      s.connect(f).connect(g).connect(bus);
+      s.start(0, Math.random() * 3); lfo.start();
+      nodes.push(s, lfo);
+    }
+    return { gain: bus.gain, stop: (at: number) => nodes.forEach((n) => n.stop(at)) };
+  };
+  // 땅마다 다른 바람 소리로 서서히 바꾼다
+  const blow = () => {
+    const t = ctx!.currentTime, slow = musicCfg.fade / 3;
+    wind?.gain.setTargetAtTime(0, t, slow);
+    wind?.stop(t + musicCfg.fade * 2);
+    wind = air(places[at].air);
+    wind.gain.value = 0;
+    wind.gain.setTargetAtTime(1, t, slow);
+  };
+  // 새소리: 새가 있는 곳에서만 가끔 두세 번 지저귄다
+  const chirp = () => {
+    const { every, hz, vol } = musicCfg.bird;
+    setTimeout(chirp, every * (0.5 + Math.random()) * 1000);
+    if (!places[at].bird || ctx!.state !== 'running') return;
+    const top = hz * (0.85 + Math.random() * 0.3), n = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const t = ctx!.currentTime + i * 0.17, o = ctx!.createOscillator(), g = ctx!.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(top * 0.8, t); o.frequency.exponentialRampToValueAtTime(top, t + 0.04); o.frequency.exponentialRampToValueAtTime(top * 0.7, t + 0.12);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.13);
+      o.connect(g).connect(out); o.start(t); o.stop(t + 0.15);
+    }
   };
   const start = () => {
     if (ctx) return void (ctx.state !== 'running' && !document.hidden && ctx.resume());
@@ -93,19 +134,12 @@ export const createSound = () => {
     noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    // 파도 두 겹이 서로 다른 박자로 밀려온다
-    for (const [freq, vol, every] of [[420, 0.16, 0.105], [900, 0.06, 0.073]]) {
-      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
-      s.buffer = noise; s.loop = true;
-      f.type = 'lowpass'; f.frequency.value = freq;
-      g.gain.value = vol * 0.6; lfo.frequency.value = every; depth.gain.value = vol * 0.5;
-      lfo.connect(depth).connect(g.gain);
-      s.connect(f).connect(g).connect(out);
-      s.start(); lfo.start();
-    }
+    air(musicCfg.waves as Air[]);
     level();
     music = createMusic(ctx, tune, noise);
     music.place(at);
+    blow();
+    setTimeout(chirp, musicCfg.bird.every * 500);
     setInterval(() => ctx!.state === 'running' && mode === 'on' && music.fill(ctx!.currentTime + musicCfg.ahead), 60);
   };
   // 다른 앱이나 탭으로 가면 소리를 멈춘다
@@ -122,17 +156,17 @@ export const createSound = () => {
   const hiss = (hz: number, len: number, vol: number) => {
     if (!ctx) return;
     const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    s.buffer = noise; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = 0.8;
+    s.buffer = noise; f.type = 'bandpass'; f.frequency.value = hz * (0.9 + Math.random() * 0.2); f.Q.value = 0.8; // 매번 조금씩 다르게
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
     s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 3, len + 0.05);
   };
   return {
     start,
     setMode: (to: SoundMode) => { mode = to; level(); },
-    place: (id: string) => { at = id; if (ctx) music.place(id); },
+    place: (id: string) => { at = id; if (ctx) { music.place(id); blow(); } },
     harvest: () => { hiss(2600, 0.14, 0.25); tone([523, 784], 0.07, 0.22); },
     plant: () => { hiss(700, 0.16, 0.35); tone([330], 0, 0.14, 'sine', 0.14); },
-    step: () => hiss(1500, 0.07, 0.05),
+    step: () => hiss(places[at].step, 0.07, 0.05),
     cast: () => hiss(1700, 0.28, 0.14),
     splash: () => hiss(1100, 0.45, 0.32),
     bite: () => tone([880, 1175, 880, 1175], 0.08, 0.16, 'triangle', 0.14),
