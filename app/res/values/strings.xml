@@ -1,0 +1,6 @@
+<resources>
+  <color name="sea">#3f7fb5</color>
+  <string name="ask">하던 진행을 이 앱으로 가져올까요?\n이 앱에 있던 진행은 지워져요.</string>
+  <string name="yes">가져오기</string>
+  <string name="no">취소</string>
+</resources>
