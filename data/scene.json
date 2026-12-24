@@ -40,7 +40,9 @@
   "touch": {
     "fullRatio": 0.95,
     "fullCheckMs": 400,
-    "deadZone": 0.15
+    "deadZone": 0.15,
+    "barRatio": 0.75,
+    "barSeconds": 8
   },
   "grow": {
     "seconds": 3.4,

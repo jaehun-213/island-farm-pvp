@@ -7,7 +7,7 @@ const moveLocked = (page: import('@playwright/test').Page, x: number) =>
 test('마우스를 움직이면 시점이 돌고, W는 보는 쪽으로 걷는다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await page.goto('/?q=min');
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
   const state = () => page.evaluate(() => {
     const { turn, player } = (window as any).game;
@@ -26,7 +26,7 @@ test('마우스를 움직이면 시점이 돌고, W는 보는 쪽으로 걷는�
 });
 
 test('PC: 화면을 한 번 클릭하면 마우스가 고정되어 누르지 않고 움직여도 시점이 돈다', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?q=min');
   const yaw = () => page.evaluate(() => (window as any).game.turn.yaw as number);
   const locked = () => page.evaluate(() => document.pointerLockElement === document.querySelector('canvas'));
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 }); // 느린 검사 서버에서 화면이 뜨기 전에 누르면 클릭 처리기가 아직 없다
