@@ -28,6 +28,9 @@
     "seaSpeed": 3,
     "ghost": 0.22,
     "ghostHouse": 0.1,
+    "ghostSelf": 0.35,
+    "selfNear": 3,
+    "selfWide": 0.7,
     "ghostSpeed": 10
   },
   "light": {

@@ -631,20 +631,21 @@ const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTM
 };
 // 대장간: 장비 사기(사면 비어 있는 자리에 바로 입는다), 입기·벗기
 const itemName = (kind: Kind, tier: number, found?: true) => `${found ? `${ko.found} ` : ''}${ko.items[kind]} ${tier}${ko.tier}`;
+const power = (k: Kind, t: number) => (k === 'armor' ? `${ko.defense} ${tierOf(t).defense}` : `${ko.attack} ${tierOf(t).attack}`);
 const renderSmith = () => {
   const slot = (k: Kind) => (k === 'armor' ? 'armor' : 'weapon');
   const mine = farm.items.map((it) => {
     const on = farm.equip[slot(it.kind)] === it.id;
-    return row(`${itemName(it.kind, it.tier, it.found)} · ${ko.slots} ${'○'.repeat(it.slots.length)}${on ? ` (${ko.wearing})` : ''}`, on ? ko.takeOff : ko.wear, true, () => {
+    return pic(it.kind + it.tier, row(`${itemName(it.kind, it.tier, it.found)} ${'○'.repeat(it.slots.length)}\n${power(it.kind, it.tier)}${on ? ` · ${ko.wearing}` : ''}`, on ? ko.takeOff : ko.wear, true, () => {
       if (on) unequip(farm, slot(it.kind)); else equipItem(farm, it.id);
       dress();
-    }, [`${ko.sellOne} ${won(sellPriceOf(it))}`, !on, () => sellItem(farm, it.id)]); // 입은 것은 벗어야 판다
+    }, [on ? ko.sellOne : `${ko.sellOne} ${won(sellPriceOf(it))}`, !on, () => sellItem(farm, it.id)])); // 입은 것은 벗어야 판다
   });
   const shelf = (['sword', 'bow', 'armor'] as Kind[]).flatMap((k) => ([1, 2, 3] as const).map((t) =>
-    row(`${itemName(k, t)} (${k === 'armor' ? ko.defense : ko.attack} ${k === 'armor' ? tierOf(t).defense : tierOf(t).attack}) ${won(priceOf(t))}`, ko.buy, farm.money >= priceOf(t), () => {
+    pic(k + t, row(`${itemName(k, t)} (${power(k, t)}) ${won(priceOf(t))}\n${ko.gearAbout[k]}`, ko.buy, farm.money >= priceOf(t), () => {
       const it = buyItem(farm, k, t);
       if (it && !worn(farm, slot(k))) equipItem(farm, it.id), dress();
-    })));
+    }))));
   frame(`${ko.buildings.smith} · ${ko.money} ${won(farm.money)}`, [ko.myGear, mine], [ko.buy, shelf]);
 };
 // 은행: 왼쪽은 가진 것(돈·입지 않은 장비·작물·물고기)을 맡기고, 오른쪽은 맡긴 것을 찾는다
@@ -659,10 +660,10 @@ const renderBank = () => {
   const bag = farm.items.filter((i) => i.id !== farm.equip.weapon && i.id !== farm.equip.armor);
   frame(`${ko.buildings.bank} · ${ko.money} ${won(farm.money)} · ${ko.banked} ${won(farm.bank)}`,
     [ko.bagSide, [cash(farm.money, (a) => deposit(farm, a)),
-      ...bag.map((i) => row(itemName(i.kind, i.tier, i.found), ko.deposit, true, () => storeItem(farm, i.id))),
+      ...bag.map((i) => pic(i.kind + i.tier, row(itemName(i.kind, i.tier, i.found), ko.deposit, true, () => storeItem(farm, i.id)))),
       ...goods(farm.inventory, ko.deposit, (k) => storeGoods(farm, k))]],
     [ko.storeSide, [cash(farm.bank, (a) => withdraw(farm, a)),
-      ...farm.storage.items.map((i) => row(itemName(i.kind, i.tier, i.found), ko.withdraw, true, () => takeItem(farm, i.id))),
+      ...farm.storage.items.map((i) => pic(i.kind + i.tier, row(itemName(i.kind, i.tier, i.found), ko.withdraw, true, () => takeItem(farm, i.id)))),
       ...goods(farm.storage.goods, ko.withdraw, (k) => takeGoods(farm, k))]]);
 };
 // 땅 목록(탐험선): 왼쪽은 열어 둔 땅으로 가기, 오른쪽은 아직 안 연 땅과 들어가는 조건
@@ -1115,17 +1116,18 @@ const findBoxes = () => {
   ruinList = isFarm(place) ? [stall, ...blockers] : blockers;
 };
 // 비쳐 보이게 하는 재질은 처음 가릴 때 물체마다 하나씩 만든다
-const seeThru = (o: THREE.Mesh, hides: boolean, dt: number) => {
+const seeThru = (o: THREE.Mesh, hides: boolean, dt: number, to: number) => {
   const u = o.userData as { solid?: THREE.Material; ghost?: THREE.Material };
   if (!hides && !u.ghost) return;
   if (!u.ghost) {
     const m = (u.solid = o.material as THREE.Material);
     u.ghost = Object.assign(m.clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey, transparent: true, depthWrite: false }); // 깊이를 남기면 너머의 물결이 지워진다
   }
-  u.ghost.opacity += ((hides ? (isArena(place) ? cfg.camera.ghost : cfg.camera.ghostHouse) : 1) - u.ghost.opacity) * Math.min(1, cfg.camera.ghostSpeed * dt);
+  u.ghost.opacity += ((hides ? to : 1) - u.ghost.opacity) * Math.min(1, cfg.camera.ghostSpeed * dt);
   o.material = u.ghost.opacity > 0.98 ? u.solid! : u.ghost;
 };
 findBoxes();
+let selfHid = false; // 내 몸이 상대를 가려 비쳐 보이는 중
 const hitAt = new THREE.Vector3();
 const caster = new THREE.Raycaster();
 const camSide = new THREE.Vector3(), camUp = new THREE.Vector3(), zero = new THREE.Vector3(), from = new THREE.Vector3();
@@ -1467,8 +1469,19 @@ renderer.setAnimationLoop((t) => {
         for (const r of ruinList) if (!hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
       }
     }
-    for (const r of ruinList) r.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, hides.has(r), dt); });
+    const to = isArena(place) ? cfg.camera.ghost : cfg.camera.ghostHouse;
+    for (const r of ruinList) r.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, hides.has(r), dt, to); });
   }
+  // 붙어 싸울 때 내 몸이 상대를 가리면 내 몸을 비쳐 보이게: 상대가 휘두르는 것이 보여야 막고 피한다
+  const foe = lockEl.hidden ? null : assistTarget();
+  const wide = cfg.camera.selfWide * (selfHid ? 1.4 : 1); // 경계에서 깜박이지 않게
+  selfHid = false;
+  if (foe && Math.hypot(foe.x - player.position.x, foe.z - player.position.z) < cfg.camera.selfNear) {
+    toMe.copy(player.position).setY(player.position.y + 1.1).sub(camera.position).normalize();
+    from.set(foe.x, foe.y + 1.1, foe.z).sub(camera.position);
+    selfHid = from.addScaledVector(toMe, -from.dot(toMe)).length() < wide;
+  }
+  player.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, selfHid, dt, cfg.camera.ghostSelf); });
   camera.position.y = Math.max(camera.position.y, cfg.camera.floor);
   const show = showGrow(real);
   if (show) {

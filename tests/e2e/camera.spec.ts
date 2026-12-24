@@ -107,3 +107,27 @@ test('로비 건물 문 앞에서 돌아서도 카메라가 지붕에 막히지 
     await expect.poll(async () => (await view()).ghost, { timeout: 30_000 }).toBe(false);
   }
 });
+
+test('붙어 싸울 때 내 몸이 상대를 가리면 비쳐 보였다가, 옆으로 비키면 돌아온다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready());
+  await page.evaluate(() => (window as any).game.go('easy'));
+  // 상대 하나만 세워 두고 나머지는 멀리 둔다
+  const put = (dx: number, dz: number) => page.evaluate(([dx, dz]) => {
+    const { fight, turn } = (window as any).game;
+    turn.yaw = 0;
+    fight.bots().forEach((b: any, i: number) => {
+      b.brain.next = 1e9;
+      Object.assign(b.f, i ? { x: 30, z: -30 + i * 2 } : { x: fight.me.x + dx, z: fight.me.z + dz });
+    });
+    fight.me.hp = 100;
+  }, [dx, dz]);
+  const faded = () => page.evaluate(() => {
+    let is = false;
+    (window as any).game.player.traverse((o: any) => (is ||= !!o.userData.ghost && o.material === o.userData.ghost));
+    return is;
+  });
+  await expect.poll(async () => { await put(0, -1.4); return faded(); }, { timeout: 30_000 }).toBe(true);
+  await expect.poll(async () => { await put(2, -0.8); return faded(); }, { timeout: 30_000 }).toBe(false);
+});
