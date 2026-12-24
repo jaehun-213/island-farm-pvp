@@ -12,7 +12,8 @@ export const canEnter = (f: Farm, mode: string) => mode !== 'hard' || f.money >=
 export function dropOnDeath(f: Farm, mode: string, at: { x: number; z: number }, now: number, id: string): Drop | null {
   if (mode !== 'normal' && mode !== 'hard') return null;
   const items = (['weapon', 'armor'] as const).map((s) => worn(f, s)).filter((i): i is Item => !!i);
-  const loot: Loot = { items, goods: { ...f.inventory }, money: mode === 'hard' ? f.money : 0 };
+  const loot: Loot = { items, goods: Object.fromEntries(Object.entries(f.inventory).filter(([, n]) => n > 0)), money: mode === 'hard' ? f.money : 0 };
+  if (!items.length && !loot.money && !Object.keys(loot.goods).length) return null; // 잃을 것이 없으면 짐도 없다
   f.items = f.items.filter((i) => !items.includes(i));
   f.equip = {};
   f.inventory = {};

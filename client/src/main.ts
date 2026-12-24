@@ -11,7 +11,7 @@ import shopCfg from '../../data/shop.json';
 import places from '../../data/places.json';
 import { seeThrough } from '../../shared/move';
 import { aimAt, arrowSpeed, drawn, lead } from '../../shared/combat';
-import { isFriend, killReward, newRecord } from '../../shared/pvp';
+import { isFriend, killReward, newRecord, noPay } from '../../shared/pvp';
 import { type Drop, type Loot, alive as dropAlive, canEnter, dropOnDeath, mergeLoot, pickUp, receive } from '../../shared/drop';
 import pvpCfg from '../../data/pvp.json';
 import C from '../../data/combat.json';
@@ -159,7 +159,9 @@ let saved: string | null = null;
 const save = () => {
   if (trying) return;
   try {
-    localStorage.setItem(SAVE_KEY, saved = JSON.stringify({ version: farmCfg.saveVersion, farm }));
+    const data = JSON.stringify({ version: farmCfg.saveVersion, farm });
+    localStorage.setItem(SAVE_KEY, data);
+    saved = data; // 저장이 된 것만 기억한다
   } catch {} // 저장이 막힌 브라우저에서도 게임은 된다
 };
 save();
@@ -704,7 +706,7 @@ const renderBank = () => {
   // 돈은 한 줄에 버튼 여러 개로 두어, 아래 보관함이 바로 보인다. 가진 것보다 큰 금액은 못 누른다
   const cash = (have: number, act: (a: number) => unknown) => {
     const [first, ...more] = [...shopCfg.bankAmounts.map((a): Act => [won(a), have >= a, () => act(a)]), [ko.allMoney, have > 0, () => act(have)] as Act];
-    return row(ko.money, ...first, ...more);
+    return pic('coin', row(ko.money, ...first, ...more));
   };
   const goods = (from: Record<string, number>, what: string, act: (k: string) => unknown) =>
     Object.entries(from).filter(([, n]) => n > 0).map(([k, n]) => pic(k, row(`${names[k]} ${n}${ko.count}`, what, true, () => act(k))));
@@ -1096,6 +1098,7 @@ const keepSize = () => {
   for (const [s, v] of [['--kw', big.w], ['--kh', big.h], ['--kx', -left], ['--ky', h - big.h]] as const) css.setProperty(s, `${v}px`);
 };
 let fitted = '';
+let behind = 0; // 창 뒤 배경을 몇 번째 건너뛰는 중인지
 const fit = () => {
   turnScreen();
   keepSize();
@@ -1105,6 +1108,7 @@ const fit = () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   view.resize(w, h);
+  behind = -1; // 크기가 바뀌면 화면이 비므로 바로 다음에 그린다
 };
 view.apply();
 new ResizeObserver(fit).observe(document.body); // 전체 화면이 되거나 주소창이 사라질 때도 꽉 채운다
@@ -1388,12 +1392,12 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
     }
     save();
   } else if (e.from === 'me' && place === 'easy') {
-    const t = Date.now() / 1000, before = farm.pvp.earned;
-    const pay = killReward(farm.pvp, to.name, t, { friend: isFriend(to.name), bot: to.bot, victimSpawnedAt: t - (fight.w.time - to.spawnedAt) });
+    const t = Date.now() / 1000, victimSpawnedAt = t - (fight.w.time - to.spawnedAt);
+    const pay = killReward(farm.pvp, to.name, t, { friend: isFriend(to.name), bot: to.bot, victimSpawnedAt });
     farm.money += pay;
     save();
     if (pay) sound.coin();
-    message = pay ? `${to.name} ${ko.killed} +${won(pay)}` : `${to.name} ${ko.killed} · ${before >= 5000 ? ko.capped : ko.protected}`;
+    message = pay ? `${to.name} ${ko.killed} +${won(pay)}` : `${to.name} ${ko.killed} · ${ko.noPay[noPay(farm.pvp, t, victimSpawnedAt)]}`;
     messageLeft = 2.5;
   }
 };
@@ -1664,8 +1668,8 @@ renderer.setAnimationLoop((t) => {
   const around = voyage || !fight.me.alive ? ''
     : nearStall() ? ko.hintShop
     : nearDock() === explorer ? ko.hintLands
-    : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : ''}`
-    : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
+    : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : mine ? `\n${ko.leaveLoot}` : ''}`
+    : nearDoor() ? (nearDoor()!.id === 'skin' ? `${ko.buildings.skin} ${ko.soon}` : `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`)
     : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
     : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
     : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
@@ -1707,5 +1711,7 @@ renderer.setAnimationLoop((t) => {
     frames = fpsTime = 0;
   }
   showLabels();
-  view.render();
+  // 창이 배경을 덮은 동안은 배경을 세 번에 한 번만 그린다(핸드폰 발열·배터리). 글자와 버튼은 그대로 빠르다
+  behind = shopEl.hidden || growing ? 0 : (behind + 1) % look.windowEvery;
+  if (!behind) view.render();
 });
