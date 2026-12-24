@@ -30,7 +30,7 @@ test.describe('핸드폰', () => {
     expect(await page.evaluate(() => (window as any).game.fight.bots().length)).toBe(0); // 로비에는 싸움이 없다
     expect(await page.evaluate(() => (window as any).game.fight.w.peace)).toBe(true);
     await page.evaluate(() => (window as any).game.go('easy'));
-    await expect(page.locator('.tag')).toHaveCount(5);
+    await expect(page.locator('.tag:not(.go)')).toHaveCount(5);
     await expect(page.locator('.tag i').first()).toHaveText('봇');
     await expect(page.locator('#hp')).toBeVisible();
     // 전투 버튼이 가장 작은 가로 화면 안에 다 들어온다

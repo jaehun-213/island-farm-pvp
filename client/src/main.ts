@@ -319,6 +319,32 @@ const enter = (to: PlaceId, from: PlaceId) => {
   return docks.find((d) => d.to === from) ?? docks[0];
 };
 
+// 로비: 건물과 부두 위에 이름을 띄워 멀리서도 어디로 갈지 안다
+const labels = [...lobby.buildings.map((b) => ({ x: b.x, y: cfg.lobbyTag.building, z: b.z, text: () => ko.buildings[b.id as keyof typeof ko.buildings], kind: 'go' })),
+  ...lobby.docks.map((d) => ({ x: d.x + d.ox, y: cfg.lobbyTag.dock, z: d.z + d.oz, text: () => ko.places[d.to === 'home' ? here : d.to], kind: isArena(d.to) ? 'go war' : 'go' }))]
+  .map((l) => {
+    const tag = document.createElement('div');
+    tag.className = `tag ${l.kind}`;
+    document.getElementById('tags')!.append(tag);
+    return { ...l, tag, w: 0 };
+  });
+const tagAt = new THREE.Vector3();
+const showLabels = () => {
+  const T = cfg.lobbyTag, shown: { x: number; y: number; w: number }[] = [];
+  for (const l of labels) {
+    tagAt.set(l.x, l.y, l.z).project(camera);
+    l.tag.hidden = place !== 'lobby' || !!voyage || !shopEl.hidden || tagAt.z > 1 || Math.hypot(l.x - player.position.x, l.z - player.position.z) < T.near;
+    if (l.tag.hidden) continue;
+    if (l.tag.textContent !== l.text()) l.tag.textContent = l.text(), l.w = l.tag.offsetWidth;
+    // 위쪽 단추·목표 글자보다 아래에 두고, 다른 이름과 겹치면 한 줄 내린다
+    const x = ((tagAt.x + 1) / 2) * document.body.clientWidth;
+    let y = Math.max(T.top, ((1 - tagAt.y) / 2) * document.body.clientHeight);
+    for (const o of shown) if (Math.abs(o.x - x) < (o.w + l.w) / 2 && Math.abs(o.y - y) < T.row) y = o.y + T.row;
+    shown.push({ x, y, w: l.w });
+    l.tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+  }
+};
+
 // 배 여행: 부두 끝 배까지 걸어가 올라타고 → 바다로 나가며 화면이 어두워지고 → 새 섬 부두로 들어와 → 걸어 내린다
 const S = places.sail;
 const ferry = boatModel();
@@ -389,7 +415,7 @@ const sailStep = (dt: number) => {
     Object.assign(v, legFor('sailIn', next, boatOf(next)));
     if (v.boat) v.boat.visible = false;
     pivot.copy(player.position).setY(cfg.camera.lookHeight);
-    turn.yaw = Math.atan2(next.ox, next.oz);
+    turn.yaw = place === 'lobby' ? Math.atan2(next.x, next.z) : Math.atan2(next.ox, next.oz); // 로비는 분수 광장 쪽을 봐야 건물이 다 보인다
   } else if (v.leg === 'sailIn') Object.assign(v, legFor('walkIn', d, v.boat));
   else {
     if (v.boat) v.boat.visible = true;
@@ -1288,7 +1314,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if (e.from === 'me') score.kill++, did('kill'), place === 'hard' && did('champion');
   if (e.to === 'me') {
     [watch, downAt] = [from.id, fight.w.time];
-    const tips = [...ko.tips[from.weapon === 'bow' ? 'bow' : 'melee'], ...ko.tips.any];
+    const tips = [...ko.tips[fight.me.weapon === 'bow' ? (from.weapon === 'bow' ? 'bowVsBow' : 'bowVsMelee') : from.weapon === 'bow' ? 'bow' : 'melee'], ...ko.tips.any];
     setText('downBy', `${from.name}(${from.weapon === 'none' ? ko.fists : `${ko.items[from.weapon]} ${from.tier}${ko.tier}`})${ko.downBy} · ${ko.soFar} ${ko.killed} ${score.kill} / ${ko.downs} ${score.down + 1}`);
     setText('tip', tips[score.down++ % tips.length]);
     play('die');
@@ -1605,5 +1631,6 @@ renderer.setAnimationLoop((t) => {
     if (ready === 1 && !document.hidden) view.report(fps);
     frames = fpsTime = 0;
   }
+  showLabels();
   view.render();
 });
