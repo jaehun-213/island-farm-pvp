@@ -57,12 +57,12 @@ export const createMotes = (scene: THREE.Scene, count: number) => {
   geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
   const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `uniform float uTime; uniform vec3 uPlayer, uMoteMove; varying float vA; void main(){
+    vertexShader: `uniform float uTime, uDot; uniform vec3 uPlayer, uMoteMove; varying float vA; void main(){
       vec3 box = vec3(13.0, 3.2, 13.0);
       vec3 q = position * box + uTime * uMoteMove * (0.7 + 0.6 * position.zxy) + vec3(0.0, sin(uTime * 0.4 + position.x * 30.0) * 0.25, 0.0);
       q = mod(q - vec3(uPlayer.x, 0.0, uPlayer.z), box) - vec3(6.5, 0.0, 8.0) + vec3(uPlayer.x, 0.15, uPlayer.z);
       vA = 0.35 + 0.65 * sin(uTime * (0.8 + position.y) + position.z * 40.0);
-      vec4 m = viewMatrix * vec4(q, 1.0); gl_Position = projectionMatrix * m; gl_PointSize = clamp(26.0 / -m.z, 1.5, 7.0); }`,
+      vec4 m = viewMatrix * vec4(q, 1.0); gl_Position = projectionMatrix * m; gl_PointSize = max(clamp(26.0 / -m.z, 1.5, 7.0) * uDot, 1.0); }`,
     fragmentShader: 'varying float vA; uniform vec3 uMote; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uMote, max(vA, 0.0) * 0.55 * (1.0 - smoothstep(0.1, 1.0, r)));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   }));
   pts.frustumCulled = false;

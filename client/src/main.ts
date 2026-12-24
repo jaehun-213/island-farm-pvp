@@ -1066,6 +1066,12 @@ const firstTouch = async (e: Event) => {
   if (got !== 'fail') removeEventListener('pointerup', firstTouch);
 };
 if (!installed) addEventListener('pointerup', firstTouch);
+// 홈 화면 앱은 이미 전체 화면이지만, 그대로 두면 메뉴바가 나올 때 창이 줄어든다. 전체 화면을 한 번 더 요청하면 메뉴바가 게임 위에 잠깐 비쳐 덮인다.
+// 이때 뒤로 가기는 전체 화면부터 풀므로, 풀리면 뒤로 가기를 누른 것으로 이어 준다
+else if (isTouch) {
+  addEventListener('pointerup', () => document.fullscreenElement || page.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}));
+  document.addEventListener('fullscreenchange', () => document.fullscreenElement || document.hidden || !backReady || history.back());
+}
 fullEl.onclick = async () => {
   fullEl.blur();
   if (reallyFull()) return void document.exitFullscreen();
@@ -1134,9 +1140,9 @@ const keepSize = () => {
   root.classList.toggle('keep', keep);
   if (!keep) return sides.forEach((s) => css.removeProperty(s));
   if (!barTimer) barTimer = window.setTimeout(() => { barLate = true; fit(); }, cfg.touch.barSeconds * 1000);
-  // 줄어든 화면은 위로 상태 표시줄, 옆으로 카메라 구멍과 메뉴바만큼 밀려 있다. 그만큼 되돌려 그림이 제자리에 있게 한다
+  // 줄어든 화면은 상태 표시줄만큼 내려와 있고, 폰을 반대로 눕히면 메뉴바가 왼쪽에 생겨 그만큼 오른쪽으로 밀린다. 되돌려 그림이 제자리에 있게 한다
   for (const [s, v] of Object.entries(big.edges)) css.setProperty(s, v);
-  const left = screen.orientation?.angle === 270 ? big.w - w - (parseFloat(big.edges['--r']) || 0) : parseFloat(big.edges['--l']) || 0;
+  const left = screen.orientation?.angle === 270 ? big.w - w : 0;
   for (const [s, v] of [['--kw', big.w], ['--kh', big.h], ['--kx', -left], ['--ky', h - big.h]] as const) css.setProperty(s, `${v}px`);
 };
 let fitted = '';
@@ -1145,12 +1151,11 @@ const fit = () => {
   turnScreen();
   keepSize();
   const [w, h] = [document.body.clientWidth, document.body.clientHeight];
-  if (fitted === `${w}x${h}`) return; // 크기가 그대로면 다시 만들지 않는다(다시 만들면 한 번 깜빡인다)
+  if (fitted === `${w}x${h}`) return; // 크기가 그대로면 다시 만들지 않는다
   fitted = `${w}x${h}`;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   view.resize(w, h);
-  behind = -1; // 크기가 바뀌면 화면이 비므로 바로 다음에 그린다
 };
 view.apply();
 new ResizeObserver(fit).observe(document.body); // 전체 화면이 되거나 주소창이 사라질 때도 꽉 채운다

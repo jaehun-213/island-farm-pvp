@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import look from '../../../data/look.json';
-import { sunDir } from './common';
+import { shared, sunDir } from './common';
 
 export type Level = keyof typeof look.quality;
 const order: Level[] = ['min', 'low', 'mid', 'high'];
@@ -76,12 +76,12 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = look.exposure;
   let composer: EffectComposer | null = null;
-  let [w, h] = [1, 1];
+  let [w, h] = [1, 1], drawn = false;
   const apply = () => {
     const q = look.quality[level];
     renderer.setPixelRatio(q.pixelRatio < 1 ? q.pixelRatio : Math.min(devicePixelRatio, q.pixelRatio));
-    composer?.renderTarget1.dispose();
-    composer?.renderTarget2.dispose();
+    composer?.passes.forEach((p) => p.dispose()); // 빛 번짐이 쓰던 그래픽 메모리까지 내린다. 남으면 화질을 바꿀 때마다 쌓인다
+    composer?.dispose();
     composer = rayPass = null;
     if (q.post) {
       composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: q.msaa }));
@@ -98,16 +98,28 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const resize = (nw: number, nh: number) => {
     [w, h] = [nw, nh];
     renderer.setSize(w, h);
+    shared.uDot.value = renderer.getPixelRatio() / look.quality.high.pixelRatio;
     composer?.setPixelRatio(renderer.getPixelRatio());
     composer?.setSize(w, h);
     const m = look.quality[level].mirror;
     water.setMirror(m && w * m, m && h * m);
+    if (drawn) render(); // 크기나 화질을 바꾸면 화면이 지워진다. 빈 화면이 나가기 전에 바로 그린다
+  };
+  const render = () => {
+    drawn = true;
+    water.drawMirror(renderer, scene, camera);
+    if (!composer) return renderer.render(scene, camera);
+    at.copy(camera.position).addScaledVector(sunDir, 500).project(camera);
+    const seen = at.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(at.x), Math.abs(at.y)) - 0.9) * 2) : 0;
+    rayPass!.uniforms.uAt.value.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5);
+    rayPass!.uniforms.uPower.value = seen * look.rays;
+    composer.render();
   };
   let slow = 0, wait = 0;
   return {
     hold() { [slow, wait] = [0, look.holdSeconds]; },
     get level() { return level; },
-    apply, resize,
+    apply, resize, render,
     // 1초마다: 3초 내리 느리면 한 단계 낮춘다
     report(fps: number) {
       if (wait > 0) return void wait--; // 장소를 옮긴 직후는 섬을 짓느라 잠깐 느리므로 세지 않는다
@@ -124,15 +136,6 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       level = order[(order.indexOf(level) + 1) % order.length];
       try { localStorage.setItem(KEY, level); } catch {}
       apply();
-    },
-    render() {
-      water.drawMirror(renderer, scene, camera);
-      if (!composer) return renderer.render(scene, camera);
-      at.copy(camera.position).addScaledVector(sunDir, 500).project(camera);
-      const seen = at.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(at.x), Math.abs(at.y)) - 0.9) * 2) : 0;
-      rayPass!.uniforms.uAt.value.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5);
-      rayPass!.uniforms.uPower.value = seen * look.rays;
-      composer.render();
     },
   };
 };
