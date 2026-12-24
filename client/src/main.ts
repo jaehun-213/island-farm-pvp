@@ -135,6 +135,15 @@ player.rotation.y = Math.PI; // 처음엔 카메라 반대쪽(앞)을 본다
 const SAVE_KEY = 'island-farm';
 // 주소 뒤에 ?try=desert(volcano, polar)를 붙이면 그 땅에 막 도착한 상태를 저장 없이 해 볼 수 있다
 const tryLand = new URLSearchParams(location.search).get('try') ?? '', trying = isLand(tryLand) && tryLand !== 'home';
+// 안드로이드 설치 앱(app/)에서 열렸는지. 크롬에서 넘겨받은 진행은 앱이 주소 뒤 #save=에 붙여 준다
+const inApp = navigator.userAgent.includes('IslandStakesApp');
+if (inApp && location.hash.startsWith('#save=')) {
+  try {
+    const d = decodeURIComponent(location.hash.slice(6));
+    if (JSON.parse(d).farm) localStorage.setItem(SAVE_KEY, d);
+  } catch {} // 깨진 진행은 받지 않는다
+  history.replaceState(null, '', location.pathname);
+}
 const loadFarm = (): Farm => {
   if (trying) {
     const f = newFarm(Date.now());
@@ -1030,7 +1039,7 @@ const turnScreen = () => document.documentElement.classList.toggle('turn', isTou
 turnScreen();
 // 휴대폰은 손가락을 뗄 때만 전체 화면을 허락하므로 pointerup에서 요청하고, 될 때까지 다음 터치에 다시 해 본다
 const page = document.documentElement as HTMLElement & { webkitRequestFullscreen?(): Promise<void> };
-const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+const installed = inApp || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
 // 앱 안에서 연 화면(카카오톡·Claude 앱 등)은 전체 화면 요청이 '성공'해도 실제로는 주소창이 남는다. 화면 크기로 진짜인지 본다
 const reallyFull = () => {
   const r = cfg.touch.fullRatio;
@@ -1068,7 +1077,7 @@ const firstTouch = async (e: Event) => {
 if (!installed) addEventListener('pointerup', firstTouch);
 // 홈 화면 앱은 이미 전체 화면이지만, 그대로 두면 메뉴바가 나올 때 창이 줄어든다. 전체 화면을 한 번 더 요청하면 메뉴바가 게임 위에 잠깐 비쳐 덮인다.
 // 이때 뒤로 가기는 전체 화면부터 풀므로, 풀리면 뒤로 가기를 누른 것으로 이어 준다
-else if (isTouch) {
+else if (isTouch && !inApp) {
   addEventListener('pointerup', () => document.fullscreenElement || page.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}));
   document.addEventListener('fullscreenchange', () => document.fullscreenElement || document.hidden || !backReady || history.back());
 }

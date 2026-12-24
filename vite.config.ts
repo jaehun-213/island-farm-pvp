@@ -7,6 +7,6 @@ export default defineConfig({
   root: 'client',
   base: './',
   define: { __VERSION__: JSON.stringify(version) },
-  build: { outDir: '../dist', emptyOutDir: true },
+  build: { outDir: '../dist', emptyOutDir: true, rolldownOptions: { input: ['client/index.html', 'client/app.html'] } },
   test: { root: '.', include: ['shared/**/*.test.ts', 'tests/unit/**/*.test.ts'] },
 });

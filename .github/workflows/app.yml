@@ -1,0 +1,77 @@
+name: 설치 앱
+
+# 안드로이드 설치 앱(app/)을 만들고 가상 핸드폰에서 확인한다. 서명은 열쇠가 있는 곳에서 따로 한다
+on:
+  push:
+    paths: ['app/**', '.github/workflows/app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
+      - name: 만들기
+        run: |
+          app/build.sh && mv app/build/unsigned.apk /tmp/
+          URL=http://localhost:4173/ app/build.sh
+          keytool -genkeypair -keystore /tmp/test.jks -storepass android -alias test -keyalg RSA -dname CN=test 2> /dev/null
+          $(ls -d "$ANDROID_HOME"/build-tools/3[5-9]* | sort -V | tail -1)/apksigner sign --ks /tmp/test.jks --ks-pass pass:android --out /tmp/test.apk app/build/unsigned.apk
+      - name: 가상 핸드폰 켜기
+        timeout-minutes: 6
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "system-images;android-35;google_apis;x86_64" > /dev/null
+          printf 'hw.lcd.width=1080\nhw.lcd.height=2340\nhw.lcd.density=450\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini" # S24+와 같은 화면
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > /tmp/emulator.log 2>&1 &
+          timeout 90 adb wait-for-device || { cat /tmp/emulator.log; exit 1; }
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton
+          adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell settings put global hide_error_dialogs 1 # 느린 가상 핸드폰의 '응답 없음' 창이 게임을 가리지 않게
+          adb shell input keyevent 82
+      - name: 확인
+        run: |
+          npx vite preview --port 4173 > /dev/null 2>&1 &
+          adb reverse tcp:4173 tcp:4173
+          adb install /tmp/test.apk
+          node app/check.mjs
+      # 사람들이 받는 파일이 정말 깔리고 배포된 게임을 여는지 캡처로 본다
+      - name: 올려 둔 설치 파일
+        run: |
+          adb uninstall io.github.jaehun213.islandstakes
+          adb install client/public/island-stakes.apk
+          adb shell am start -W -n io.github.jaehun213.islandstakes/.MainActivity
+          sleep 40
+          adb exec-out screencap -p > app/build/shots/7-public.png
+          adb shell pidof io.github.jaehun213.islandstakes
+      # 서명하는 곳에서는 Actions 산출물을 못 받으므로 기록(log)에 글자로 남긴다
+      - name: 설치 파일과 화면
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'P'
+          import base64, glob, hashlib, io, os
+          from PIL import Image
+          def show(name, data): print(f'FILE {name} {hashlib.sha256(data).hexdigest()} {base64.b64encode(data).decode()}')
+          if os.path.exists('/tmp/unsigned.apk'): show('unsigned.apk', open('/tmp/unsigned.apk', 'rb').read())
+          for f in sorted(glob.glob('app/build/shots/*.png')):
+              out = io.BytesIO(); Image.open(f).convert('RGB').resize((780, 360)).save(out, 'JPEG', quality=70); show(os.path.basename(f)[:-4] + '.jpg', out.getvalue())
+          P
