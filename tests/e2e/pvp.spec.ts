@@ -195,3 +195,24 @@ test('PvP: 맞기 직전에 Q로 쳐내면 다치지 않고 "쳐냈다!"와 반�
   await expect(page.locator('.dmg.word').first()).toHaveText('쳐냈다!', { timeout: 30_000 });
   expect(await page.evaluate(() => (window as any).countered)).toBe(true);
 });
+
+test('PvP: 화면 밖에서 맞으면 맞은 쪽을 붉게 가리킨다', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => (window as any).game.go('easy'));
+  await expect.poll(() => page.evaluate(() => { const g = (window as any).game; return g.fight.me.x === g.player.position.x && g.fight.me.z === g.player.position.z; })).toBe(true);
+  // 보는 쪽(위)을 0으로 오른쪽 90도, 뒤돌아 서면 180도
+  for (const [side, deg] of [[[8, 0, 0], 90], [[0, -8, Math.PI], 180]] as const) {
+    await page.evaluate(([x, z, yaw]) => {
+      const g = (window as any).game, f = g.fight, b = f.bots()[0].f;
+      for (const o of f.bots()) o.brain.next = 1e9, Object.assign(o.f, { x: 35, z: -35 });
+      g.turn.yaw = yaw;
+      f.me.hp = 100;
+      Object.assign(b, { x: f.me.x + x, z: f.me.z + z });
+      f.w.arrows.push({ x: f.me.x, y: 1, z: f.me.z, vx: -1, vy: 0, vz: 0, owner: b.id, life: 1, stuck: 0, power: 0.1 });
+    }, side);
+    await expect.poll(() => page.evaluate(() => {
+      const el = document.getElementById('from')!, m = new DOMMatrix(getComputedStyle(el).transform);
+      return el.hidden ? null : Math.round(Math.abs((Math.atan2(m.b, m.a) * 180) / Math.PI) / 10) * 10;
+    }), { intervals: [50] }).toBe(deg);
+  }
+});

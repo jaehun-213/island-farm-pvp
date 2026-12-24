@@ -22,3 +22,13 @@ test('장소마다 그곳에서 쓰는 조작만 알려 준다', async ({ page }
   await expect(page.locator('#help')).toContainText('막기');
   await expect(page.locator('#help')).not.toContainText('갈아엎기');
 });
+
+test('버튼으로 고른 화질은 다시 열어도 그대로다', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await expect(page.locator('#quality')).toHaveText('그래픽: 최저');
+  await page.locator('#quality').click();
+  await expect(page.locator('#quality')).toHaveText('그래픽: 낮음');
+  await page.reload();
+  await expect(page.locator('#quality')).toHaveText('그래픽: 낮음');
+});
