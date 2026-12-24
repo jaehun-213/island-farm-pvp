@@ -24,7 +24,7 @@ import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type Kind, buyItem, equipItem, priceOf, sellItem, sellPriceOf, stats, tierOf, unequip, worn } from '../../shared/items';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
 import { type CropId, type Farm, type Field, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
-import { join, patternTexture, shared, solid, sunDir } from './look/common';
+import { discard, join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
 import { createFarIslands, createLand, homeDecor, type Shape } from './look/land';
@@ -824,7 +824,7 @@ const siteStep = (now: number) => {
   const step = here === 'home' ? '' : done ? 2 : fd.readyAt === null ? 0 : 1, key = `${here}${step}`;
   if (key === siteKey) return;
   siteKey = key;
-  site.clear();
+  for (const c of [...site.children]) discard(c); // 땅을 오갈 때마다 화덕 불꽃이 그래픽 메모리에 쌓이지 않게
   if (step === '') return;
   const { model, flame } = siteModel(here, step);
   model.position.set(0, 0, 0);
