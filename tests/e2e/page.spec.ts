@@ -21,6 +21,19 @@ test('장소마다 그곳에서 쓰는 조작만 알려 준다', async ({ page }
   await page.evaluate(() => (window as any).game.go('easy'));
   await expect(page.locator('#help')).toContainText('막기');
   await expect(page.locator('#help')).not.toContainText('갈아엎기');
+  // C로도 구른다(Shift를 이어 누르면 윈도우가 '고정 키' 창을 띄운다)
+  const rolled = page.waitForFunction(() => (window as any).game.fight.me.rolling > 0, null, { timeout: 30_000 });
+  await page.keyboard.press('KeyC');
+  await rolled;
+});
+
+test('3D를 열 수 없는 브라우저에서는 이유와 할 일을 알려 준다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext as any;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: any[]) { return /webgl/.test(type) ? null : get.call(this, type, ...rest); } as any;
+  });
+  await page.goto('/');
+  await expect(page.locator('#loading')).toContainText('그래픽 가속');
 });
 
 test('버튼으로 고른 화질은 다시 열어도 그대로다', async ({ page }) => {
@@ -48,4 +61,13 @@ test('게임을 두 창에 열어도, 돌아온 창이 다른 창의 새 진행�
   await page.bringToFront();
   await page.evaluate(() => { dispatchEvent(new Event('focus')); });
   await expect.poll(() => page.evaluate(() => (window as any).game?.farm.inventory.wheat ?? 0).catch(() => 0), { timeout: 60_000 }).toBe(1);
+});
+
+test.describe('손가락 화면이 달린 노트북', () => {
+  test.use({ hasTouch: true });
+  test('PC로 보고 조이스틱 없이 키보드 안내를 보여 준다', async ({ page }) => {
+    await page.goto('/?q=min');
+    await expect(page.locator('#help')).toContainText('WASD', { timeout: 60_000 });
+    await expect(page.locator('#touch')).toBeHidden();
+  });
 });

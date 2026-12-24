@@ -81,7 +81,7 @@ export const createSound = () => {
     tune.gain.value = mode === 'on' ? 1 : 0;
   };
   const start = () => {
-    if (ctx) return void (ctx.state === 'suspended' && !document.hidden && ctx.resume());
+    if (ctx) return void (ctx.state !== 'running' && !document.hidden && ctx.resume());
     try {
       ctx = new AudioContext();
     } catch { return; }
