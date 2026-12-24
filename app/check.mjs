@@ -31,9 +31,7 @@ const run = async (code) => {
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
   return result.result.value;
 };
-const barLines = () => text('shell dumpsys window').split('\n').map((l) => l.trim()).filter((l) => /navigationBars|NavigationBar|statusBars/.test(l) && /visible|shown/i.test(l));
-let hiddenLines = [];
-const bars = () => barLines().some((l) => !hiddenLines.includes(l)); // 메뉴바가 화면에 나와 있는지: 숨어 있을 때와 상태가 다르다
+const bars = () => /type=navigationBars frame=\S+ visible=true/.test(text('shell dumpsys window')); // 메뉴바가 화면에 나와 있는지
 
 mkdirSync('app/build/shots', { recursive: true });
 adb(`shell am start -W -n ${pkg}/.MainActivity`);
@@ -46,12 +44,10 @@ same('앱에서 열린 것을 게임이 안다', await run("document.getElementB
 const size = 'innerWidth + "x" + innerHeight';
 const before = await run(size);
 await run('window.sizes = []; addEventListener("resize", () => sizes.push(innerWidth + "x" + innerHeight))');
-hiddenLines = barLines();
-console.log(`숨음 ${hiddenLines.join('\n숨음 ')}`);
+same('메뉴바가 숨어 있다', bars(), false);
 console.log('화면', before, await run('devicePixelRatio + " " + screen.width + "x" + screen.height'));
 for (let i = 0; i < 3; i++) {
   adb('shell input swipe 2335 540 1700 540 250'); // 오른쪽 끝에서 안으로 밀어 메뉴바를 꺼낸다
-  if (!i) console.log(`나옴 ${barLines().filter((l) => !hiddenLines.includes(l)).join('\n나옴 ')}`);
   same('메뉴바가 나왔다', bars(), true);
   shot(`2-bars-${i}`);
   same('메뉴바가 나와 있을 때 크기', await run(size), before);

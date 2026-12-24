@@ -52,6 +52,15 @@ jobs:
           adb reverse tcp:4173 tcp:4173
           adb install /tmp/test.apk
           node app/check.mjs
+      # 사람들이 받는 파일이 정말 깔리고 배포된 게임을 여는지 캡처로 본다
+      - name: 올려 둔 설치 파일
+        run: |
+          adb uninstall io.github.jaehun213.islandstakes
+          adb install client/public/island-stakes.apk
+          adb shell am start -W -n io.github.jaehun213.islandstakes/.MainActivity
+          sleep 40
+          adb exec-out screencap -p > app/build/shots/7-public.png
+          adb shell pidof io.github.jaehun213.islandstakes
       # 서명하는 곳에서는 Actions 산출물을 못 받으므로 기록(log)에 글자로 남긴다
       - name: 설치 파일과 화면
         if: always()
