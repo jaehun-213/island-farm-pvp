@@ -13,6 +13,8 @@ jobs:
   app:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,17 +31,15 @@ jobs:
           URL=http://localhost:4173/ app/build.sh
           keytool -genkeypair -keystore /tmp/test.jks -storepass android -alias test -keyalg RSA -dname CN=test 2> /dev/null
           $(ls -d "$ANDROID_HOME"/build-tools/3[5-9]* | sort -V | tail -1)/apksigner sign --ks /tmp/test.jks --ks-pass pass:android --out /tmp/test.apk app/build/unsigned.apk
-      - uses: actions/upload-artifact@v5
-        with:
-          name: unsigned
-          path: /tmp/unsigned.apk
       - name: 가상 핸드폰 켜기
+        timeout-minutes: 6
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "system-images;android-35;google_apis;x86_64" > /dev/null
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > /tmp/emulator.log 2>&1 &
-          adb wait-for-device
+          timeout 90 adb wait-for-device || { cat /tmp/emulator.log; exit 1; }
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
           adb shell wm size 1080x2340
           adb shell wm density 450
@@ -52,8 +52,16 @@ jobs:
           adb reverse tcp:4173 tcp:4173
           adb install /tmp/test.apk
           node app/check.mjs
-      - if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: shots
-          path: app/build/shots
+      # 서명하는 곳에서는 Actions 산출물을 못 받으므로 기록(log)에 글자로 남긴다
+      - name: 설치 파일과 화면
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'P'
+          import base64, glob, hashlib, io, os
+          from PIL import Image
+          def show(name, data): print(f'FILE {name} {hashlib.sha256(data).hexdigest()} {base64.b64encode(data).decode()}')
+          if os.path.exists('/tmp/unsigned.apk'): show('unsigned.apk', open('/tmp/unsigned.apk', 'rb').read())
+          for f in sorted(glob.glob('app/build/shots/*.png')):
+              out = io.BytesIO(); Image.open(f).convert('RGB').resize((780, 360)).save(out, 'JPEG', quality=70); show(os.path.basename(f)[:-4] + '.jpg', out.getvalue())
+          P
