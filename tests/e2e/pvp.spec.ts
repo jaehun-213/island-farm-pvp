@@ -66,6 +66,7 @@ test('쓰러지면 사망 대기(10초) 동안 기다렸다가 적에게서 먼 
   await expect(page.locator('#dead')).toContainText('10초');
   // 기다리는 동안 화면은 나를 쓰러뜨린 상대를 따라가고, 무엇에 졌는지 알려 준다
   await expect(page.locator('#downBy')).toContainText('(검');
+  await expect(page.locator('#goal')).toContainText('쓰러짐 1'); // 왼쪽 위에 이번 결투 성적
   await expect(page.locator('#tip')).toContainText('맨손은 약하다'); // 맨손이면 무기부터 사라고 한다
   const camTo = (who: string) => page.evaluate((who) => {
     const g = (window as any).game, f = who === 'me' ? g.fight.me : g.fight.bots().find((x: any) => x.f.weapon === 'sword' && x.f.attack === 30).f;

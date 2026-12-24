@@ -54,6 +54,7 @@
   "fishWaiting": "입질 기다리는 중 (움직이면 취소)",
   "fishBite": "입질! 막대가 초록 칸에 있을 때 F",
   "fishCaught": "잡았다:",
+  "fishRare": "드문 물고기!",
   "fishMissed": "놓쳤다...",
   "count": "개",
   "have": "개 있음",
@@ -139,6 +140,7 @@
   "downBy": "에게 쓰러짐",
   "fists": "맨손",
   "downs": "쓰러짐",
+  "today": "오늘",
   "soFar": "이번 결투",
   "tips": {
     "bowVsMelee": [

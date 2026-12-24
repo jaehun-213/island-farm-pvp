@@ -28,7 +28,7 @@
     html.keep body{position:fixed;left:var(--kx);top:var(--ky);width:var(--kw);height:var(--kh);transform:translate(0)} /* 메뉴바가 잠깐 나와도 게임 크기는 그대로 */
     #hud{position:fixed;top:calc(14px + var(--t));left:calc(16px + var(--l));color:#fff;font-size:12px;line-height:1.5;text-shadow:0 1px 3px rgba(0,0,0,.55);opacity:.88}
     #title{font-size:17px;letter-spacing:-.01em}
-    #goal{width:max-content;margin:7px 0 5px;padding:4px 11px;border-radius:99px;background:linear-gradient(90deg,rgba(255,190,70,.5) var(--p,0%),transparent var(--p,0%)),var(--glass);font-size:12px;font-weight:600}#goal:empty,.arena #goal{display:none}
+    #goal{width:max-content;margin:7px 0 5px;padding:4px 11px;border-radius:99px;background:linear-gradient(90deg,rgba(255,190,70,.5) var(--p,0%),transparent var(--p,0%)),var(--glass);font-size:12px;font-weight:600}#goal:empty{display:none}
     #help{width:fit-content;margin-top:6px;padding:7px 12px;border-radius:12px;background:var(--glass);white-space:pre-line;line-height:1.6;display:block;animation:bye 1s 14s forwards}@keyframes bye{to{opacity:0}}
     #quality,#sound,#full,#log{margin-left:6px;padding:5px 11px;border:0;border-radius:99px;background:var(--glass);color:#fff;font-size:12px}
     #money,#bag{position:fixed;right:calc(16px + var(--r));padding:7px 14px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(30,20,10,.22)}
