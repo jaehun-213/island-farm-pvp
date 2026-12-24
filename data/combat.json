@@ -31,6 +31,7 @@
   "head": { "from": 1.15, "power": 1.5 },
   "roll": { "seconds": 0.45, "distance": 3.0, "safe": 0.3 },
   "jump": { "speed": 5, "gravity": 14 },
+  "shield": 5,
   "killHeal": 25,
   "packs": { "heal": 35, "seconds": 20, "range": 0.8, "count": 5 }
 }

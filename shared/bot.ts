@@ -22,7 +22,7 @@ export const newBrain = (time: number, skill: Skill = 'normal'): Brain => ({
 });
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const visible = (w: World, f: Fighter, t: Fighter) => t.alive && t !== f && dist(f, t) < B.sight && seeThrough(f, t, w.blocks);
+const visible = (w: World, f: Fighter, t: Fighter) => t.alive && t.shield <= 0 && t !== f && dist(f, t) < B.sight && seeThrough(f, t, w.blocks);
 const randomGoal = (w: World) => ({ x: (w.rand() * 2 - 1) * w.limit * 0.85, z: (w.rand() * 2 - 1) * w.limit * 0.85 });
 
 // 상태는 최소 dwell초 머문 뒤에만 바꾼다(1초에 2번 넘게 바뀌지 않게)

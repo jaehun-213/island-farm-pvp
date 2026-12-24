@@ -1355,7 +1355,7 @@ const watched = (): { x: number; y: number; z: number } => {
   if (f) watch = f.id;
   return f ?? player.position;
 };
-const [skillsEl, chanceEl, pullEl] = ['skills', 'chance', 'pull'].map((id) => document.getElementById(id)!);
+const [skillsEl, chanceEl, pullEl, shieldEl] = ['skills', 'chance', 'pull', 'shield'].map((id) => document.getElementById(id)!);
 chanceEl.textContent = ko.chance;
 document.getElementById('cdRoll')!.textContent = ko.roll + (isTouch ? '' : ' Shift'); // PC는 키 이름도 함께
 document.getElementById('cdGuard')!.textContent = ko.guard + (isTouch ? '' : ' Q');
@@ -1405,6 +1405,7 @@ renderer.setAnimationLoop((t) => {
   if (attack || aiming || (fighting && (me.draw > 0 || me.swing >= 0 || guardNext || guardLeft > 0 || me.guard > 0))) [face, aim] = aimFor(aiming); // 활을 놓는 순간, 칼이 닿기 전, 막는 동안에도 겨눈 채로
   else if (input.x || input.z) face += Math.atan2(Math.sin(Math.atan2(input.x, input.z) - face), Math.cos(Math.atan2(input.x, input.z) - face)) * Math.min(1, cfg.player.turnSpeed * dt);
   if (!voyage) [me.x, me.z] = [player.position.x, player.position.z];
+  else me.shield = C.shield; // 배에서 내려 움직일 수 있을 때부터 보호 시간을 센다
   [fight.w.limit, fight.w.blocks] = [limit, blocks];
   // 조금 일찍 누른 구르기·막기는 잠깐 기억했다가 될 때 바로 한다
   rollLeft = rollNext ? cfg.feel.buffer : me.rolling > 0 ? 0 : rollLeft - dt;
@@ -1436,6 +1437,8 @@ renderer.setAnimationLoop((t) => {
   showAssist(isArena(place) && me.alive && !aiming && !voyage);
   showLost(isArena(place) && !voyage);
   hpEl.hidden = skillsEl.hidden = !isArena(place);
+  shieldEl.hidden = !(fighting && me.shield > 0);
+  setText('shield', `${ko.safe} ${Math.ceil(me.shield)}${ko.sec}`);
   cooldown('cdRoll', 1 - me.rollCool / C.weapons[me.weapon].roll);
   cooldown('cdGuard', 1 - me.guardCool / C.guard.cooldown);
   chanceEl.hidden = !(fighting && me.crit > 0);

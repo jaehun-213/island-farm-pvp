@@ -15,7 +15,7 @@ export type Fighter = {
   chain: number; chainLeft: number; swings: number; // 몇 번째 베기인지, 이어 칠 수 있게 남은 시간, 휘두른 횟수
   draw: number; // 활을 당긴 시간
   stun: number; dazed: number; pushX: number; pushZ: number; pushLeft: number; // 움찔(공격 못 함), 쳐내기에 당해 비틀거림(아무것도 못 함), 밀려남
-  guard: number; guardLock: number; guardCool: number; dodged: boolean; crit: number; // 쳐내기, 이번 구르기로 피했는지, 반격 기회
+  guard: number; guardLock: number; guardCool: number; dodged: boolean; crit: number; shield: number; // 쳐내기, 이번 구르기로 피했는지, 반격 기회, 도착·부활 보호
   alive: boolean; spawnedAt: number; diedAt: number; input: Input; foe?: string; // foe: 봇이 노리는 상대
 };
 export type Arrow = { x: number; y: number; z: number; vx: number; vy: number; vz: number; owner: string; life: number; stuck: number; power: number; passed?: string };
@@ -33,14 +33,14 @@ export type World = { fighters: Fighter[]; arrows: Arrow[]; blocks: Block[]; lim
 export const idle = (): Input => ({ mx: 0, mz: 0, face: 0, aim: 0, attack: false, roll: false, jump: false, guard: false });
 const calm = () => ({
   y: 0, vy: 0, cool: 0, swing: -1, rolling: 0, rollCool: 0, chain: 0, chainLeft: 0, draw: 0, stun: 0, dazed: 0, pushX: 0, pushZ: 0, pushLeft: 0,
-  guard: 0, guardLock: 0, guardCool: 0, dodged: false, crit: 0, alive: true, input: idle(),
+  guard: 0, guardLock: 0, guardCool: 0, dodged: false, crit: 0, shield: 0, alive: true, input: idle(),
 });
 export const newFighter = (id: string, name: string, gear: { attack: number; defense: number; weapon: Weapon; armor?: number; tier?: number }, at: { x: number; z: number }, time: number, bot = false, color = '#f0614c'): Fighter => ({
   id, name, bot, color, x: at.x, z: at.z, vx: 0, vz: 0, face: Math.atan2(-at.x, -at.z), aim: 0,
   hp: items.hp, attack: gear.attack, defense: gear.defense, weapon: gear.weapon, armor: gear.armor ?? 0, tier: gear.tier ?? 0,
   rollX: 0, rollZ: 0, swings: 0, spawnedAt: time, diedAt: 0, ...calm(),
 });
-export const revive = (f: Fighter, at: { x: number; z: number }, time: number) => Object.assign(f, calm(), { x: at.x, z: at.z, hp: items.hp, spawnedAt: time });
+export const revive = (f: Fighter, at: { x: number; z: number }, time: number) => Object.assign(f, calm(), { x: at.x, z: at.z, hp: items.hp, spawnedAt: time, shield: f.bot ? 0 : C.shield });
 
 const safe = (f: Fighter) => f.rolling > C.roll.seconds - C.roll.safe; // 구르기 시작 직후는 맞지 않는다
 const angleTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -52,6 +52,7 @@ export const arrowSpeed = (k: number) => C.weapons.bow.speed[0] + (C.weapons.bow
 type Blow = { from: Fighter; to: Fighter; power: number; head: boolean; heavy: boolean; stun: number; push: number; crit: boolean; dx: number; dz: number };
 // 구르기로 흘렸는지(완벽한 회피면 반격 기회), 쳐냈는지, 맞는지
 const meets = (to: Fighter, dx: number, dz: number, out: Event[]): 'dodge' | 'parry' | 'hit' => {
+  if (to.shield > 0) return 'dodge';
   if (safe(to)) {
     if (!to.dodged) {
       to.dodged = true;
@@ -94,11 +95,12 @@ export function stepWorld(w: World, dt: number) {
   w.time += dt;
   for (const f of w.fighters) {
     if (!f.alive) continue;
-    for (const k of ['cool', 'rollCool', 'guard', 'guardLock', 'guardCool', 'stun', 'dazed', 'crit', 'chainLeft', 'pushLeft'] as const) f[k] = Math.max(0, f[k] - dt);
+    for (const k of ['cool', 'rollCool', 'guard', 'guardLock', 'guardCool', 'stun', 'dazed', 'crit', 'chainLeft', 'pushLeft', 'shield'] as const) f[k] = Math.max(0, f[k] - dt);
     const i = f.dazed > 0 ? { ...f.input, mx: 0, mz: 0, attack: false, roll: false, jump: false, guard: false, face: f.face } : f.input;
     const bow = f.weapon === 'bow';
     f.face = i.face;
     f.aim = i.aim;
+    if (i.attack) f.shield = 0; // 먼저 공격하면 보호가 풀린다
     if (f.chainLeft <= 0 && f.swing < 0 && f.cool <= 0) f.chain = 0;
     // 구르기: 움직이던 쪽(없으면 보는 쪽)으로 짧게 미끄러진다. 움찔한 동안에도 할 수 있다.
     // 앞의 두 베기는 닿기 전에 구르기·막기로 거둘 수 있다(속임수). 큰 베기는 거둘 수 없다

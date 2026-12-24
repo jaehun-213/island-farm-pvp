@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import items from '../data/items.json';
 import C from '../data/combat.json';
-import { aimAt, arrowSpeed, drawn, lead, newFighter, stepWorld, type Event, type Fighter, type Weapon, type World } from './combat';
+import { aimAt, arrowSpeed, drawn, lead, newFighter, revive, stepWorld, type Event, type Fighter, type Weapon, type World } from './combat';
 import { botThink, newBrain, type Brain, type Skill } from './bot';
 import { arenaLayout, rand } from './place';
 
@@ -132,6 +132,24 @@ test('활: 다 당기면 훨씬 아프고, 머리는 1.5배, 쳐낸 화살은 �
   const back = shot(0.9, C.chest, true);
   expect(back.b.hp).toBe(items.hp);
   expect(hits(back.all, 'a')).toHaveLength(1);
+});
+
+test('일어난 뒤 5초는 다치지 않고, 먼저 공격하면 바로 풀린다. 봇은 보호받지 않는다', () => {
+  const hurt = (seconds: number, strikeBack: boolean, bot = false) => {
+    const a = newFighter('a', 'A', gear(1, 'sword'), { x: 0, z: 0 }, 0), b = newFighter('b', 'B', gear(1, 'sword'), { x: 0, z: 1.2 }, 0, bot);
+    const w = world([a, b]);
+    revive(b, b, 0);
+    for (let t = 0; t < seconds; t += 1 / 30) {
+      Object.assign(a.input, { face: 0, attack: true });
+      Object.assign(b.input, { face: 0, attack: strikeBack && t < 0.1 });
+      stepWorld(w, 1 / 30);
+    }
+    return b.hp < items.hp;
+  };
+  expect(hurt(C.shield - 0.1, false)).toBe(false);
+  expect(hurt(C.shield + 2, false)).toBe(true);
+  expect(hurt(2, true)).toBe(true);
+  expect(hurt(2, false, true)).toBe(true);
 });
 
 test('야자열매를 밟으면 35 회복하고 20초 뒤에 다시 생긴다. 쓰러뜨리면 25 회복한다', () => {

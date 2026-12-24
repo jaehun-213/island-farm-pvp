@@ -34,6 +34,7 @@ test('배 여행: 내 섬 → 로비 → PvP 이지·노멀·하드 → 로비 �
   await expect(page.locator('#slots')).toBeHidden(); // 섬 밖에서는 씨앗 칸을 숨긴다
   for (const mode of ['easy', 'normal', 'hard']) {
     await sail(page, mode);
+    await expect(page.locator('#shield')).toContainText('보호'); // 내린 직후 잠깐은 다치지 않는다
     await sail(page, 'lobby');
   }
   await sail(page, 'home');
