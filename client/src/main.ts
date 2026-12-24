@@ -229,7 +229,8 @@ const layout = () => {
     const made = decor(k) || {};
     return { ...made, boats: farmBoats(k, docks, [ko.places.lobby, ko.lands]) };
   }));
-  blocks = [];
+  // 가판대와 우물(물길·모닥불)이 있는 구석은 걸어서 지나갈 수 없다. 섬 꼭짓점을 중심으로 막아 늘 안쪽으로 밀려난다
+  blocks = (here === 'home' ? [-1] : [-1, 1]).map((s) => ({ x: s * n / 2, z: -n / 2, r: shopCfg.cornerRadius }));
   doors = [];
   if (soil) scene.remove(soil), soil.dispose();
   soil = new THREE.InstancedMesh(soilGeo, soilMaterial, coords.length);
@@ -802,7 +803,7 @@ const renderShop = () => {
   const cols = el('div',
     el('section', el('h4', ko.sell), ...(goods.length ? goods : [empty])),
     el('section', el('h4', ko.buy),
-      ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} (${farm.seeds[c] ?? 0}${ko.count}) ${won(crops[c].seedPrice)}\n${crops[c].growSeconds / 60}${ko.each} ${won(crops[c].sellPrice)}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
+      ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} ${won(crops[c].seedPrice)}\n${crops[c].growSeconds / 60}${ko.each} ${won(crops[c].sellPrice)} · ${farm.seeds[c] ?? 0}${ko.have}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
         [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)]))), // 한 번 넓힌 만큼 한꺼번에
       next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
         : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0),
