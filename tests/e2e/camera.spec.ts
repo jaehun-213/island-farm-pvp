@@ -38,8 +38,8 @@ test('PC: 화면을 한 번 클릭하면 마우스가 고정되어 누르지 않
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 }); // 느린 검사 서버에서 화면이 뜨기 전에 누르면 클릭 처리기가 아직 없다
   await page.mouse.click(400, 300);
   await expect.poll(locked).toBe(true);
-  await moveLocked(page, 200); // 버튼을 누르지 않고 움직이기
-  await expect.poll(yaw).toBeLessThan(-0.3);
+  // 버튼을 누르지 않고 움직이기. 화면 없는 검사 브라우저는 고정하는 순간 마우스가 왼쪽 끝으로 튄 것으로 알릴 때가 있어(-400), 한 번만 움직이면 그 값에 묻힌다
+  await expect.poll(async () => (await moveLocked(page, 200), yaw())).toBeLessThan(-0.3);
   await page.evaluate(() => (window as any).game.player.position.set(-1.6, 0, -1.6)); // 가판대 옆에서 상점을 열면 마우스가 풀린다
   await page.keyboard.press('KeyE');
   await expect(page.locator('#shop')).toBeVisible();
