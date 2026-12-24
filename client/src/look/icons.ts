@@ -1,3 +1,5 @@
+import { localFish } from '../../../shared/fish';
+
 // 씨앗 칸 그림(32x32): 글자를 읽지 않아도 무슨 작물인지 알게
 export const cropIcon: Record<string, string> = {
   wheat: '<path d="M16 30V10" stroke="#b9862c" stroke-width="2"/><g fill="#f5c84c"><ellipse cx="16" cy="6" rx="3" ry="4.5"/><ellipse cx="11.5" cy="11" rx="2.6" ry="4.4" transform="rotate(-28 11.5 11)"/><ellipse cx="20.5" cy="11" rx="2.6" ry="4.4" transform="rotate(28 20.5 11)"/><ellipse cx="11.5" cy="18" rx="2.6" ry="4.4" transform="rotate(-28 11.5 18)"/><ellipse cx="20.5" cy="18" rx="2.6" ry="4.4" transform="rotate(28 20.5 18)"/></g>',
@@ -28,6 +30,14 @@ export const itemIcon: Record<string, string> = {
   salmon: fish('#ff9a7a', '#7d8fa0', 12, 5.2, '<g fill="#5a6a78"><circle cx="13" cy="13.8" r=".8"/><circle cx="17" cy="13" r=".8"/><circle cx="20" cy="14.4" r=".8"/></g>'),
   goldfish: fish('#ffd24a', '#ff8a1f', 11, 8, '<path d="M26 4l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" fill="#fff3a8" stroke="#f0b52a" stroke-width=".6"/>'),
 };
+
+// 사막·화산섬·남극 물고기: 색과 크기는 data/fish.json에서, 무늬(줄·수염·가시)만 덧그린다
+for (const f of localFish) {
+  const len = Math.min(12, 5.5 + 20 * f.len), l = 15 - len;
+  itemIcon[f.id] = (f.mark === 'spike' ? `<path d="M9 14l1-7 3 4 2-6 2 6 3-4 1 7z" fill="${f.back}"/>` : '')
+    + fish(f.body, f.back, len, 14 * f.fat, f.mark === 'band' ? `<path d="M12 12.5c2 2 2 5 0 7M16 12c2 2 2 6 0 8M20 13c1.5 2 1.5 4 0 6" stroke="${f.back}" stroke-width="1.6" fill="none"/>`
+      : f.mark === 'whisker' ? `<path d="M${l + 1} 17q-1 3-3 4M${l + 3} 18q0 3-1 5" stroke="${f.back}" stroke-width="1.1" fill="none"/>` : '');
+}
 
 // 장비 그림: 모양은 종류, 색은 등급(1 나무, 2 철, 3 바다 유물. 캐릭터가 입는 모습과 같은 색)
 for (const [t, [main, edge]] of [['#b98a52', '#7a5230'], ['#c3ced8', '#66727f'], ['#3cc2b0', '#1d6f74']].entries()) {

@@ -43,6 +43,26 @@
       "rare": false
     }
   ],
+  "lands": {
+    "desert": [
+      { "id": "pupfish", "price": 12, "body": "#f0d9a0", "back": "#b08a4a", "len": 0.16, "fat": 0.34, "mark": "" },
+      { "id": "sandbream", "price": 30, "body": "#f2b36a", "back": "#a85f2a", "len": 0.23, "fat": 0.5, "mark": "band" },
+      { "id": "catfish", "price": 75, "body": "#c9b8a0", "back": "#5c4636", "len": 0.31, "fat": 0.34, "mark": "whisker" },
+      { "id": "sunsnapper", "price": 220, "body": "#ff8f5c", "back": "#c8343c", "len": 0.32, "fat": 0.48, "mark": "spike" }
+    ],
+    "volcano": [
+      { "id": "ashgoby", "price": 30, "body": "#b5aeb0", "back": "#4e484f", "len": 0.17, "fat": 0.36, "mark": "" },
+      { "id": "lavarock", "price": 75, "body": "#ff7a3a", "back": "#5a1d18", "len": 0.25, "fat": 0.5, "mark": "band" },
+      { "id": "firescorpion", "price": 190, "body": "#ffb03a", "back": "#c22a18", "len": 0.29, "fat": 0.46, "mark": "spike" },
+      { "id": "obsidianeel", "price": 560, "body": "#8470b4", "back": "#362c52", "len": 0.44, "fat": 0.13, "mark": "whisker" }
+    ],
+    "polar": [
+      { "id": "icefish", "price": 80, "body": "#e4f6ff", "back": "#8cc4e4", "len": 0.17, "fat": 0.28, "mark": "" },
+      { "id": "silvercod", "price": 190, "body": "#dfe8ee", "back": "#6d8494", "len": 0.28, "fat": 0.44, "mark": "whisker" },
+      { "id": "arcticchar", "price": 470, "body": "#ff9fae", "back": "#2f6f8c", "len": 0.31, "fat": 0.38, "mark": "band" },
+      { "id": "aurorasalmon", "price": 1400, "body": "#7df0c8", "back": "#7a5ad8", "len": 0.35, "fat": 0.42, "mark": "spike" }
+    ]
+  },
   "rods": [
     {
       "price": 0,

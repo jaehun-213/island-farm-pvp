@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import fish from '../data/fish.json';
-import { chances, rollFish, waitSeconds } from './fish';
+import ko from '../lang/ko.json';
+import { chances, fishTable, localFish, rollFish, waitSeconds } from './fish';
+import { sellPrice } from './shop';
 
 test('확률표: 5종 50/30/13/6/1%, 장비 0%', () => {
   expect(fish.table.map((f) => f.chance)).toEqual([50, 30, 13, 6, 1, 0]);
@@ -50,4 +52,20 @@ test('대기 시간: 기본 5~15초, 2단계 −20%, 3단계 −40%', () => {
   expect(waitSeconds(1, 1)).toBe(12);
   expect(waitSeconds(0, 2)).toBe(3);
   expect(waitSeconds(1, 2)).toBe(9);
+});
+
+test('땅마다 물고기가 다르고 확률은 같으며, 뒤의 땅일수록 비싸다. 황금물고기는 어디서나 낚인다', () => {
+  const lands = ['home', 'desert', 'volcano', 'polar'];
+  expect(new Set(localFish.map((f) => f.id)).size).toBe(12);
+  for (const f of localFish) {
+    expect((ko.fish as Record<string, string>)[f.id]).toBeTruthy();
+    expect(sellPrice(f.id)).toBe(f.price); // 어느 땅 가판대에서나 제값에 팔린다
+  }
+  for (const l of lands) {
+    expect(chances(1, l).map((f) => f.chance)).toEqual(chances(1).map((f) => f.chance));
+    expect(fishTable(l)[4].id).toBe('goldfish');
+    expect(rollFish(0, 0, l)).toBe(fishTable(l)[0].id);
+  }
+  const worth = lands.map((l) => fishTable(l).reduce((s, f) => s + (f.price * f.chance) / 100, 0));
+  for (let i = 1; i < 4; i++) expect(worth[i] / worth[i - 1]).toBeGreaterThan(2), expect(worth[i] / worth[i - 1]).toBeLessThan(2.6);
 });

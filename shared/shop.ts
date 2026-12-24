@@ -1,10 +1,11 @@
 import crops from '../data/crops.json';
 import fish from '../data/fish.json';
 import type { CropId, Farm } from './farm';
+import { localFish } from './fish';
 
 // 가격은 항상 data에서 다시 계산한다(화면이 보낸 값은 쓰지 않음)
 export const sellPrice = (id: string) =>
-  crops[id as CropId]?.sellPrice ?? fish.table.find((f) => f.id === id)?.price ?? 0;
+  crops[id as CropId]?.sellPrice ?? [...fish.table, ...localFish].find((f) => f.id === id)?.price ?? 0;
 
 export function sellAll(f: Farm, id: string) {
   const n = f.inventory[id] ?? 0;

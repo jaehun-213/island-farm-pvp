@@ -3,6 +3,7 @@ import { LITE, seg, std } from './lite';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import palette from '../../../data/palette.json';
 import { discard, join, paint, rng, shared, solid, type Bit } from './common';
+import { localFish } from '../../../shared/fish';
 
 // 주인공: 난파해 섬에 정착한 탐험가. 명세 2-1장
 export type Armor = 0 | 1 | 2 | 3; // 없음, 표류물, 철, 바다 유물
@@ -303,21 +304,24 @@ const hoeBits = (): Bit[] => [
 const hammerBits = (): Bit[] => [
   { g: cyl(0.014, 0.017, 0.42, 10), c: '#b98650', p: [0, 0.1, 0] }, { g: rbox(0.09, 0.09, 0.2, 0.012), c: '#7d868e', p: [0, 0.32, 0] },
 ];
-// 물고기 5종
+// 물고기: 내 섬 5종은 여기, 다른 땅 것은 data/fish.json의 색·크기·무늬로
 export const fishModel = (id: string) => {
-  const k = ({ minnow: ['#9fc3cf', '#5f8fa3', 0.15, 0.30], carp: ['#c9a25a', '#7d5a2c', 0.24, 0.46], bass: ['#7fa35a', '#3f6b43', 0.27, 0.44], salmon: ['#ff9a7a', '#7d8fa0', 0.33, 0.36], goldfish: ['#ffd24a', '#ff8a1f', 0.27, 0.56] } as Record<string, [string, string, number, number]>)[id] ?? ['#9fc3cf', '#5f8fa3', 0.2, 0.4];
-  const [belly, back, len, fat] = [C(k[0]), C(k[1]), k[2], k[3]];
+  const own = localFish.find((f) => f.id === id), mark = own?.mark;
+  const k = own ? [own.body, own.back, own.len, own.fat] as const : ({ minnow: ['#9fc3cf', '#5f8fa3', 0.15, 0.30], carp: ['#c9a25a', '#7d5a2c', 0.24, 0.46], bass: ['#7fa35a', '#3f6b43', 0.27, 0.44], salmon: ['#ff9a7a', '#7d8fa0', 0.33, 0.36], goldfish: ['#ffd24a', '#ff8a1f', 0.27, 0.56] } as Record<string, [string, string, number, number]>)[id] ?? ['#9fc3cf', '#5f8fa3', 0.2, 0.4];
+  const [belly, back, len, fat] = [C(k[0]), C(k[1]), k[2] as number, k[3] as number];
   const g = new THREE.SphereGeometry(1, 28, 18);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), t = 1 - 0.55 * Math.max(0, -x) ** 1.4; p.setXYZ(i, x * len, p.getY(i) * len * fat * t, p.getZ(i) * len * fat * 0.5 * t); }
   g.computeVertexNormals();
   const fin = (a: V3, b: V3, c: V3): THREE.BufferGeometry => { const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c], 3)); f.computeVertexNormals(); return f; };
-  const h = len * fat, big = id === 'goldfish' ? 1.6 : 1;
+  const h = len * fat, eye = Math.min(len * 0.085, h * 0.42), big = id === 'goldfish' ? 1.6 : 1;
   const bits: Bit[] = [
-    { g, c: (x, y) => belly.clone().lerp(back, THREE.MathUtils.smoothstep(y / h, -0.1, 0.45)).multiplyScalar(0.9 + 0.18 * Math.sin(x * 90) * Math.sin(y * 90)) },
+    { g, c: (x, y) => belly.clone().lerp(back, THREE.MathUtils.smoothstep(y / h, -0.1, 0.45)).lerp(back, mark === 'band' ? 0.75 * THREE.MathUtils.smoothstep(Math.sin((x / len) * 11), 0.25, 0.6) : 0).multiplyScalar(0.9 + 0.18 * Math.sin(x * 90) * Math.sin(y * 90)) },
+    ...(mark === 'whisker' ? [-1, 1].flatMap((s): Bit[] => [0, 1].map((j) => ({ g: strand([[len * 0.92, -h * 0.15, s * h * 0.15], [len * (1.02 - j * 0.12), -h * 0.6 - 0.02, s * (h * 0.4 + 0.03)], [len * (0.9 - j * 0.25), -h - 0.05, s * (h * 0.4 + 0.05)]], 0.007), c: back }))) : []),
+    ...(mark === 'spike' ? [0.45, 0.2, -0.05, -0.3, -0.52].map((x, i): Bit => ({ g: fin([len * (x + 0.13), h * 0.75, 0], [len * (x - 0.1), h * (1.75 - Math.abs(i - 1.5) * 0.14), 0], [len * (x - 0.13), h * 0.7, 0]), c: back })) : []),
     { g: fin([-len * 0.85, 0, 0], [-len * (1.2 + 0.2 * big), h * 0.95 * big, 0], [-len * 1.12, 0, 0]), c: back }, { g: fin([-len * 0.85, 0, 0], [-len * (1.2 + 0.2 * big), -h * 0.95 * big, 0], [-len * 1.12, 0, 0]), c: back },
     { g: fin([len * 0.35, h * 0.85, 0], [-len * 0.15, h * 1.55 * Math.sqrt(big), 0], [-len * 0.45, h * 0.6, 0]), c: back },
-    ...[-1, 1].flatMap((s): Bit[] => [{ g: ball(10), c: '#fffdf4', s: len * 0.085, p: [len * 0.66, h * 0.22, s * h * 0.33] }, { g: ball(8), c: '#15181a', s: len * 0.05, p: [len * 0.69, h * 0.23, s * h * 0.40] }, { g: fin([len * 0.3, -h * 0.2, s * h * 0.46], [-len * 0.1, -h * 0.75, s * h * 0.8], [-len * 0.05, -h * 0.1, s * h * 0.46]), c: back }]),
+    ...[-1, 1].flatMap((s): Bit[] => [{ g: ball(10), c: '#fffdf4', s: eye, p: [len * 0.66, h * 0.22, s * h * 0.33] }, { g: ball(8), c: '#15181a', s: eye * 0.59, p: [len * 0.69, h * 0.23, s * h * 0.40] }, { g: fin([len * 0.3, -h * 0.2, s * h * 0.46], [-len * 0.1, -h * 0.75, s * h * 0.8], [-len * 0.05, -h * 0.1, s * h * 0.46]), c: back }]),
   ];
   return solid(join(bits), std({ vertexColors: true, roughness: 0.28, metalness: id === 'goldfish' ? 0.55 : 0.15, side: THREE.DoubleSide }));
 };

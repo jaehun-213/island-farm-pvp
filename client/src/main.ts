@@ -19,7 +19,7 @@ import { type Block, type Dock, type PlaceId, arenaLayout, isArena, isFarm, lobb
 import { type LandId, canOpen, cropsOf, expandCost, fieldOf, digCost, isLand, isReady, landIds, needsOf, openLand, startDig } from '../../shared/lands';
 import landCfg from '../../data/lands.json';
 import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/story';
-import { rollFish, waitSeconds } from '../../shared/fish';
+import { fishTable, rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type Kind, buyItem, equipItem, priceOf, sellItem, sellPriceOf, stats, tierOf, unequip, worn } from '../../shared/items';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
@@ -615,11 +615,11 @@ const pressFish = () => {
   if (!('pos' in fishing)) return;
   if (fishing.pos >= fishing.zone && fishing.pos <= fishing.zone + fishCfg.zoneWidth) {
     splash(bobber.position);
-    const id = rollFish(Math.random(), farm.rod);
+    const id = rollFish(Math.random(), farm.rod, place);
     farm.inventory[id] = (farm.inventory[id] ?? 0) + 1;
     did('fish');
     save();
-    const { price, rare } = fishCfg.table.find((t) => t.id === id)!;
+    const { price, rare } = fishTable(place).find((t) => t.id === id)!;
     message = `${rare ? ko.fishRare : ko.fishCaught} ${names[id]} (${won(price)})`;
     proud = cfg.camera.proud.seconds;
     sound.splash();
