@@ -122,8 +122,11 @@ test.describe('핸드폰', () => {
       window.matchMedia = (q: string) => (q.includes('display-mode') ? { matches: true } as MediaQueryList : real(q));
     });
     await page.setViewportSize({ width: 832, height: 384 });
+    const phone = await page.context().newCDPSession(page);
+    await phone.send('Emulation.setSafeAreaInsetsOverride' as any, { insets: { left: 34 } } as any); // 왼쪽 카메라 구멍
     await page.goto('/?q=min');
     await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    expect(await page.evaluate(() => Math.round(document.querySelector('#hud')!.getBoundingClientRect().left))).toBe(50);
     const size = () => page.evaluate(() => { const c = document.querySelector('canvas')!, r = document.querySelector('#money')!.getBoundingClientRect(); return [c.clientWidth, c.clientHeight, Math.round(r.right), Math.round(innerHeight - r.top)]; });
     const before = await size();
     expect(before.slice(0, 2)).toEqual([832, 384]);
@@ -135,6 +138,21 @@ test.describe('핸드폰', () => {
     expect(await size()).toEqual(before);
     await page.setViewportSize({ width: 770, height: 354 });
     await expect.poll(async () => (await size()).slice(0, 2), { timeout: 30_000 }).toEqual([770, 354]);
+  });
+
+  test('홈 화면 앱은 터치하면 전체 화면을 한 번 더 요청하고, 뒤로 가기로 풀리면 열린 창을 닫는다', async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (q: string) => (q.includes('display-mode') ? { matches: true } as MediaQueryList : real(q));
+    });
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.touchscreen.tap(400, 150);
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await page.locator('#log').tap();
+    await expect(page.locator('#shop')).toBeVisible();
+    await page.evaluate(() => document.exitFullscreen());
+    await expect(page.locator('#shop')).toBeHidden();
   });
 
   test('입질이 오면 진동하고, 소리를 끄면 진동하지 않는다', async ({ page }) => {

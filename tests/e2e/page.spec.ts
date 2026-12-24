@@ -1,5 +1,18 @@
 import { expect, test } from '@playwright/test';
 
+test('화질을 바꾸는 순간에도 빈 화면이 나오지 않는다', async ({ page }) => {
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  // 누른 바로 그 순간의 그림을 작게 옮겨, 칠해진 화소가 있는지 본다
+  const filled = () => page.evaluate(() => {
+    document.getElementById('quality')!.click();
+    const c = Object.assign(document.createElement('canvas'), { width: 16, height: 9 }), g = c.getContext('2d')!;
+    g.drawImage(document.querySelector('canvas')!, 0, 0, 16, 9);
+    return g.getImageData(0, 0, 16, 9).data.filter((v, i) => i % 4 === 3 && v > 200).length;
+  });
+  for (let i = 0; i < 4; i++) expect(await filled()).toBe(16 * 9);
+});
+
 test('섬 장면이 뜨고 W를 누르면 캐릭터가 앞으로 걷는다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

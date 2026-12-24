@@ -21,6 +21,7 @@ export const shared = {
   uFarGray: { value: 0 }, // 먼 섬의 초록을 뺀 정도(나무 없는 땅)
   uRipple: { value: 0 }, // 바람이 모래(눈)에 새긴 물결 자국의 세기
   uMote: { value: new THREE.Color(1.3, 1.07, 0.62) }, // 떠다니는 알갱이: 꽃가루, 모래 먼지, 재, 눈
+  uDot: { value: 1 }, // 알갱이 크기 배율. 화질을 낮춰도 화면에서는 같은 크기로 보인다
   uMoteMove: { value: new THREE.Vector3(0.22, 0, 0.1) },
 };
 
