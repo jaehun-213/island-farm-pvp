@@ -5,7 +5,7 @@ import P from '../data/places.json';
 export type PlaceId = 'home' | 'lobby' | 'easy' | 'normal' | 'hard' | 'desert' | 'volcano' | 'polar';
 export type Side = 'north' | 'south' | 'east' | 'west';
 // 막힌 곳: r이 있으면 둥근 기둥, 없으면 가로 w·세로 d의 절반 크기 상자
-export type Block = { x: number; z: number; r?: number; w?: number; d?: number };
+export type Block = { x: number; z: number; r?: number; w?: number; d?: number; h?: number }; // h: 총알을 막는 높이(없으면 combat.json wallHeight)
 // 부두: 사람이 서는 자리(x, z)와 바다 쪽 방향(ox, oz)
 export type Dock = { to: PlaceId; x: number; z: number; ox: number; oz: number };
 
@@ -78,6 +78,7 @@ export const arenaLayout = (radius: number) => {
   }
   for (let k = 0, tries = 0; k < A.rocks && tries < 2000; tries++) {
     const b: Ruin = { kind: 'rock', x: (r() * 2 - 1) * h, z: (r() * 2 - 1) * h, r: A.rockSize[0] + r() * (A.rockSize[1] - A.rockSize[0]) };
+    b.h = b.r! * (A.rockTall[0] + (A.rockTall[1] - A.rockTall[0]) * Math.abs((b.x * 3.7) % 1)); // 보이는 높이 그대로 총알을 막는다
     if (free(b, A.gap)) ruins.push(b), k++;
   }
   // 체력을 채우는 야자열매 자리: 가운데 하나와 둘레에 고르게. 숨을 곳 없는 빈터에 둔다

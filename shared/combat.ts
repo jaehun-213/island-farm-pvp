@@ -2,7 +2,7 @@ import C from '../data/combat.json';
 import W from '../data/weapons.json';
 import items from '../data/items.json';
 import { damage, type Arm } from './items';
-import { seeThrough, step } from './move';
+import { inside, seeThrough, step } from './move';
 import type { Block } from './place';
 
 // 전투 한 판의 상태와 규칙. 사람도 봇도 같은 입력(Input)으로 움직이고, 맞았는지는 여기서만 판정한다(나중에 서버가 그대로 쓴다)
@@ -97,10 +97,21 @@ export const toWall = (r: Ray, blocks: Block[], most: number) => {
       }
       if (t0 <= t1) t = t0;
     }
-    if (t > 0 && t < best && r.y + r.dy * t < C.wallHeight) best = t;
+    const top = k.h ?? C.wallHeight;
+    if (r.dy < 0 && r.y + r.dy * t >= top) { // 낮은 바위 위로 들어와 윗면에 닿는 총알
+      t = (top - r.y) / r.dy;
+      if (!inside({ x: r.x + r.dx * t, z: r.z + r.dz * t }, [k])) continue;
+    }
+    if (t > 0 && t < best && r.y + r.dy * t < top + 1e-6) best = t;
   }
   return best;
 };
+// 눈에서 그 점이 보이는지. 낮은 바위 너머는 보인다
+export const openTo = (w: World, f: Fighter, p: { x: number; y: number; z: number }) => {
+  const e = eyeOf(f), [dx, dy, dz] = [p.x - e.x, p.y - e.y, p.z - e.z], d = Math.hypot(dx, dy, dz) || 1;
+  return toWall({ ...e, dx: dx / d, dy: dy / d, dz: dz / d }, w.blocks, d) >= d - 1e-6;
+};
+export const sees = (w: World, f: Fighter, t: Fighter) => openTo(w, f, headAt(t)) || openTo(w, f, chestAt(t));
 // 총알 하나: 가장 먼저 닿는 것. 쏜 사람은 뺀다
 export const trace = (w: World, from: Fighter, r: Ray, most = 90) => {
   let d = toWall(r, w.blocks, most), to: Fighter | null = null, head = false;

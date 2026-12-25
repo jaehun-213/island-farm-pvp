@@ -41,6 +41,7 @@
     "siteSize": [9, 7],
     "rocks": 34,
     "rockSize": [0.9, 2.3],
+    "rockTall": [0.85, 1.2],
     "gap": 1.4,
     "keepClear": 7,
     "spawns": 10,

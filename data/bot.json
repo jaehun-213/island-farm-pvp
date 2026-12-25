@@ -1,5 +1,8 @@
 {
   "sight": 45,
+  "cone": 3.5,
+  "hear": 25,
+  "recall": 1.5,
   "dwell": 0.5,
   "thinkMin": 0.1,
   "thinkMax": 0.2,
@@ -21,7 +24,6 @@
   "packSight": 16,
   "coverSight": 9,
   "coverGap": 0.9,
-  "crowd": 1,
   "crowdGap": 12,
   "zoomFrom": 11,
   "knifeFrom": 3.2,
