@@ -23,7 +23,7 @@ import { dex, dexFrom, dexIds, fishTable, rollFish, waitSeconds } from '../../sh
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type Kind, buyItem, equipItem, priceOf, sellItem, sellPriceOf, stats, tierOf, unequip, worn } from '../../shared/items';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
-import { type CropId, type Farm, type Field, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
+import { type Item, type CropId, type Farm, type Field, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { discard, join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
@@ -703,7 +703,7 @@ shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
 // 창 하나를 상점·대장간·은행이 같이 쓴다
-type Win = 'shop' | 'smith' | 'bank' | 'lands' | 'story' | 'log' | 'dex' | 'set';
+type Win = 'shop' | 'smith' | 'bank' | 'lands' | 'story' | 'log' | 'dex' | 'set' | 'bag';
 let win: Win = 'shop';
 let relock = false; // 창을 열 때 마우스가 고정돼 있었으면 닫을 때 다시 고정한다
 const openShop = (open: boolean, kind: Win = win) => {
@@ -733,15 +733,34 @@ const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTM
 // 대장간: 장비 사기(사면 비어 있는 자리에 바로 입는다), 입기·벗기
 const itemName = (kind: Kind, tier: number, found?: true) => `${found ? `${ko.found} ` : ''}${ko.items[kind]} ${tier}${ko.tier}`;
 const power = (k: Kind, t: number) => (k === 'armor' ? `${ko.defense} ${tierOf(t).defense}` : `${ko.attack} ${tierOf(t).attack}`);
+const slot = (k: Kind) => (k === 'armor' ? 'armor' : 'weapon');
+// 장비 한 줄: 입기·벗기. 결투 중에는 바꿀 수 없다(쓰러지기 전에 벗어 잃지 않는 꾀를 막는다)
+const gearRow = (it: Item, sell: boolean) => {
+  const on = farm.equip[slot(it.kind)] === it.id;
+  return pic(it.kind + it.tier, row(`${itemName(it.kind, it.tier, it.found)} ${'○'.repeat(it.slots.length)}\n${power(it.kind, it.tier)}${on ? ` · ${ko.wearing}` : ''}`, on ? ko.takeOff : ko.wear, !isArena(place), () => {
+    if (on) unequip(farm, slot(it.kind)); else equipItem(farm, it.id);
+    dress();
+  }, ...(sell ? [[on ? ko.sellOne : `${ko.sellOne} ${won(sellPriceOf(it))}`, !on, () => sellItem(farm, it.id)] as Act] : []))); // 입은 것은 벗어야 판다
+};
+// 가방: 장비를 갈아입고, 가진 작물·물고기·씨앗을 한눈에 본다
+const renderBag = () => {
+  const cards = (list: [id: string, text: string, sub: string][]) => {
+    const div = el('div', ...list.map(([id, text, sub]) => pic(id, el('div', el('b', text), sub))));
+    div.className = 'dex goods';
+    return div;
+  };
+  const goods = Object.entries(farm.inventory).filter(([, n]) => n > 0), seeds = Object.entries(farm.seeds).filter(([, n]) => n > 0);
+  const locked = el('div', ko.noChange);
+  locked.className = 'empty';
+  frame(`${ko.bag} · ${ko.money} ${won(farm.money)}`, [ko.myGear, [...farm.items.map((it) => gearRow(it, false)), ...(isArena(place) && farm.items.length ? [locked] : [])]],
+    [ko.goodsAll, [...(goods.length ? [cards(goods.map(([id, n]) => [id, names[id], `×${n.toLocaleString()} · ${won(sellPrice(id))}`]))] : []),
+      ...(seeds.length ? [el('h4', ko.seed), cards(seeds.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}`]))] : [])]]);
+};
+const packEl = document.getElementById('pack')!;
+packEl.textContent = ko.bag;
+packEl.onclick = () => { packEl.blur(); if (!voyage && !growing) openShop(true, 'bag'); };
 const renderSmith = () => {
-  const slot = (k: Kind) => (k === 'armor' ? 'armor' : 'weapon');
-  const mine = farm.items.map((it) => {
-    const on = farm.equip[slot(it.kind)] === it.id;
-    return pic(it.kind + it.tier, row(`${itemName(it.kind, it.tier, it.found)} ${'○'.repeat(it.slots.length)}\n${power(it.kind, it.tier)}${on ? ` · ${ko.wearing}` : ''}`, on ? ko.takeOff : ko.wear, true, () => {
-      if (on) unequip(farm, slot(it.kind)); else equipItem(farm, it.id);
-      dress();
-    }, [on ? ko.sellOne : `${ko.sellOne} ${won(sellPriceOf(it))}`, !on, () => sellItem(farm, it.id)])); // 입은 것은 벗어야 판다
-  });
+  const mine = farm.items.map((it) => gearRow(it, true));
   const shelf = (['sword', 'bow', 'armor'] as Kind[]).flatMap((k) => ([1, 2, 3] as const).map((t) =>
     pic(k + t, row(`${itemName(k, t)} (${power(k, t)}) ${won(priceOf(t))}\n${ko.gearAbout[k]}`, ko.buy, farm.money >= priceOf(t), () => {
       const it = buyItem(farm, k, t);
@@ -976,6 +995,7 @@ const renderShop = () => {
   if (win === 'log') return renderLog();
   if (win === 'dex') return renderDex();
   if (win === 'set') return renderSet();
+  if (win === 'bag') return renderBag();
   if (win === 'story') return renderPage();
   const close = el('button', ko.close);
   close.onclick = () => openShop(false);
@@ -1046,6 +1066,7 @@ const press = (code: string) => {
   if (code === 'KeyQ' && isArena(place) && shopEl.hidden) return void (guardNext = true);
   if (code === 'KeyE' && !shopEl.hidden && win === 'story' && performance.now() - openedAt < cfg.story.hold * 1000) return; // 수확하던 E가 막 펼쳐진 쪽을 넘기지 않게
   if (code === 'KeyJ' && (shopEl.hidden || win === 'log')) return void (growing || openShop(!!shopEl.hidden, 'log'));
+  if (code === 'Tab' && (shopEl.hidden || win === 'bag')) return void (growing || openShop(!!shopEl.hidden, 'bag'));
   if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
     return openShop(!!shopEl.hidden, 'shop');
   }
@@ -1077,6 +1098,7 @@ const press = (code: string) => {
   }
 };
 addEventListener('keydown', (e) => {
+  if (e.code === 'Tab') e.preventDefault(); // 단추 사이를 옮겨 다니지 않고 가방을 연다
   keys.add(e.code);
   if (!e.repeat) press(e.code);
 });
@@ -1649,7 +1671,7 @@ renderer.setAnimationLoop((t) => {
   const simDt = stopLeft > 0 ? dt * cfg.feel.slow : dt; // 멈칫하는 동안은 싸움과 몸짓만 느리게
   stopLeft -= real;
   storyStep(real);
-  if (shopEl.hidden || (!['story', 'log', 'dex', 'set'].includes(win))) for (const e of fight.update(simDt, time)) onFight(e); // 일지나 설정을 보는 동안 결투는 멈춘다(봇뿐이라 가능)
+  if (shopEl.hidden || (!['story', 'log', 'dex', 'set', 'bag'].includes(win))) for (const e of fight.update(simDt, time)) onFight(e); // 일지·설정·가방을 보는 동안 결투는 멈춘다(봇뿐이라 가능)
   if (!voyage) {
     const j = fight.jolt('me');
     player.position.set(me.x + j.x, me.y, me.z + j.z);
