@@ -72,3 +72,17 @@ test('상점·은행: 작물과 물고기를 한 번에 팔고 맡기되, 뱃길
   await shop.getByRole('button', { name: '전부 찾기' }).click();
   expect((await farm()).inventory).toMatchObject({ wheat: 4, goldfish: 1 });
 });
+
+test('작물 주문을 다 모으면 맨 위에 보이고, 건네면 그냥 파는 것보다 많이 받는다', async ({ page }) => {
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.evaluate(() => { const g = (window as any).game; g.farm.inventory = { wheat: 30, carrot: 1 }; g.go('lobby'); });
+  await page.evaluate(() => { const g = (window as any).game, d = g.doors().find((q: any) => q.id === 'shop'); g.player.position.set(d.x, 0, d.z); });
+  await expect(page.locator('#hint')).toContainText('E');
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('#shop .row').first()).toContainText('주문 밀 30/30개');
+  await page.locator('#shop .row').first().getByRole('button').click();
+  await expect(page.locator('#shop')).toContainText('1,460원');
+  await expect(page.locator('#shop')).toContainText('작물 주문');
+  await expect(page.getByRole('button', { name: '건넴' })).toBeDisabled();
+});
