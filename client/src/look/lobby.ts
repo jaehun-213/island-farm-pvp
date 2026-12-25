@@ -314,7 +314,7 @@ export const wallModel = (w: number, d: number, seed: number, moss: number) => {
   const peak = 1.6 + r() * 0.9, dip = r() * 6;
   for (let k = 0; k < 6; k++) for (let u = -len / 2 + (k % 2) * 0.3; u < len / 2 - 0.08;) {
     const bw = Math.min(0.45 + r() * 0.4, len / 2 - u), y = 0.2 + k * 0.38;
-    const top = peak * (0.55 + 0.45 * Math.abs(Math.sin(u * 0.7 + dip))) + 0.2;
+    const top = Math.max(1.75, peak * (0.55 + 0.45 * Math.abs(Math.sin(u * 0.7 + dip))) + 0.2); // 총알을 막는 벽이므로 너머로 머리가 보이지 않게 쌓는다
     if (y < top) {
       const c = C('#c2ae8a').lerp(C('#7d6f5c'), r() * 0.85).lerp(C('#56703a'), Math.max(0, 1 - y / 1.2) * moss * r());
       const sx = bw - 0.04, sz = T * (0.88 + r() * 0.2);

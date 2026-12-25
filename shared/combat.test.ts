@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import items from '../data/items.json';
 import W from '../data/weapons.json';
 import C from '../data/combat.json';
-import { aimTo, chestAt, falloff, gunOf, headAt, idle, kickOf, newFighter, revive, stepWorld, type Event, type Fighter, type GunKind, type World } from './combat';
+import { aimTo, chestAt, falloff, gunOf, headAt, idle, kickOf, newFighter, revive, sees, stepWorld, type Event, type Fighter, type GunKind, type World } from './combat';
 import { armOfTier, damage, type Arm } from './items';
 import { botThink, newBrain, type Brain, type Skill } from './bot';
 import { arenaLayout, rand } from './place';
@@ -269,3 +269,34 @@ test('같은 장비의 사람(흉내) 상대로 노멀 봇 승률 40~60%(모의 
   expect(easy).toBeLessThan(normal - 0.1);
   expect(hard).toBeGreaterThan(normal);
 }, 60_000);
+
+test('낮은 바위는 보이는 높이까지만 막는다: 너머로 상체가 보이면 맞고, 다리는 안 맞고, 높은 바위 뒤는 안 맞는다', () => {
+  const shoot = (h: number, y: number) => {
+    const { a, b, w } = scene('sniper', 10);
+    w.blocks = [{ x: 0, z: 7, r: 1, h }];
+    const [face, aim] = aimTo(a, { x: 0, y, z: 10 });
+    Object.assign(a.input, idle(), { face, aim, zoom: true });
+    for (let i = 0; i < 30; i++) stepWorld(w, 1 / 60);
+    a.input.attack = true;
+    return [sees(w, a, b), hits(stepWorld(w, 1 / 60)).length];
+  };
+  expect(shoot(1.1, 1.4)).toEqual([true, 1]);
+  expect(shoot(1.1, 0.5)).toEqual([true, 0]);
+  expect(shoot(2, 1.4)).toEqual([false, 0]);
+});
+
+test('봇은 등 뒤에서 걸어오는 상대를 모르고, 앞에 있거나 총소리가 나거나 맞으면 알아챈다', () => {
+  const notices = (z: number, set: (bot: Fighter, foe: Fighter) => void = () => {}) => {
+    const bot = newFighter('b', 'B', gear(1), { x: 0, z: 0 }, 0, true), foe = newFighter('f', 'F', gear(1), { x: 0, z }, 0), w = world([bot, foe]), brain = newBrain(0);
+    bot.face = 0;
+    botThink(w, bot, brain); // 체력을 기억한다
+    set(bot, foe);
+    bot.foe = undefined;
+    for (let i = 0; i < 2; i++) (w.time += 0.3), botThink(w, bot, brain);
+    return bot.foe === 'f';
+  };
+  expect(notices(8)).toBe(true);
+  expect(notices(-8)).toBe(false);
+  expect(notices(-8, (_, foe) => (foe.rest = 0))).toBe(true);
+  expect(notices(-8, (bot) => (bot.hp -= 20))).toBe(true);
+});

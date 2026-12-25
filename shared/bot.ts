@@ -1,6 +1,7 @@
 import W from '../data/weapons.json';
 import B from '../data/bot.json';
-import { aimTo, armOf, chestAt, gunOf, headAt, type Fighter, type World } from './combat';
+import C from '../data/combat.json';
+import { aimTo, armOf, chestAt, gunOf, headAt, openTo, sees, type Fighter, type World } from './combat';
 import { inside, seeThrough } from './move';
 
 // PvP 봇: 상위 상태(대기·이동·전투·도망) + 전투 안에서는 점수로 행동을 고른다.
@@ -13,17 +14,21 @@ export type Brain = {
   target?: string; react: number; spotted: number; seen?: { x: number; z: number; t: number };
   goal?: { x: number; z: number }; wait: number; side: number; sideUntil: number; fledAt: number;
   err: [number, number]; errTo: [number, number]; yaw: number; pitch: number; headShot: boolean; // 손떨림(지금·향하는 곳)과 지금 겨눈 쪽
-  burstUntil: number; restUntil: number; lastHp: number; rollAt: number; hide?: { x: number; z: number };
+  burstUntil: number; restUntil: number; lastHp: number; hurtAt: number; rollAt: number; hide?: { x: number; z: number };
   check: { x: number; z: number; t: number }; detour: number; detourUntil: number;
 };
 export const newBrain = (time: number, skill: Skill = 'normal'): Brain => ({
   skill, state: 'idle', since: time - B.dwell, next: time, changes: [], react: 0, spotted: 0, wait: 0, side: 1, sideUntil: 0, fledAt: -99,
-  err: [0, 0], errTo: [0, 0], yaw: 0, pitch: 0, headShot: false, burstUntil: 0, restUntil: 0, lastHp: 100, rollAt: 0,
+  err: [0, 0], errTo: [0, 0], yaw: 0, pitch: 0, headShot: false, burstUntil: 0, restUntil: 0, lastHp: 100, hurtAt: -99, rollAt: 0,
   check: { x: 0, z: 0, t: time }, detour: 0, detourUntil: 0,
 });
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const visible = (w: World, f: Fighter, t: Fighter) => t.alive && t.shield <= 0 && t !== f && dist(f, t) < B.sight && seeThrough(f, t, w.blocks);
+const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
+const visible = (w: World, f: Fighter, t: Fighter) => t.alive && t.shield <= 0 && t !== f && dist(f, t) < B.sight && sees(w, f, t);
+// 처음 알아채는 것은 앞쪽에 보일 때, 가까이서 총을 쏠 때, 방금 맞아 둘러볼 때뿐이다(등 뒤로는 몰래 다가갈 수 있다)
+const aware = (w: World, f: Fighter, b: Brain, t: Fighter) => visible(w, f, t) && (w.time - b.hurtAt < 1 || (t.id === b.target && !!b.seen && w.time - b.seen.t < B.recall)
+  || (t.rest < 0.5 && dist(f, t) < B.hear) || Math.abs(turnTo(0, Math.atan2(t.x - f.x, t.z - f.z) - f.face, 1)) < B.cone / 2);
 const randomGoal = (w: World) => ({ x: (w.rand() * 2 - 1) * w.limit * 0.85, z: (w.rand() * 2 - 1) * w.limit * 0.85 });
 
 // 상태는 최소 dwell초 머문 뒤에만 바꾼다(1초에 2번 넘게 바뀌지 않게)
@@ -59,13 +64,12 @@ const coverFrom = (w: World, f: Fighter, t: Fighter) => {
   for (const k of w.blocks) {
     const d = Math.hypot(k.x - t.x, k.z - t.z) || 1, r = (k.r ?? Math.min(k.w!, k.d!)) + B.coverGap;
     const p = { x: k.x + ((k.x - t.x) / d) * r, z: k.z + ((k.z - t.z) / d) * r };
-    if (Math.abs(p.x) > w.limit || Math.abs(p.z) > w.limit || dist(f, p) >= near || inside(p, w.blocks) || seeThrough(t, p, w.blocks)) continue;
+    if (Math.abs(p.x) > w.limit || Math.abs(p.z) > w.limit || dist(f, p) >= near || inside(p, w.blocks) || openTo(w, t, { ...p, y: C.head.y })) continue;
     [best, near] = [p, dist(f, p)];
   }
   return best;
 };
 const rand = (w: World, [lo, hi]: number[]) => lo + w.rand() * (hi - lo);
-const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 
 // dt: 지난 생각 뒤 흐른 시간(손이 상대를 따라가는 빠르기)
 export function botThink(w: World, f: Fighter, b: Brain, dt = 0.05) {
@@ -75,10 +79,10 @@ export function botThink(w: World, f: Fighter, b: Brain, dt = 0.05) {
   // 감지: 초당 5~10번
   if (now >= b.next) {
     b.next = now + B.thinkMin + w.rand() * (B.thinkMax - B.thinkMin);
-    // 한 사람에게 우르르 몰리지 않게, 이미 crowd명이 노리는 상대는 멀리 있는 것처럼 여긴다
-    const crowd = (t: Fighter) => w.fighters.filter((o) => o !== f && o.alive && o.foe === t.id).length >= B.crowd ? B.crowdGap : 0;
+    // 한 사람에게 우르르 몰리지 않게, 노리는 사람이 많은 상대일수록 멀리 있는 것처럼 여긴다
+    const crowd = (t: Fighter) => w.fighters.filter((o) => o !== f && o.alive && o.foe === t.id).length * B.crowdGap;
     const keep = w.fighters.find((t) => t.id === b.target && visible(w, f, t) && !crowd(t));
-    const near = keep ?? w.fighters.filter((t) => visible(w, f, t)).sort((a, c) => dist(f, a) + crowd(a) - dist(f, c) - crowd(c))[0];
+    const near = keep ?? w.fighters.filter((t) => aware(w, f, b, t)).sort((a, c) => dist(f, a) + crowd(a) - dist(f, c) - crowd(c))[0];
     f.foe = near?.id;
     if (near) {
       if (near.id !== b.target || !b.seen || now - b.seen.t > 1) {
@@ -165,7 +169,7 @@ export function botThink(w: World, f: Fighter, b: Brain, dt = 0.05) {
     const to = pack ?? b.hide;
     if (to) [mx, mz] = dist(f, to) > 0.3 ? steer(w, f, b, to.x - f.x, to.z - f.z) : [0, 0];
     // 조준: 손이 상대를 따라가는 데 시간이 걸리고 조금씩 흔들린다
-    const k = Math.min(1, S.turn * dt), at = seen || !b.seen ? (b.headShot ? headAt(t) : chestAt(t)) : { ...b.seen, y: 1.1 };
+    const k = Math.min(1, S.turn * dt), at = seen || !b.seen ? (b.headShot || !openTo(w, f, chestAt(t)) ? headAt(t) : chestAt(t)) : { ...b.seen, y: 1.1 };
     b.err = [b.err[0] + (b.errTo[0] - b.err[0]) * k, b.err[1] + (b.errTo[1] - b.err[1]) * k];
     const [yaw, pitch] = aimTo(f, at);
     [b.yaw, b.pitch] = [turnTo(b.yaw, yaw + b.err[0], Math.min(1, k * 2.2)), b.pitch + (pitch + b.err[1] - b.pitch) * Math.min(1, k * 2.2)];
@@ -184,6 +188,7 @@ export function botThink(w: World, f: Fighter, b: Brain, dt = 0.05) {
   }
   // 맞으면 솜씨만큼 옆으로 구른다
   if (f.hp < b.lastHp && t && w.rand() < S.roll) b.rollAt = now + S.react * (0.4 + w.rand() * 0.5);
+  if (f.hp < b.lastHp) b.hurtAt = now;
   b.lastHp = f.hp;
   if (b.rollAt && now >= b.rollAt) {
     b.rollAt = 0;

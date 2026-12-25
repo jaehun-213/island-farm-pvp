@@ -55,7 +55,7 @@ export const createHands = (camera: THREE.Camera, { armor = 0, arms = [], outfit
 
   const wield = (dt: number, d: Duel, turn: { x: number; y: number }, walk: number, phase: number) => {
     for (const [i, g] of guns.entries()) g.root.visible = i === d.slot;
-    const g = guns[d.slot], [hx, hy, hz] = hip[g.kind], { marks } = g, gun = g.root, k = smoothstep(d.ads, 0, 1), calm = 1 - 0.85 * k;
+    const g = guns[d.slot], [hx, hy, hz] = hip[g.kind], { marks } = g, gun = g.root, k = smoothstep(d.ads, 0, 1), calm = 1 - 0.85 * k, loose = 1 - k; // 조준하면 가늠자가 늘 화면 한가운데에 있다
     for (const a of ['x', 'y'] as const) sway[a] += (Math.max(-0.05, Math.min(0.05, turn[a] * 0.9)) - sway[a]) * Math.min(1, dt * 10);
     const bx = Math.sin(phase) * 0.011 * walk * calm, by = -Math.abs(Math.cos(phase)) * 0.013 * walk * calm;
     if (g.kind === 'knife') {
@@ -73,8 +73,8 @@ export const createHands = (camera: THREE.Camera, { armor = 0, arms = [], outfit
     const cycle = hard > 1 ? Math.sin(Math.PI * Math.min(1, Math.max(0, (d.shot - 0.22) / 0.4))) : Math.max(0, 1 - d.shot / 0.07); // 산탄총·저격총은 쏜 뒤 손으로 당긴다
     // 갈아 끼우기: 총을 기울이고 → 탄창을 빼고 → 새 탄창을 끼우고 → 노리쇠를 당긴다
     const r = d.reload, tilt = r < 0 ? 0 : smoothstep(r, 0, 0.14) * (1 - smoothstep(r, 0.86, 1)), pull = r < 0 ? 0 : smoothstep(r, 0.12, 0.34) * (1 - smoothstep(r, 0.46, 0.68)), rack = r < 0 ? 0 : Math.sin(Math.PI * Math.min(1, Math.max(0, (r - 0.74) / 0.14)));
-    gun.position.set(lerp(hx, 0, k) + bx + sway.x + 0.03 * tilt, lerp(hy, -marks.sight, k) + by - sway.y - 0.02 * jolt * hard * calm - d.swap * 0.24 + 0.03 * tilt, lerp(hz, near[g.kind], k) - 0.035 * jolt * hard);
-    gun.rotation.set(-0.045 * jolt * hard * calm + d.swap * 0.9 - 0.3 * tilt - 0.06 * cycle * +(hard > 1) * calm, lerp(0.045, 0, k) + sway.x * 1.5 - 0.12 * tilt, -0.5 * tilt - sway.x * 2 - 0.09 * cycle * +(hard > 1) * calm, 'YXZ');
+    gun.position.set(lerp(hx, 0, k) + bx + sway.x * loose + 0.03 * tilt, lerp(hy, -marks.sight, k) + by - sway.y * loose - 0.02 * jolt * hard * calm - d.swap * 0.24 + 0.03 * tilt, lerp(hz, near[g.kind], k) - 0.035 * jolt * hard);
+    gun.rotation.set(-0.045 * jolt * hard * calm + d.swap * 0.9 - 0.3 * tilt - 0.06 * cycle * +(hard > 1) * calm, lerp(0.045, 0, k) + sway.x * 1.5 * loose - 0.12 * tilt, -0.5 * tilt - sway.x * 2 * loose - 0.09 * cycle * +(hard > 1) * calm, 'YXZ');
     g.slide.position.z = -marks.stroke * Math.max(cycle, rack);
     g.mag.position.set(0, -0.26 * pull, -0.05 * pull);
     g.mag.visible = pull < 0.97;

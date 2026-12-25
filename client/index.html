@@ -129,9 +129,9 @@
     #pull{position:fixed;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:conic-gradient(#fff var(--k,0%),rgba(24,32,38,.35) 0);-webkit-mask:radial-gradient(circle,transparent 23px,#000 24px);mask:radial-gradient(circle,transparent 23px,#000 24px);pointer-events:none}
 
     /* 조준점: 가운데 점과 벌어지는 네 줄. 상대가 걸리면 붉어진다 */
-    #cross{position:fixed;left:50%;top:50%;width:0;height:0;color:#fff;pointer-events:none;--w:9px}#cross.foe{color:#ff5540}
+    #cross{position:fixed;left:50%;top:50%;width:0;height:0;color:#fff;pointer-events:none;--w:9px;--s:2px}#cross.foe{color:#ff5540}
     #cross i{position:absolute;background:currentColor;box-shadow:0 0 0 1px rgba(0,0,0,.45);opacity:var(--line,1)}
-    #cross i:nth-child(1),#cross i:nth-child(2){left:-1px;width:2px;height:var(--w)}#cross i:nth-child(3),#cross i:nth-child(4){top:-1px;width:var(--w);height:2px}
+    #cross i:nth-child(1),#cross i:nth-child(2){left:calc(var(--s) / -2);width:var(--s);height:var(--w)}#cross i:nth-child(3),#cross i:nth-child(4){top:calc(var(--s) / -2);width:var(--w);height:var(--s)}
     #cross i:nth-child(1){bottom:var(--gap,8px)}#cross i:nth-child(2){top:var(--gap,8px)}#cross i:nth-child(3){right:var(--gap,8px)}#cross i:nth-child(4){left:var(--gap,8px)}
     #cross b{position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;border-radius:50%;background:currentColor;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
     /* 맞힌 표시 × */
@@ -159,7 +159,7 @@
     body.arena #buttons [data-code=Aim]{grid-area:2/2}body.arena #buttons [data-code=Reload]{grid-area:1/2;font-size:12px}body.arena #buttons [data-code=Space]{grid-area:3/2}body.arena #buttons [data-code^=Shift]{grid-area:3/1}
     body.arena #buttons [data-code=Attack]{grid-area:2/3/4/5;place-self:end;width:104px;height:104px;font-size:18px;touch-action:none;background:radial-gradient(circle,rgba(200,70,36,.75),rgba(120,34,18,.7))}
     body.arena #buttons .arm{border-radius:8px}#buttons .arm svg{width:46px;height:40px;filter:drop-shadow(0 0 .6px #fff)}body.arena #buttons :is(.arm.on,.on){border-color:#ff8a3c;background:rgba(14,17,20,.82)}
-    .arena :is(#feed div,.tag p,#goal){border-radius:4px;background:rgba(14,17,20,.6)}.arena #hp{height:12px;border:0;border-radius:3px;background:rgba(14,17,20,.65)}.arena #hp::before{background:#e9ecea}.arena #hp.low::before{background:#ff5540}.arena #hpnum{line-height:12px;text-shadow:none;color:#11151a}.arena #hp.half #hpnum{color:#fff}
+    .arena :is(#feed div,.tag p,#goal){border-radius:4px;background:rgba(14,17,20,.6)}.arena #hp{height:12px;border:0;border-radius:3px;background:rgba(14,17,20,.65)}.arena #hp::before{background:#e9ecea}.arena #hp.low::before{background:#ff5540}.arena #hpnum{line-height:12px;text-shadow:none;color:#11151a}.arena #hp.half #hpnum{color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
     .arena #skills{top:calc(33px + var(--t))}.arena #skills span{border-radius:3px;background:linear-gradient(90deg,rgba(255,138,60,.8) var(--k,100%),rgba(14,17,20,.6) var(--k,100%))}.arena #hint,.arena #money{border-radius:6px;background:rgba(14,17,20,.72);color:#fff}.arena .tag{font-size:11px}.arena .tag span{width:46px;height:4px;border:0;border-radius:1px}.arena .tag em{background:#ff5540}.arena .dmg{font-size:17px;color:#fff}.arena .dmg.head{font-size:22px;color:#ffb02e}
     #feed div{display:flex;align-items:center;gap:7px}#feed svg{display:block;width:34px;height:20px;filter:drop-shadow(0 0 .6px #fff)}#feed span{display:flex;align-items:center;gap:3px}#feed u{width:7px;height:7px;border-radius:50%;background:#ffb02e}#feed .mine{box-shadow:inset 3px 0 #ff8a3c}
     @media(pointer:coarse){#help,#slots,body.arena #arms{display:none}#set,#log,#pack,#hud #full{padding:9px 15px;font-size:13px}}
@@ -167,8 +167,8 @@
     @media (max-height:480px) and (orientation:landscape),(max-width:480px) and (orientation:portrait) and (pointer:coarse){#hint{font-size:14px;padding:7px 14px}#bar{bottom:62px}}
     @media (max-height:480px) and (pointer:coarse),(max-width:480px) and (pointer:coarse){#bar{--w:min(320px,max(100vw,100vh) - 460px);width:var(--w);margin-left:calc(var(--w) / -2)}} /* 오른쪽 버튼을 덮지 않게 */
     /* 큰 모니터(QHD·4K)에서는 글자와 창을 함께 키운다. 이름표·피해 숫자는 자리를 코드가 정하므로 글자만 키운다 */
-    @media(min-width:2200px) and (min-height:1100px){:is(#hud,#status,#hp,#skills,#feed,#dead,#shop,#bar,#cross,#pull,#mark,#ammo){zoom:1.4}.tag{font-size:17px}.tag i{font-size:14px}.tag span{width:78px;height:8px}.tag.go,#lost{font-size:18px}.dmg{font-size:28px}.dmg.crit,.dmg.head{font-size:38px}}
-    @media(min-width:3300px) and (min-height:1700px){:is(#hud,#status,#hp,#skills,#feed,#dead,#shop,#bar,#cross,#pull,#mark,#ammo){zoom:2}.tag{font-size:24px}.tag i{font-size:20px}.tag span{width:112px;height:12px}.tag.go,#lost{font-size:26px}.dmg{font-size:40px}.dmg.crit,.dmg.head{font-size:54px}}
+    @media(min-width:2200px) and (min-height:1100px){:is(#hud,#status,#hp,#skills,#feed,#dead,#shop,#bar,#pull,#mark,#ammo){zoom:1.4}#cross{--w:12px;--s:3px}.tag{font-size:17px}.tag i{font-size:14px}.tag span{width:78px;height:8px}.tag.go,#lost{font-size:18px}.dmg{font-size:28px}.dmg.crit,.dmg.head{font-size:38px}}
+    @media(min-width:3300px) and (min-height:1700px){:is(#hud,#status,#hp,#skills,#feed,#dead,#shop,#bar,#pull,#mark,#ammo){zoom:2}#cross{--w:18px;--s:4px}.tag{font-size:24px}.tag i{font-size:20px}.tag span{width:112px;height:12px}.tag.go,#lost{font-size:26px}.dmg{font-size:40px}.dmg.crit,.dmg.head{font-size:54px}}
     @media (max-width:1000px) and (orientation:landscape),(max-width:1000px) and (pointer:fine),(max-height:1000px) and (orientation:portrait){.arena #log,.arena #pack,.arena #hud #full,.arena #help{display:none}}
     @media (max-width:620px) and (orientation:landscape),(max-width:620px) and (pointer:fine),(max-height:620px) and (orientation:portrait){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #dock{left:41%}.arena #hint{max-width:146px;font-size:12px}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 조이스틱·단추와 겹치지 않게 */
   </style>

@@ -94,7 +94,12 @@ export const arenaDecor = (mode: PlaceId, ruins: Ruin[], dock: Dock, label: stri
   ruins.forEach((b, i) => {
     const o = b.kind === 'wall' ? k.put(wallModel(b.w!, b.d!, i + 3, moss), b.x, b.z, 0, 1, 0)
       : b.kind === 'pillar' ? k.put(pillarModel(i), b.x, b.z, 0, 1, 0)
-      : k.rock(b.x, b.z, b.r! / 1.12, 1.6);
+      : k.rock(b.x, b.z, b.r! / 1.12);
+    if (b.h) { // 총알을 막는 높이만큼 보이게
+      const g = (o as THREE.Mesh).geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      o.scale.y = (b.h - o.position.y) / g.boundingBox!.max.y;
+    }
     blockers.push(o);
   });
   const boats = [putDock(k, dock, k.h, label)];
