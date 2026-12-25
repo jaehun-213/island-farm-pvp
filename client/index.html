@@ -43,7 +43,8 @@
     #shop .row svg{flex:none;width:30px;height:30px}
     #shop .row.land svg{width:48px;height:48px;border-radius:10px}
     #shop:has(.land) .cols{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
-    @media (max-width:700px){#bag{max-width:164px;padding:5px 8px;font-size:11px;gap:0 6px}#bag svg{width:17px;height:17px}}
+    :where(html.turn) #bag{max-width:min(250px,32vh)}
+    @media (max-width:700px) and (orientation:landscape),(max-width:700px) and (pointer:fine),(max-height:700px) and (orientation:portrait){#bag{max-width:164px;padding:5px 8px;font-size:11px;gap:0 6px}#bag svg{width:17px;height:17px}}
     .up{animation:up .35s ease-out}@keyframes up{35%{transform:scale(1.25)}} /* 방금 늘어난 돈·물건 */
     #bag:empty,#hint:empty{display:none}
     #dock{position:fixed;left:50%;bottom:calc(16px + var(--b));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
@@ -81,7 +82,7 @@
     #shop header button{background:var(--red)}
     @media(max-width:560px){html:not(.turn) #shop .cols{display:block;overflow:auto;touch-action:pan-x pan-y}html:not(.turn) #shop section{overflow:visible}}
     /* 타이틀: 섬을 멀리서 보여 주는 동안 다른 것은 숨기고, 아무 데나 누르면 시작한다 */
-    #title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:7vmin 24px 8vmin;color:#fff;text-align:center;cursor:pointer;touch-action:none;transition:opacity .7s;background:linear-gradient(rgba(10,40,70,.35),transparent 38%,transparent 74%,rgba(6,24,40,.4))}
+    #title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:7vmin 24px 8vmin;color:#fff;text-align:center;cursor:pointer;touch-action:none;transition:opacity .7s;background:linear-gradient(transparent 74%,rgba(6,24,40,.4))}
     #title[hidden]{display:none}#title.go{opacity:0;pointer-events:none}
     #title h1{margin:0;font-size:clamp(44px,13vmin,120px);font-weight:900;letter-spacing:-.02em;line-height:1;color:#fff8e6;text-shadow:0 .03em 0 #c98a3c,0 .06em 0 #8a5426,0 .1em .22em rgba(20,30,50,.55)}
     #title p{margin:0;font-size:clamp(16px,3.6vmin,28px);font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.6);animation:breathe 1.6s infinite alternate ease-in-out}@keyframes breathe{to{opacity:.45}}
@@ -133,7 +134,7 @@
     #cross::after{content:'';position:absolute;left:9px;top:9px;width:4px;height:4px;border-radius:50%;background:#fff}
     #hurt{position:fixed;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(200,30,20,.6));pointer-events:none}
     #dead{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;box-sizing:border-box;padding:0 16px calc(76px + var(--b));text-align:center;word-break:keep-all;background:radial-gradient(ellipse at center,rgba(60,10,10,0) 40%,rgba(60,10,10,.6));color:#fff;font-size:24px;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.8);pointer-events:none}#dead span{font-size:15px;font-weight:600}#dead #tip{padding:7px 14px;border-radius:99px;background:var(--glass);text-shadow:none}#dead[hidden]{display:none}body:has(#dead:not([hidden])) :is(#pad,#buttons,#skills){opacity:0} /* 쓰러져 있는 동안은 조작을 숨긴다 */
-    @media(max-height:480px){#dead{padding-bottom:calc(60px + var(--b));gap:4px;font-size:20px}#dead span{font-size:14px}}
+    @media (max-height:480px) and (orientation:landscape),(max-width:480px) and (orientation:portrait) and (pointer:coarse){#dead{padding-bottom:calc(60px + var(--b));gap:4px;font-size:20px}#dead span{font-size:14px}}
     /* 핸드폰 PvP 버튼: E·점프·막기 / 구르기·공격 */
     #buttons .fight{display:none;font-size:14px}
     body.arena #buttons{grid-template-columns:repeat(3,60px)}
@@ -142,14 +143,14 @@
     body.arena #buttons [data-code=KeyE]{grid-area:1/1}body.arena #buttons [data-code=Space]{grid-area:1/2}body.arena #buttons [data-code=KeyQ]{grid-area:1/3}body.arena #buttons [data-code^=Shift]{grid-area:2/2}body.bow #buttons [data-code=KeyQ]{visibility:hidden}body.bow #cdGuard{display:none}
     body.arena #buttons [data-code=Attack]{grid-area:2/3;width:72px;height:72px;margin:-8px 0 0 -8px;background:#e8803a}
     @media(pointer:coarse){#help,#slots{display:none}#set,#log,#pack,#hud #full{padding:9px 15px;font-size:13px}}
-    @media(max-height:350px){#shop .page{font-size:15px;line-height:1.5}#shop .page p{margin:0 0 7px}#shop .page .next{font-size:14px;padding-top:7px}}
-    @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:62px}}
-    @media(max-height:480px) and (pointer:coarse){#bar{--w:min(320px,100vw - 460px);width:var(--w);margin-left:calc(var(--w) / -2)}} /* 오른쪽 버튼을 덮지 않게 */
+    @media (max-height:350px) and (orientation:landscape),(max-width:350px) and (orientation:portrait) and (pointer:coarse){#shop .page{font-size:15px;line-height:1.5}#shop .page p{margin:0 0 7px}#shop .page .next{font-size:14px;padding-top:7px}}
+    @media (max-height:480px) and (orientation:landscape),(max-width:480px) and (orientation:portrait) and (pointer:coarse){#hint{font-size:14px;padding:7px 14px}#bar{bottom:62px}}
+    @media (max-height:480px) and (pointer:coarse),(max-width:480px) and (pointer:coarse){#bar{--w:min(320px,max(100vw,100vh) - 460px);width:var(--w);margin-left:calc(var(--w) / -2)}} /* 오른쪽 버튼을 덮지 않게 */
     /* 큰 모니터(QHD·4K)에서는 글자와 창을 함께 키운다. 이름표·피해 숫자는 자리를 코드가 정하므로 글자만 키운다 */
     @media(min-width:2200px) and (min-height:1100px){:is(#hud,#status,#hp,#skills,#chance,#feed,#dead,#shop,#bar,#cross,#pull){zoom:1.4}.tag{font-size:17px}.tag i{font-size:14px}.tag span{width:78px;height:8px}.tag.go,#lost{font-size:18px}.dmg{font-size:28px}.dmg.crit,.dmg.head{font-size:38px}}
     @media(min-width:3300px) and (min-height:1700px){:is(#hud,#status,#hp,#skills,#chance,#feed,#dead,#shop,#bar,#cross,#pull){zoom:2}.tag{font-size:24px}.tag i{font-size:20px}.tag span{width:112px;height:12px}.tag.go,#lost{font-size:26px}.dmg{font-size:40px}.dmg.crit,.dmg.head{font-size:54px}}
-    @media(max-width:1000px){.arena #log,.arena #pack,.arena #hud #full,.arena #help{display:none}}
-    @media(max-width:620px){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #hint{max-width:236px}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 체력·구르기·막기 표시와 겹치지 않게 */
+    @media (max-width:1000px) and (orientation:landscape),(max-width:1000px) and (pointer:fine),(max-height:1000px) and (orientation:portrait){.arena #log,.arena #pack,.arena #hud #full,.arena #help{display:none}}
+    @media (max-width:620px) and (orientation:landscape),(max-width:620px) and (pointer:fine),(max-height:620px) and (orientation:portrait){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #hint{max-width:236px}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 체력·구르기·막기 표시와 겹치지 않게 */
   </style>
 </head>
 <body>
