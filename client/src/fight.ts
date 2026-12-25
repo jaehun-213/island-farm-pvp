@@ -149,6 +149,15 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     w.packs = [];
   };
 
+  // 화살·불꽃·꾸러미를 처음 그릴 때는 그래픽 준비로 화면이 순간 끊긴다. 결투장에 닿아 화면이 어두운 동안 땅속에서 한 번 그려 둔다
+  let warm: THREE.Group | null = null, warmed = 0;
+  const warmUp = () => {
+    warm = new THREE.Group().add(arrowModel(), sackModel(true), new THREE.Sprite(sparks[0].m.material));
+    warm.traverse((o) => ((o.frustumCulled = false), (o.castShadow = o instanceof THREE.Mesh && !o.material.transparent)));
+    warm.position.set(me.x, -30, me.z);
+    scene.add(warm);
+  };
+
   // 장소가 바뀔 때: PvP 섬이면 사람 수(지금은 나 1명)에 맞춰 봇을 채운다
   const setPlace = (mode: Mode | null, at: { x: number; z: number }[] = [], packAt: { x: number; z: number }[] = []) => {
     clear();
@@ -164,6 +173,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       w.packs = packs.map((k) => k.p);
     }
     if (mode) for (let k = 0; k < botCount(1); k++) addBot(mode, k);
+    if (mode && !warmed) warmUp();
   };
   const setGear = (g: { attack: number; defense: number; weapon: string; armor: number }) =>
     Object.assign(me, { attack: g.attack, defense: g.defense, weapon: g.weapon as Weapon, armor: g.armor });
@@ -310,6 +320,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       k.look.children[0].position.y = 0.12 + Math.sin(time * 2.4 + k.p.x) * 0.06;
       k.look.children[0].rotation.y = time * 0.9;
     }
+    if (warm && warmed++) discard(warm), (warm = null);
     // 화살
     while (arrows.length < w.arrows.length) { const a = arrowModel(); a.castShadow = true; scene.add(a); arrows.push(a); }
     arrows.forEach((m, k) => {
