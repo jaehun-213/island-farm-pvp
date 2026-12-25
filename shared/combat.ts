@@ -85,12 +85,12 @@ const toBody = (r: Ray, f: Fighter): { d: number; head: boolean } => {
 export const toWall = (r: Ray, blocks: Block[], most: number) => {
   let best = r.dy < 0 ? Math.min(most, -r.y / r.dy) : most;
   for (const k of blocks) {
-    let t = Infinity;
+    let t = Infinity, end = -Infinity; // 들어가는 곳, 나오는 곳
     if (k.r !== undefined) {
       const [ox, oz] = [r.x - k.x, r.z - k.z], a = r.dx * r.dx + r.dz * r.dz, b = ox * r.dx + oz * r.dz, c = ox * ox + oz * oz - k.r * k.r, q = b * b - a * c;
-      if (a > 1e-9 && q >= 0) t = (-b - Math.sqrt(q)) / a;
+      if (a > 1e-9 && q >= 0) [t, end] = [(-b - Math.sqrt(q)) / a, (-b + Math.sqrt(q)) / a];
       if (k.h && t < best) { // 바위는 위로 갈수록 어깨가 둥글다. 둥근 몸에 닿을 때까지 조금씩 나아간다
-        const end = Math.min(best, (-b + Math.sqrt(q)) / a);
+        end = Math.min(best, end);
         while (t < end && (Math.hypot(ox + r.dx * t, oz + r.dz * t) / (k.r * C.rock.wide)) ** C.rock.round + (Math.max(0, r.y + r.dy * t) / k.h) ** C.rock.round > 1) t += 0.05;
         if (t >= end) continue;
       }
@@ -100,9 +100,10 @@ export const toWall = (r: Ray, blocks: Block[], most: number) => {
         const [u, v] = [(lo - p) / (d || 1e-9), (hi - p) / (d || 1e-9)];
         [t0, t1] = [Math.max(t0, Math.min(u, v)), Math.min(t1, Math.max(u, v))];
       }
-      if (t0 <= t1) t = t0;
+      if (t0 <= t1) [t, end] = [t0, t1];
     }
-    if (t > 0 && t < best && r.y + r.dy * t < C.wallHeight) best = t;
+    if (!k.h && r.y + r.dy * t >= C.wallHeight) t = r.dy < 0 ? (C.wallHeight - r.y) / r.dy : Infinity; // 벽보다 높이서 내려오는 총알은 윗면에 닿는다
+    if (t > 0 && t < best && (k.h || t <= end)) best = t;
   }
   return best;
 };

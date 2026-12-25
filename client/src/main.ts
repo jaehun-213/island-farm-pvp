@@ -1311,7 +1311,7 @@ const press = (code: string) => {
   if (code === 'KeyE' && drop) return takeDrop(drop);
   if (code === 'KeyE' && dock === explorer) return openShop(true, 'lands');
   if (code === 'KeyE' && dock && !canEnter(farm, dock.to)) return void ([message, messageLeft] = [ko.needHard, 3]);
-  if (code === 'KeyE' && dock) return sail(dock);
+  if (code === 'KeyE' && dock) return void (inFight() || sail(dock));
   if (code === 'KeyE' && door) return useDoor(door.id);
   if (code === 'KeyE' && nearSite()) return pressSite();
   if (code === 'KeyE' && nearMachine(tractor.root, autoCfg.tractor.range)) return ride(true);
@@ -1883,6 +1883,7 @@ const watched = (): { x: number; y: number; z: number } => {
 // 맞으면 때린 상대가 있는 쪽을 화면 가운데 둘레에 붉게 가리킨다(위 = 보는 쪽). 등 뒤에서 쏜 상대도 찾을 수 있다
 const fromEl = document.getElementById('from')!;
 let hitBy: ReturnType<typeof fight.fighter>, hitByLeft = 0;
+const inFight = () => isArena(place) && (fight.me.rest < 1.5 || hitByLeft > 0); // 쏘거나 맞는 동안
 const showHitFrom = (dt: number) => {
   hitByLeft = Math.max(0, hitByLeft - dt);
   fromEl.hidden = !hitBy || !hitByLeft || !isArena(place) || !fight.me.alive;
@@ -1893,8 +1894,9 @@ const showHitFrom = (dt: number) => {
 };
 const [skillsEl, reloadEl, shieldEl, markEl, scopeEl, ammoEl] = ['skills', 'pull', 'shield', 'mark', 'scope', 'ammo'].map((id) => document.getElementById(id)!);
 let markLeft = 0;
-const cooldown = (id: string, k: number) => {
-  const e = document.getElementById(id)!, v = Math.max(0, Math.min(1, k));
+const rollEl = document.querySelector<HTMLElement>(isTouch ? '#buttons [data-code=ShiftLeft]' : '#cdRoll')!; // 핸드폰은 구르기 버튼이 차오른다
+const cooldown = (e: HTMLElement, k: number) => {
+  const v = Math.max(0, Math.min(1, k));
   e.style.setProperty('--k', `${v * 100}%`);
   e.classList.toggle('wait', v < 1);
 };
@@ -1976,7 +1978,7 @@ renderer.setAnimationLoop((t) => {
   }
   if (!me.alive) {
     deadEl.hidden = false;
-    setText('rise', `${ko.down} · ${fight.left()}${ko.rise}`);
+    setText('rise', `${fight.left()}${ko.rise}`);
     if (fight.rise()) {
       [mySlot, zoomOn] = [0, false];
       play('stand');
@@ -2011,7 +2013,7 @@ renderer.setAnimationLoop((t) => {
   hpEl.hidden = skillsEl.hidden = !isArena(place);
   shieldEl.hidden = !(fighting && me.shield > 0);
   setText('shield', `${ko.safe} ${Math.ceil(me.shield)}${ko.sec}`);
-  cooldown('cdRoll', 1 - me.rollCool / C.roll.cooldown);
+  cooldown(rollEl, 1 - me.rollCool / C.roll.cooldown);
   hpEl.style.setProperty('--hp', `${me.hp}%`);
   hpEl.classList.toggle('half', me.hp < 56);
   hpEl.classList.toggle('low', me.hp <= 30);
@@ -2222,7 +2224,7 @@ renderer.setAnimationLoop((t) => {
     : castSpot() ? ko.hintFish
     : isTouch && isArena(place) && fightTip > 0 ? ko.touchHint : '';
   // 쏘거나 맞는 동안은 배 타기 안내와 버튼을 치운다(재장전 바로 옆이라 잘못 누른다). 핸드폰은 버튼에 적혀 있어 글은 늘 뺀다. 짐을 두고 떠나면 잃는다는 말은 늘 보인다
-  const busy = isArena(place) && (fight.me.rest < 1.5 || hitByLeft > 0), calmDock = !(isArena(place) && nearDock() && !mine && (isTouch || busy));
+  const busy = inFight(), calmDock = !(isArena(place) && nearDock() && !mine && (isTouch || busy));
   const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting) : pack ? `${ko.pick} · ${lootText(pack.loot)}` : messageLeft > 0 ? message : calmDock ? around : '';
   // 핸드폰 버튼: E에는 지금 할 일을 적고, 할 수 없는 버튼은 흐리게
   const todo = /E: ([^·→\d\n(]+)/.exec(pack ? ko.pick : around)?.[1].trim() ?? '';
