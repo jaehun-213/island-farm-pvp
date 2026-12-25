@@ -780,7 +780,8 @@ const row = (label: string, button: string, ok: boolean, act: () => unknown, ...
   }
   return div;
 };
-const bagEl = document.getElementById('bag')!;
+const bagEl = document.getElementById('bag')!, moneyEl = document.getElementById('money')!;
+let moneyShown = farm.money;
 let bagShown = '';
 const icon = (id: string) => `<svg viewBox="0 0 32 32" aria-hidden="true">${itemIcon[id]}</svg>`;
 // 작물·물고기 줄은 앞에 그림을 붙인다
@@ -1068,7 +1069,7 @@ logEl.textContent = ko.storyShort;
 logEl.onclick = () => { logEl.blur(); logEl.classList.remove('new'); if (!voyage && !growing) openShop(true, 'log'); };
 // 새 쪽이 열릴 때가 됐는지 본다. 다른 일을 하는 중에는 기다린다
 const storyStep = (real: number) => {
-  if ((storyIn -= real) > 0 || ready < 1 || !shopEl.hidden || growing || voyage || fishing || !fight.me.alive) return;
+  if ((storyIn -= real) > 0 || ready < 1 || title || !shopEl.hidden || growing || voyage || fishing || !fight.me.alive) return;
   storyIn = cfg.story.gap;
   const id = nextPage(farm, place, Date.now());
   if (!id) return;
@@ -1182,11 +1183,14 @@ const dust = (i: number) => {
 };
 const keys = new Set<string>();
 // 다 자란 칸 하나를 거둔다
+let reaps = 0, reapAt = 0; // 이어서 거둔 횟수
 const reap = (i: number) => {
   const got = harvest(farm, i, Date.now(), here, Math.random());
   if (got) {
     save();
-    sound.harvest();
+    reaps = performance.now() - reapAt < 1200 ? Math.min(reaps + 1, 10) : 0;
+    reapAt = performance.now();
+    sound.harvest(reaps);
     const crop = field().tiles[i]!.crop;
     did('harvest');
     if (crop === 'iceflower') did('iceflower');
@@ -1264,6 +1268,7 @@ addEventListener('keydown', (e) => {
     return renderShop();
   }
   if (e.code === 'Tab') e.preventDefault(); // 단추 사이를 옮겨 다니지 않고 가방을 연다
+  if (title) return void (e.ctrlKey || e.altKey || e.metaKey || /^F\d/.test(e.code) || begin());
   const code = actionOf(options.keys, e.code);
   if (!code) return;
   keys.add(code);
@@ -1485,6 +1490,26 @@ const lineup = asked === 'skins' ? skinIds.map((id, i) => {
   : [];
 
 const loadEl = document.getElementById('loading')!;
+// 타이틀: 섬을 멀리서 보여 주다가 누르면 카메라가 캐릭터에게 다가간다. 새로고침이나 저절로 다시 열릴 때는 건너뛴다
+const titleEl = document.getElementById('title')!;
+let title = !trying && !location.search.includes('lineup') && localStorage.getItem('island-title') !== 'off' && !sessionStorage.getItem('island-started');
+let titleK = +title;
+titleEl.hidden = !title;
+titleEl.querySelector('p')!.textContent = isTouch ? ko.startTouch : ko.start;
+document.body.classList.toggle('title', title);
+const begin = () => {
+  if (!title || ready < 1) return;
+  title = false;
+  sessionStorage.setItem('island-started', '1');
+  titleEl.classList.add('go');
+  document.body.classList.remove('title');
+  showHelp();
+  storyIn = cfg.title.seconds + cfg.story.wait;
+};
+titleEl.onclick = () => {
+  begin();
+  if (!isTouch) canvas.requestPointerLock()?.catch?.(() => {}); // 누른 김에 마우스로 둘러보게
+};
 const loadBar = document.getElementById('loadbar')!;
 let ready = 0, walked = 0, sprayIn = 1, smokeIn = 0;
 // 시점 돌리기: PC는 화면을 한 번 누르면 마우스가 잠겨 움직이기만 해도 돈다(Esc로 풀림). 핸드폰은 빈 화면 끌기. 방향키(←→↑↓). 휠이나 두 손가락으로 거리 조절
@@ -1809,10 +1834,10 @@ renderer.setAnimationLoop((t) => {
   if (ready < 1) {
     ready = sky.bakeStep();
     loadBar.style.width = `${ready * 100}%`;
-    if (ready === 1) loadEl.classList.add('done'), showHelp();
+    if (ready === 1) loadEl.classList.add('done'), title || showHelp();
   }
   const sailing = sailStep(dt);
-  const move = shopEl.hidden && !growing && !voyage ? 1 : 0;
+  const move = shopEl.hidden && !growing && !voyage && !title ? 1 : 0;
   const held = (code: string) => +keys.has(code);
   if (move) rotateView((held('ArrowRight') - held('ArrowLeft')) * cfg.camera.keySpeed * dt, (held('ArrowUp') - held('ArrowDown')) * cfg.camera.keySpeed * 0.5 * dt);
   if (!fishing) seaYaw = null;
@@ -1828,7 +1853,7 @@ renderer.setAnimationLoop((t) => {
   const me = fight.me, fighting = isArena(place) && move > 0 && me.alive;
   const aiming = fighting && me.weapon === 'bow' && keys.has('Mouse2');
   // 1인칭: 낚시·자랑·배·쓰러짐·땅 넓히기는 몸이 보여야 해서 잠깐 뒤에서 본다
-  const inside = options.first && !fishing && proud <= 0 && !voyage && !growing && !riding && me.alive;
+  const inside = options.first && !titleK && !fishing && proud <= 0 && !voyage && !growing && !riding && me.alive;
   const cross = aiming || (inside && fighting && me.weapon === 'bow' && !isTouch);
   const attack = fighting && (keys.has('Mouse0') || keys.has('Attack'));
   if (input.x || input.z) fishing = null, proud = 0;
@@ -1971,6 +1996,12 @@ renderer.setAnimationLoop((t) => {
     camera.position.lerp(back, show);
     camera.lookAt(hitAt.copy(pivot).multiplyScalar(1 - show));
   } else camera.lookAt(pivot);
+  titleK = Math.max(0, titleK - (title ? 0 : real / cfg.title.seconds));
+  if (titleK) {
+    const T = cfg.title, a = T.yaw + Math.sin(time * T.sway) * T.swing, r = n * T.near + T.far;
+    camera.position.lerp(hitAt.set(Math.sin(a) * r, T.height, Math.cos(a) * r), THREE.MathUtils.smoothstep(titleK, 0, 1));
+    camera.lookAt(hitAt.copy(pivot).lerp(from.set(0, T.look, 0), THREE.MathUtils.smoothstep(titleK, 0, 1)));
+  }
   if (eye) {
     // 눈높이로 다가간다. 보는 쪽은 그대로다
     const p = pose(), dip = p.act === 'roll' ? Math.sin(p.at * Math.PI) * E.dip : 0;
@@ -2082,10 +2113,13 @@ renderer.setAnimationLoop((t) => {
   const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0);
   const bagKey = JSON.stringify(bag);
   if (bagKey !== bagShown) {
+    const had = Object.fromEntries(JSON.parse(bagShown || '[]')); // 방금 늘어난 것은 톡 튄다
     bagShown = bagKey;
     bagEl.setAttribute('aria-label', bag.length ? `${ko.bag} ${bag.map(([id, c]) => `${names[id]} ${c}`).join(' · ')}` : '');
-    bagEl.innerHTML = bag.map(([id, c]) => `<span>${icon(id)}${c}</span>`).join('');
+    bagEl.innerHTML = bag.map(([id, c]) => `<span${c > (had[id] ?? 0) ? ' class="up"' : ''}>${icon(id)}${c}</span>`).join('');
   }
+  if (farm.money > moneyShown) moneyEl.classList.remove('up'), void moneyEl.offsetWidth, moneyEl.classList.add('up');
+  moneyShown = farm.money;
   setText('money', `${ko.money} ${farm.money.toLocaleString()}${ko.won}`);
   setText('seed', `${ko.seed} ${ko.crops[seed]} ${farm.seeds[seed] ?? 0}${ko.count}`);
   setText('hint', shopEl.hidden ? keyText(hint) : '');
