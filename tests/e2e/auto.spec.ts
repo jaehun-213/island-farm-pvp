@@ -28,6 +28,9 @@ test('트랙터를 타고 지나가면 세 줄을 거두고, 자동 수확기는
   expect(await farm()).toEqual({ money: 2.5e6, tractor: true, barn: {}, wheat: 99 });
   await page.keyboard.press('KeyE');
 
+  // 바닷가 창고 앞에서도 꺼낼 수 있다
+  await stand(-1, -9);
+  await expect(page.locator('#hint')).toContainText('0/500');
   // 다 자란 밭을 오른쪽으로 한 번 가로지른다
   await page.evaluate(() => { const g = (window as any).game; g.farm.tiles.forEach((t: any) => (t.plantedAt = 0)); g.turn.yaw = -Math.PI / 2; });
   await stand(-9, 3);
