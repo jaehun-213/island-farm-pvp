@@ -308,6 +308,7 @@
   "goalFor": "뱃길에 쓸",
   "goalFlower": "수확하기",
   "goalBuy": "장만하기",
+  "goalFill": "채우기",
   "goalReady": { "open": "탐험선에서", "expand": "가판대에서", "tractor": "상점에서", "harvester": "상점에서", "dig": "그 땅에서 시작", "digHere": "섬 오른쪽 구석에서" },
   "landMax": "최고 단계",
   "now": "지금",

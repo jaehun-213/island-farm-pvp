@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import L from '../data/lands.json';
 import { buyHarvester, buyTractor } from './auto';
 import { expand, newFarm } from './farm';
+import { dexIds } from './fish';
 import { goalOf } from './goal';
 import { landIds, openLand, startDig } from './lands';
 
@@ -34,5 +35,8 @@ test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝�
   expect(buyTractor(f)).toBe(true);
   expect(goalOf(f, now)?.kind).toBe('harvester');
   expect(buyHarvester(f, now)).toBe(true);
+  f.caught = { goldfish: 1, carp: 3 };
+  expect(goalOf(f, now)).toMatchObject({ kind: 'dex', n: 17, have: 2 });
+  for (const id of dexIds) f.caught[id] = 1;
   expect(goalOf(f, now)).toBeNull();
 });
