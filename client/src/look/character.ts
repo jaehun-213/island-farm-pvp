@@ -309,10 +309,14 @@ const hammerBits = (): Bit[] => [
   { g: cyl(0.014, 0.017, 0.42, 10), c: '#b98650', p: [0, 0.1, 0] }, { g: rbox(0.09, 0.09, 0.2, 0.012), c: '#7d868e', p: [0, 0.32, 0] },
 ];
 // 물고기: 내 섬 5종은 여기, 다른 땅 것은 data/fish.json의 색·크기·무늬로
+const fishShape = (id: string) => {
+  const own = localFish.find((f) => f.id === id);
+  return own ? [own.body, own.back, own.len, own.fat] as const : ({ minnow: ['#9fc3cf', '#5f8fa3', 0.15, 0.30], carp: ['#c9a25a', '#7d5a2c', 0.24, 0.46], bass: ['#7fa35a', '#3f6b43', 0.27, 0.44], salmon: ['#ff9a7a', '#7d8fa0', 0.33, 0.36], goldfish: ['#ffd24a', '#ff8a1f', 0.27, 0.56] } as Record<string, [string, string, number, number]>)[id] ?? ['#9fc3cf', '#5f8fa3', 0.2, 0.4] as const;
+};
+export const fishLength = (id: string) => fishShape(id)[2];
 export const fishModel = (id: string) => {
-  const own = localFish.find((f) => f.id === id), mark = own?.mark;
-  const k = own ? [own.body, own.back, own.len, own.fat] as const : ({ minnow: ['#9fc3cf', '#5f8fa3', 0.15, 0.30], carp: ['#c9a25a', '#7d5a2c', 0.24, 0.46], bass: ['#7fa35a', '#3f6b43', 0.27, 0.44], salmon: ['#ff9a7a', '#7d8fa0', 0.33, 0.36], goldfish: ['#ffd24a', '#ff8a1f', 0.27, 0.56] } as Record<string, [string, string, number, number]>)[id] ?? ['#9fc3cf', '#5f8fa3', 0.2, 0.4];
-  const [belly, back, len, fat] = [C(k[0]), C(k[1]), k[2] as number, k[3] as number];
+  const k = fishShape(id), mark = localFish.find((f) => f.id === id)?.mark;
+  const [belly, back, len, fat] = [C(k[0]), C(k[1]), k[2], k[3]];
   const g = new THREE.SphereGeometry(1, 28, 18);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), t = 1 - 0.55 * Math.max(0, -x) ** 1.4; p.setXYZ(i, x * len, p.getY(i) * len * fat * t, p.getZ(i) * len * fat * 0.5 * t); }
