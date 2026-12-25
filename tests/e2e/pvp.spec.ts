@@ -219,8 +219,11 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
   await page.evaluate(() => { const g = (window as any).game, d = g.docks()[0]; g.player.position.set(d.x, 0, d.z); });
   await expect(page.locator('#hint')).toContainText('지금 떠나면 떨어뜨린 짐을 잃어요', { timeout: 30_000 });
   await shift(-20);
-  await page.evaluate(({ x, z }) => { const f = (window as any).game.fight; Object.assign(f.bots()[1].f, { x, z }); }, at);
-  await expect(page.locator('#lost')).toContainText('내 짐 든');
+  // 앞에서 쓰러진 봇이면 되살아날 때까지 다시 놓는다(쓰러진 봇은 줍지 못한다)
+  await expect(async () => {
+    await page.evaluate(({ x, z }) => { const b = (window as any).game.fight.bots()[1]; b.brain.next = 1e9; Object.assign(b.f, { x, z }); }, at);
+    await expect(page.locator('#lost')).toContainText('내 짐 든', { timeout: 1000 });
+  }).toPass({ timeout: 25_000 });
   await page.evaluate(() => {
     const f = (window as any).game.fight, up = f.update;
     // 되살아난 봇은 생각이 새로 켜지므로 늘 멈춰 두고 멀리 띄워 놓는다
