@@ -8,7 +8,7 @@ export const actionOf = (keys: Keys, code: string) => {
   const key = code === 'ShiftRight' ? 'ShiftLeft' : code;
   return actions.find((a) => keyOf(keys, a) === key) ?? (actions.includes(key) ? '' : key);
 };
-// Esc·씨앗 숫자·방향키와 브라우저가 쓰는 키로는 바꿀 수 없다
+// Esc·씨앗과 무기 숫자·방향키와 브라우저가 쓰는 키로는 바꿀 수 없다
 export const canBind = (code: string) => !!code && !/^(Escape|Enter|Digit[1-3]|Arrow.*|F\d+|Meta.*|Alt.*|ContextMenu|Control.*)$/.test(code);
 // 이미 다른 일에 쓰는 키를 고르면 두 키를 서로 바꾼다
 export const rebind = (keys: Keys, action: string, code: string): Keys => {

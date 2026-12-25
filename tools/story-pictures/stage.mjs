@@ -7,7 +7,7 @@ const b = await chromium.launch();
 for (const id of names.length ? names : Object.keys(scenes)) {
   const s = scenes[id], c = await b.newContext({ viewport: { width: 80, height: 60 } }), p = await c.newPage();
   p.on('pageerror', (e) => console.log(id, e.message));
-  await p.addInitScript((s) => { localStorage.setItem('island-story', 'off'); const now = Date.now();
+  await p.addInitScript((s) => { localStorage.setItem('island-story', 'off'); localStorage.setItem('island-title', 'off'); localStorage.setItem('island-options', '{"duelFirst":false}'); const now = Date.now();
     const L = { home: 'wheat', desert: 'melon', volcano: 'pepper', polar: 'iceflower' }, f = s.farm ?? {};
     const t = (l) => Array.from({ length: f.n ?? 9 }, () => f.empty ? null : { crop: f.crop ?? L[l], plantedAt: now - (f.age ?? 1e8) });
     const F = (l) => ({ land: 0, tiles: t(l), readyAt: f.wild ? null : now - 1e6 });
@@ -22,7 +22,7 @@ for (const id of names.length ? names : Object.keys(scenes)) {
     for (const a of s.actors) {
       const o = ch.createPlayer(g.scene, a.opts ?? {}); o.root.position.set(...a.p); o.root.rotation.y = a.r ?? 0;
       if (a.act) o.play(a.act, a.fish ? g.fishModel(a.fish) : undefined);
-      let t = 3; for (let k = a.t ?? 1; k > 0; k -= 0.02) o.animate(0.02, t += 0.02, a.walk ?? 0, !!a.cast, false);
+      let t = 3; for (let k = a.t ?? 1; k > 0; k -= 0.02) o.animate(0.02, t += 0.02, a.walk ?? 0, !!a.cast, false, a.opts?.arms && !a.act ? { slot: 0, ads: 0, reload: -1, swing: -1, swap: 0, shot: 9, pitch: 0 } : undefined);
     }
     const look = Object.getPrototypeOf(Object.getPrototypeOf(g.camera)).lookAt;
     g.camera.lookAt = function () { this.fov = s.fov ?? 40; this.updateProjectionMatrix(); this.position.set(...s.cam); look.call(this, new V(...s.look)); };

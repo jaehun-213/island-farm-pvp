@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { shared } from './common';
 import { createMusic } from './music';
 import musicCfg from '../../../data/music.json';
+import weapons from '../../../data/weapons.json';
 
 // 알갱이 효과 한 묶음: 물보라, 흙먼지, 수확 반짝임. 자리를 돌려 쓴다
 type Puff = { at: THREE.Vector3; count: number; color: THREE.ColorRepresentation; size: number; speed: number; up: number; life: number; gravity: number; spread?: number };
@@ -177,18 +178,29 @@ export const createSound = () => {
     caught: (rare = false) => tone(rare ? [523, 659, 784, 1047, 1319, 1568, 2093] : [523, 659, 784, 1047], 0.09, rare ? 0.6 : 0.35),
     missed: () => tone([330, 247], 0.13, 0.25, 'sine'),
     coin: () => tone([988, 1319], 0.07, 0.3, 'square', 0.05),
-    // 전투: 휘두름, 활 시위, 맞음, 쓰러짐, 화살이 박힘
-    swing: () => hiss(900, 0.18, 0.22),
-    shoot: () => { tone([196, 147], 0.02, 0.16, 'sawtooth', 0.05); hiss(2400, 0.12, 0.12); },
-    hit: (big = false) => { hiss(500, 0.12, big ? 0.6 : 0.4); tone([big ? 110 : 150, 90], 0.03, 0.14, 'square', big ? 0.12 : 0.08); },
-    // 큰 베기 예고, 쳐냄(쇠가 부딪는 소리), 완벽한 회피, 반격·머리 맞힘, 회복
-    warn: () => tone([1760, 2093], 0.03, 0.16, 'triangle', 0.07),
-    parry: () => { tone([2349, 3136, 1568], 0.012, 0.42, 'square', 0.09); hiss(4200, 0.12, 0.4); },
-    dodge: () => { hiss(1800, 0.22, 0.2); tone([659, 988], 0.05, 0.2, 'sine', 0.1); },
-    crit: () => { tone([196, 98], 0.02, 0.22, 'sawtooth', 0.13); hiss(900, 0.16, 0.5); },
+    // 전투: 총마다 다른 발사음(터지는 소리 + 낮은 울림 + 메아리), 갈아 끼우기, 칼, 맞힘 표시음, 맞음. far는 나와의 거리(m)
+    gun: ({ crack, low, len, thump, vol, tail }: (typeof weapons.sounds)['rifle'], far = 0) => {
+      if (!ctx) return;
+      const t = ctx.currentTime, k = 1 / (1 + far * weapons.soundFar), dull = 1 / (1 + far * 0.05), wild = 0.94 + Math.random() * 0.12;
+      for (const [top, end, long, loud] of [[crack * dull, low, len, vol * k], [700, 180, tail, vol * k * 0.22]]) {
+        const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        s.buffer = noise; f.type = 'lowpass'; f.Q.value = 0.7;
+        f.frequency.setValueAtTime(top * wild, t); f.frequency.exponentialRampToValueAtTime(end, t + long);
+        g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0006, t + long);
+        s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 3, long + 0.05);
+      }
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(thump * wild, t); o.frequency.exponentialRampToValueAtTime(thump * 0.3, t + 0.1);
+      g.gain.setValueAtTime(vol * k * 0.9, t); g.gain.exponentialRampToValueAtTime(0.0006, t + 0.13);
+      o.connect(g).connect(out); o.start(t); o.stop(t + 0.15);
+    },
+    click: (hz = 2600) => { hiss(hz, 0.035, 0.3); tone([hz * 0.32], 0, 0.03, 'square', 0.03); },
+    knife: () => { hiss(3800, 0.11, 0.2); hiss(1300, 0.16, 0.16); },
+    whiz: () => hiss(5200, 0.09, 0.16),
+    mark: (head = false) => head ? tone([2093, 2794], 0.03, 0.11, 'square', 0.05) : tone([1319], 0, 0.05, 'square', 0.045),
+    hit: () => { hiss(420, 0.13, 0.6); tone([105, 70], 0.03, 0.15, 'square', 0.12); },
     heal: () => tone([523, 659, 784], 0.06, 0.28, 'sine', 0.13),
     streak: (n: number) => tone([523, 659, 784].map((f) => f * 2 ** (Math.min(n, 9) / 12)), 0.07, 0.34, 'triangle', 0.16), // 이어서 쓰러뜨릴수록 높아진다
     die: () => tone([392, 330, 262, 196], 0.13, 0.4, 'triangle', 0.16),
-    thud: () => hiss(300, 0.09, 0.18),
   };
 };

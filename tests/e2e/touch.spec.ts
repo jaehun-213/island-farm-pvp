@@ -209,7 +209,7 @@ test.describe('핸드폰', () => {
     await expect(page.locator('#shop')).toBeVisible();
     await page.evaluate(() => history.back());
     await expect(page.locator('#shop')).toBeHidden();
-    await page.locator('#buttons [data-code="Digit2"]').tap();
+    await page.locator('#buttons [data-code="Digit2"]:not(.arm)').tap();
     await page.evaluate(() => history.back());
     await expect(page.locator('#hint')).toContainText('한 번 더 누르면');
     expect(await page.evaluate(() => (window as any).game.ready())).toBeTruthy(); // 게임은 그대로 켜져 있다
