@@ -31,6 +31,7 @@ import { createFarIslands, createLand, homeDecor, type Shape } from './look/land
 import { biomeDecor, coverMaterial, farmBoats, mastModel, siteModel } from './look/biomes';
 import { itemIcon } from './look/icons';
 import { goalOf } from '../../shared/goal';
+import { deliver, nextOrders, ordersOf } from '../../shared/orders';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
@@ -161,7 +162,7 @@ const loadFarm = (): Farm => {
   }
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, skins: [], skin: null, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, orders: { slot: 0, done: [] }, skins: [], skin: null, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -1148,10 +1149,14 @@ const renderShop = () => {
   // 두 가지가 넘으면 한 번에 판다. 뱃길에 낼 물건은 남긴다
   const free = Object.keys(farm.inventory).filter((id) => farm.inventory[id] > 0 && !keepFor(id));
   if (free.length > 1) goods.unshift(pic('coin', row(`${ko.sellRest}\n= ${won(free.reduce((n, id) => n + farm.inventory[id] * sellPrice(id), 0))}`, ko.allMoney, true, () => free.forEach((id) => sellAll(farm, id)))));
+  // 주문: 다 모은 것은 맨 위에 두어 그냥 팔아 버리지 않게 하고, 나머지는 아래에 둔다
+  const orders = ordersOf(farm, Date.now()).map((o) => ({ ok: !o.done && (farm.inventory[o.id] ?? 0) >= o.n, div: pic(o.id, row(`${ko.order} ${names[o.id]} ${Math.min(o.n, o.done ? o.n : farm.inventory[o.id] ?? 0)}/${o.n}${ko.count}\n${won(o.pay)} (${ko.orderPlain} ${won(o.n * sellPrice(o.id))})`,
+    o.done ? ko.orderDone : ko.orderGive, !o.done && (farm.inventory[o.id] ?? 0) >= o.n, () => deliver(farm, o.id, Date.now()))) }));
+  goods.unshift(...orders.filter((o) => o.ok).map((o) => o.div));
   const empty = el('div', ko.nothingToSell);
   empty.className = 'empty';
   const cols = el('div',
-    el('section', el('h4', ko.sell), ...(goods.length ? goods : [empty])),
+    el('section', el('h4', ko.sell), ...(goods.length ? goods : [empty]), el('h4', `${ko.orders} · ${Math.ceil(nextOrders(Date.now()) / 60e3)}${ko.ordersNew}`), ...orders.filter((o) => !o.ok).map((o) => o.div)),
     el('section', el('h4', ko.buy),
       ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} ${won(crops[c].seedPrice)}\n${crops[c].growSeconds / 60}${ko.each} ${won(crops[c].sellPrice)} · ${farm.seeds[c] ?? 0}${ko.have}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
         [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)]))), // 한 번 넓힌 만큼 한꺼번에
