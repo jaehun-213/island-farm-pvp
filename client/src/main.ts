@@ -36,6 +36,7 @@ import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilM
 import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound } from './look/fx';
 import { type Armor, createPlayer, fishModel, type Look, type Weapon } from './look/character';
+import { actionOf, actions, keyed, keyName, keyOf, type Keys, rebind } from '../../shared/keys';
 import { createHands } from './look/hands';
 import { barnModel, tractorModel } from './look/machines';
 import { autoHarvest, barnCount, buyHarvester, buyTractor, canTractor, emptyBarn, nextAuto, underTractor } from '../../shared/auto';
@@ -372,7 +373,7 @@ const helpEl = document.getElementById('help')!;
 const helpFor = () => (isFarm(place) ? 'farm' : place === 'lobby' ? 'lobby' : 'arena');
 let helpBox: DOMRect | null = null; // 조작 안내가 보이는 동안 차지하는 자리(건물 이름이 비켜난다)
 const showHelp = () => {
-  helpEl.textContent = ko.help[helpFor()];
+  helpEl.textContent = keyText(ko.help[helpFor()]);
   helpEl.style.animation = 'none';
   void helpEl.offsetWidth; // 사라지는 동작을 처음부터 다시
   helpEl.style.animation = '';
@@ -767,6 +768,7 @@ let win: Win = 'shop';
 let relock = false; // 창을 열 때 마우스가 고정돼 있었으면 닫을 때 다시 고정한다
 const openShop = (open: boolean, kind: Win = win) => {
   win = kind;
+  asking = '';
   if (open) relock = locked() || (!shopEl.hidden && relock);
   shopEl.hidden = !open;
   document.body.classList.toggle('shopping', open);
@@ -778,7 +780,7 @@ const openShop = (open: boolean, kind: Win = win) => {
   } else if (relock) canvas.requestPointerLock()?.catch?.(() => {});
 };
 const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTMLElement[]]) => {
-  const close = el('button', ko.close);
+  const close = el('button', keyText(ko.close));
   close.onclick = () => openShop(false);
   const empty = el('div', ko.nothingHere);
   empty.className = 'empty';
@@ -820,7 +822,7 @@ const renderSkin = () => {
     };
     return el('div', skinPic(id ?? 'none'), el('b', id ? ko.skins[id] : ko.skinNone), el('small', id ? perkText(id) : ''), b);
   };
-  const close = el('button', ko.close), cards = el('div', card(null), ...skinIds.map(card)), at = shopEl.querySelector('.skins')?.scrollTop ?? 0;
+  const close = el('button', keyText(ko.close)), cards = el('div', card(null), ...skinIds.map(card)), at = shopEl.querySelector('.skins')?.scrollTop ?? 0;
   close.onclick = () => openShop(false);
   cards.className = 'skins';
   shopEl.replaceChildren(el('header', el('h3', `${ko.buildings.skin} · ${ko.money} ${won(farm.money)}`), close), cards);
@@ -897,6 +899,7 @@ const showGoal = (now: number) => {
   const g = goalOf(farm, now);
   const what = !g ? '' : g.kind === 'give' ? `${ko.places[g.land]} ${ko.goalFor} ${names[g.id!]}` : g.kind === 'dig' ? `${ko.places[g.land]} ${ko.dig[g.land as 'desert']}`
     : g.kind === 'clear' ? ko.clearing[g.land as 'desert'] : g.kind === 'flower' ? `${ko.crops.iceflower} ${ko.goalFlower}`
+    : g.kind === 'tractor' || g.kind === 'harvester' ? `${ko[g.kind]} ${ko.goalBuy}`
     : g.kind === 'open' ? `${ko.places[g.land]} ${ko.goalOpen}` : `${ko.places[g.land]} ${ko.goalExpand} ${g.stage}${ko.goalStage}`;
   const count = !g || g.kind === 'clear' || g.kind === 'flower' ? '' : g.have >= g.n ? ` · ${ko.goalReady[g.kind === 'dig' && g.land === place ? 'digHere' : g.kind as 'open']}`
     : ` ${g.have.toLocaleString()}/${g.n.toLocaleString()}${g.kind === 'give' ? ko.count : ko.won}`;
@@ -934,9 +937,9 @@ const showPage = (id: PageId) => {
 // 쪽마다 그 장면의 그림(tools/story-pictures로 게임 안에서 찍어 만든다)
 const picture = (id: PageId) => Object.assign(el('img'), { src: `./story/${id}.webp`, alt: '', draggable: false });
 const renderPage = () => {
-  const p = ko.story[pageOpen], ok = el('button', ko.goOn);
+  const p = ko.story[pageOpen], ok = el('button', keyText(ko.goOn));
   ok.onclick = () => openShop(false);
-  const next = el('p', p.next);
+  const next = el('p', keyText(p.next));
   next.className = 'next';
   const body = el('div', ...p.text.map((t) => el('p', t)), next);
   body.className = 'page';
@@ -946,7 +949,9 @@ const renderPage = () => {
 };
 // 설정: 고른 것은 이 기기에만 기억한다(진행 저장과 따로)
 const OPTION_KEY = 'island-options';
-const options = { look: 1, music: 1, effects: 1, buzz: true, fps: false, first: false };
+const options = { look: 1, music: 1, effects: 1, buzz: true, fps: false, first: false, keys: {} as Keys };
+let asking = ''; // 설정에서 새 키를 기다리는 동작
+const keyText = (text: string) => (isTouch ? text : keyed(options.keys, text)); // 글 속의 키 이름을 바꾼 키로
 try {
   const old = localStorage.getItem('island-sound'); // 예전 소리 버튼에서 고른 것을 이어받는다
   if (old === 'effects' || old === 'off') options.music = 0;
@@ -956,6 +961,9 @@ try {
 const useOptions = () => {
   sound.setVolume(options);
   fpsEl.hidden = !options.fps;
+  // PC는 구르기·막기 표시에 키 이름도 함께
+  setText('cdRoll', ko.roll + (isTouch ? '' : keyText(` Shift${options.keys.ShiftLeft || actionOf(options.keys, 'KeyC') !== 'KeyC' ? '' : '·C'}`)));
+  setText('cdGuard', ko.guard + (isTouch ? '' : keyText(' Q')));
 };
 useOptions();
 const changeOption = (to: Partial<typeof options>) => {
@@ -973,20 +981,20 @@ const renderSet = () => {
   full.querySelector('button')!.dataset.full = '1'; // 첫 터치 때 저절로 켜는 것과 겹치지 않게
   const version = el('div', `${ko.title} ${ko.version} ${__VERSION__}`);
   version.className = 'empty';
-  const help = el('div', ko.help[helpFor()]);
-  help.className = 'keys';
-  frame(ko.options, [ko.screen, [
+  const mouse = el('div', ko.mouse);
+  mouse.className = 'keys';
+  // 키 이름을 누르고 새 키를 누르면 바뀐다(이미 쓰는 키면 서로 바뀐다)
+  const keyRows = () => [mouse, ...actions.map((a) => row(ko.actions[a as 'KeyE'], asking === a ? ko.pressKey : keyName(keyOf(options.keys, a)), true, () => (asking = a))),
+    row(ko.keysReset, ko.reset, Object.keys(options.keys).length > 0, () => changeOption({ keys: {} }))];
+  const screen = [
     row(`${ko.graphics} ${ko.quality[view.level]}`, '−', levels.indexOf(view.level) > 0, () => view.change(-1), ['+', levels.indexOf(view.level) < levels.length - 1, () => view.change(1)]),
     row(`${ko.view} ${ko.views[+options.first]}`, ko.change, true, () => changeOption({ first: !options.first })),
     ruler(ko.lookSpeed, 'look', step, lookMax),
     ...(installed ? [] : [full]),
     toggle(ko.showFps, 'fps'),
-  ]], [ko.sound, [
-    ruler(ko.music, 'music', 0, 1),
-    ruler(ko.effects, 'effects', 0, 1),
-    ...(isTouch ? [toggle(ko.buzz, 'buzz')] : [el('h4', ko.keys), help]),
-    version,
-  ]]);
+  ], hearing = [ruler(ko.music, 'music', 0, 1), ruler(ko.effects, 'effects', 0, 1)];
+  if (isTouch) frame(ko.options, [ko.screen, screen], [ko.sound, [...hearing, toggle(ko.buzz, 'buzz'), version]]);
+  else frame(ko.options, [ko.screen, [...screen, el('h4', ko.sound), ...hearing, version]], [ko.keys, keyRows()]);
 };
 const setEl = document.getElementById('set')!;
 setEl.textContent = ko.options;
@@ -1095,7 +1103,7 @@ const renderShop = () => {
   if (win === 'bag') return renderBag();
   if (win === 'skin') return renderSkin();
   if (win === 'story') return renderPage();
-  const close = el('button', ko.close);
+  const close = el('button', keyText(ko.close));
   close.onclick = () => openShop(false);
   const next = fishCfg.rods[farm.rod + 1];
   const fd = field(), landCost = expandCost(here, fd.land);
@@ -1208,9 +1216,17 @@ const press = (code: string) => {
   }
 };
 addEventListener('keydown', (e) => {
+  if (asking && !shopEl.hidden && win === 'set') {
+    e.preventDefault();
+    if (e.code !== 'Escape') changeOption({ keys: rebind(options.keys, asking, e.code) });
+    asking = '';
+    return renderShop();
+  }
   if (e.code === 'Tab') e.preventDefault(); // 단추 사이를 옮겨 다니지 않고 가방을 연다
-  keys.add(e.code);
-  if (!e.repeat) press(e.code);
+  const code = actionOf(options.keys, e.code);
+  if (!code) return;
+  keys.add(code);
+  if (!e.repeat) press(code);
 });
 
 // 핸드폰: 왼쪽 아래 조이스틱(누른 곳에서 끄는 방향으로 이동), 오른쪽 아래 버튼
@@ -1334,7 +1350,7 @@ const fullLabel = () => {
 fullLabel();
 document.addEventListener('fullscreenchange', fullLabel);
 addEventListener('resize', fullLabel);
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keyup', (e) => keys.delete(actionOf(options.keys, e.code)));
 addEventListener('blur', () => keys.clear());
 const view = createView(renderer, scene, camera, (l) => {
   const q = look.quality[l];
@@ -1726,8 +1742,6 @@ const showHitFrom = (dt: number) => {
 };
 const [skillsEl, chanceEl, pullEl, shieldEl] = ['skills', 'chance', 'pull', 'shield'].map((id) => document.getElementById(id)!);
 chanceEl.textContent = ko.chance;
-document.getElementById('cdRoll')!.textContent = ko.roll + (isTouch ? '' : ' Shift·C'); // PC는 키 이름도 함께
-document.getElementById('cdGuard')!.textContent = ko.guard + (isTouch ? '' : ' Q');
 const cooldown = (id: string, k: number) => {
   const e = document.getElementById(id)!, v = Math.max(0, Math.min(1, k));
   e.style.setProperty('--k', `${v * 100}%`);
@@ -2027,7 +2041,7 @@ renderer.setAnimationLoop((t) => {
   }
   setText('money', `${ko.money} ${farm.money.toLocaleString()}${ko.won}`);
   setText('seed', `${ko.seed} ${ko.crops[seed]} ${farm.seeds[seed] ?? 0}${ko.count}`);
-  setText('hint', shopEl.hidden ? hint : '');
+  setText('hint', shopEl.hidden ? keyText(hint) : '');
   cropIds.forEach((c, k) => {
     const count = String(farm.seeds[c] ?? 0);
     for (const b of [slots[k], seedKeys[k]]) {

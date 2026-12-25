@@ -418,6 +418,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   const hairs = (keeper?.hair ?? fit?.hair)?.map((c) => C(c)) ?? [hairRoot, hairTip];
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
+  if (weapon !== 'bow') body.scale.x = -1; // 검은 오른손에 든다(활은 십자선에 가까운 손에 드는 모양 그대로)
   const group = (parent: THREE.Object3D, x: number, y: number, z: number) => {
     const g = new THREE.Group();
     g.position.set(x, y, z);

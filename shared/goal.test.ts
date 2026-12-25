@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import L from '../data/lands.json';
+import { buyHarvester, buyTractor } from './auto';
 import { expand, newFarm } from './farm';
 import { goalOf } from './goal';
 import { landIds, openLand, startDig } from './lands';
@@ -28,5 +29,10 @@ test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝�
   expect(seen.filter((s) => s === 'home:expand')).toHaveLength(3);
   expect(seen).toContain('volcano:give');
   f.story.deeds.push('iceflower');
+  f.money = 1e7;
+  expect(goalOf(f, now)?.kind).toBe('tractor');
+  expect(buyTractor(f)).toBe(true);
+  expect(goalOf(f, now)?.kind).toBe('harvester');
+  expect(buyHarvester(f, now)).toBe(true);
   expect(goalOf(f, now)).toBeNull();
 });
