@@ -1950,7 +1950,7 @@ renderer.setAnimationLoop((t) => {
   mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);
   animate(simDt, time, (input.x || input.z) && !riding && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming || (fighting && me.draw > 0));
   keepers.update(dt, time, player.position, camera.position);
-  critters.update(dt, player.position);
+  critters.update(dt, player.position, camera.position);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);

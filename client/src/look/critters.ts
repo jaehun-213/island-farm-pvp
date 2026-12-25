@@ -85,13 +85,14 @@ export const createCritters = (scene: THREE.Scene) => {
       all.push({ o, to: at, rest: any(0, K.rest[1]), walked: 0, face: any(0, 7), run: false });
     }
   };
-  const update = (dt: number, me: THREE.Vector3) => {
+  // 카메라에 다가와도 비킨다. 낚시할 때 카메라 앞을 막지 않는다
+  const update = (dt: number, me: THREE.Vector3, eye: THREE.Vector3) => {
     for (const a of all) {
-      const p = a.o.position, near = Math.hypot(me.x - p.x, me.z - p.z) < K.see;
+      const p = a.o.position, foe = [me, eye].find((q) => Math.hypot(q.x - p.x, q.z - p.z) < K.see), near = !!foe;
       let [dx, dz] = [a.to.x - p.x, a.to.z - p.z], left = Math.hypot(dx, dz);
       if (near && !a.run || left < 0.05 && (a.rest -= dt) <= 0) {
         a.run = near;
-        a.to = spot(p.x, p.z, near ? K.stray * 1.6 : K.stray, near ? me : undefined) ?? a.to;
+        a.to = spot(p.x, p.z, near ? K.stray * 1.6 : K.stray, foe) ?? a.to;
         a.rest = any(K.rest[0], K.rest[1]);
         [dx, dz] = [a.to.x - p.x, a.to.z - p.z], left = Math.hypot(dx, dz);
       }
