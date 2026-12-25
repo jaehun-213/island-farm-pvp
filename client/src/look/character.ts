@@ -10,6 +10,8 @@ import type { Outfit } from './skins';
 export type Armor = 0 | 1 | 2 | 3; // 없음, 표류물, 철, 바다 유물
 export type Weapon = 'none' | 'sword' | 'bow';
 export type Act = 'harvest' | 'plant' | 'plow' | 'hammer' | 'catch' | 'miss' | 'swing' | 'swing2' | 'heavy' | 'guard' | 'daze' | 'shoot' | 'hurt' | 'roll' | 'die' | 'stand';
+export type Look = { armor?: Armor; weapon?: Weapon; weaponTier?: Armor; outfit?: Outfit };
+export type Pose = { act: Act | null; at: number; draw: number; walk: number; phase: number };
 const FIGHT: Act[] = ['swing', 'swing2', 'heavy', 'guard', 'daze', 'shoot', 'hurt', 'roll', 'die'];
 export type V3 = [number, number, number];
 
@@ -63,14 +65,15 @@ const rimmed = (m: THREE.MeshStandardMaterial, power: number) => {
   m.customProgramCacheKey = () => `rim${power}${m.metalness}`;
   return m;
 };
-const cloth = rimmed(paint({ side: THREE.DoubleSide, roughness: 0.86 }), 0.9);
+export const cloth = rimmed(paint({ side: THREE.DoubleSide, roughness: 0.86 }), 0.9);
 const skinMat = rimmed(paint({ roughness: 0.62 }), 0.8);
 const hairMat = rimmed(paint({ roughness: 0.5 }), 1.1);
-const metal = rimmed(paint({ roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide }), 0.8);
+export const metal = rimmed(paint({ roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide }), 0.8);
 const glow = std({ color: '#7ff5e6', emissive: '#28d8c4', emissiveIntensity: 1.8, roughness: 0.25 });
 const eyeMat = std({ vertexColors: true, roughness: 0.18 });
 
-const skin = C('#f2b184'), linen = C('#f3e6cb'), leather = C('#7b4a2b'), dark = C('#4a2c1b'), brass = C('#e0a63c');
+export const skin = C('#f2b184'), linen = C('#f3e6cb'), leather = C('#7b4a2b');
+const dark = C('#4a2c1b'), brass = C('#e0a63c');
 const trouser = C('#3f6470'), boot = C('#5c3822');
 const hairRoot = C('#4a2a1a'), hairTip = C('#b9743a');
 
@@ -223,7 +226,7 @@ const armBits = (s: number, shirt: THREE.Color, hand: THREE.Color): Bit[] => [
 
 // ---- 장비 3등급: 같은 몸 위에 덧입힌다
 type Slot = { torso: Bit[]; torsoMetal: Bit[]; head: Bit[]; headMetal: Bit[]; arm: (s: number) => Bit[]; leg: (s: number) => Bit[]; gems: V3[] };
-const armorBits = (tier: Armor): Slot => {
+export const armorBits = (tier: Armor): Slot => {
   const none: Slot = { torso: [], torsoMetal: [], head: [], headMetal: [], arm: () => [], leg: () => [], gems: [] };
   const S: V3 = [1, 1, Z];
   const r = rng(tier * 13);
@@ -279,7 +282,7 @@ const armorBits = (tier: Armor): Slot => {
 };
 
 // 칼은 손에서 위로, 활은 세워서 쥔다
-const weaponMesh = (w: Weapon, tier: Armor) => {
+export const weaponMesh = (w: Weapon, tier: Armor) => {
   const g = new THREE.Group();
   const main = [C('#cfd6dc'), C('#cdb58c'), C('#e6edf3'), C('#59d8c8')][tier], trim = [brass, C('#6b4a2c'), C('#d9b066'), C('#ffc95c')][tier];
   if (w === 'sword') {
@@ -405,7 +408,8 @@ const createScarf = (color: THREE.ColorRepresentation, body: THREE.Object3D) => 
   return { meshes: tails.map((s) => s.mesh), update };
 };
 
-export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepresentation; armor?: Armor; weapon?: Weapon; weaponTier?: Armor; keeper?: { hair: string[]; vest: string[] }; outfit?: Outfit } = {}) => {
+const hollow = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.ColorRepresentation; keeper?: { hair: string[]; vest: string[] } } = {}) => {
   const color = opts.color ?? '#f0614c', armor = opts.armor ?? 0, weapon = opts.weapon ?? 'none';
   const gear = armorBits(armor), keeper = opts.keeper; // 로비 가게 주인: 등짐과 괭이 대신 망치, 머리와 조끼 색이 다르다
   // 스킨: 갑옷을 입은 모습에서는 옷·머리 색만 남고 모자와 등에 멘 것은 벗는다
@@ -500,6 +504,7 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
   const all = [root, ...scarf.meshes];
   all.forEach((o) => o.traverse((c) => c.layers.enable(1)));
 
+  let veiled = false;
   let phase = 0, walk = 0, cast = 0, tug = 0, draw = 0, act: Act | null = null, at = 0, blink = 2;
   const smooth = THREE.MathUtils.smoothstep;
   const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, hammer: 0.9, catch: 1.9, miss: 1.1, swing: 0.5, swing2: 0.46, heavy: 0.95, guard: 0.5, daze: 0.9, shoot: 0.45, hurt: 0.32, roll: 0.45, die: 0.7, stand: 0 };
@@ -509,9 +514,9 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
     if (a === 'hurt' && (act === 'roll' || act === 'daze')) return; // 구르거나 비틀거리는 중에는 움찔하지 않는다
     act = a === 'stand' ? null : a; at = 0;
     // 물고기는 가슴 앞에 안아 보이고, 작물은 머리 위로 든다
-    if (a === 'catch') prize.position.set(0, 0.90, 0.44); else prize.position.set(0, 1.9, 0.1);
+    if (a === 'catch') prize.position.set(0, 0.90, 0.44); else prize.position.set(0, ...(veiled ? [1.15, 0.8] : [1.9, 0.1]) as [number, number]);
     prize.clear();
-    if (item) { item.traverse((c) => c.layers.enable(1)); prize.add(item); }
+    if (item) { item.traverse((c) => (c.layers.enable(1), c.userData.shown = true)); prize.add(item); }
   };
   const animate = (dt: number, t: number, moving: number, fishing: boolean, biting = false, aiming = false) => {
     const ease = (v: number, to: number, k: number) => v + (to - v) * Math.min(1, dt * k);
@@ -618,5 +623,15 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
     mirrored = on;
     all.forEach((o) => o.traverse((c) => (on ? c.layers.enable(1) : c.layers.disable(1))));
   };
-  return { root, parts: all, animate, play, dispose, mirror };
+  // 1인칭: 몸은 화면에서만 지우고 그림자는 남긴다. 거둔 작물은 눈앞에 들어 보인다
+  const veil = (on: boolean) => {
+    if (!on && !veiled) return;
+    veiled = on;
+    all.forEach((o) => o.traverse((c) => {
+      if (!(c instanceof THREE.Mesh) || c.userData.shown) return;
+      if (on && c.material !== hollow) [c.userData.own, c.material] = [c.material, hollow];
+      else if (!on && c.material === hollow) c.material = c.userData.own;
+    }));
+  };
+  return { root, parts: all, animate, play, dispose, mirror, veil, pose: (): Pose => ({ act, at, draw, walk, phase }) };
 };
