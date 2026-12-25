@@ -52,6 +52,21 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     const box = (await sell.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(320);
     expect(box.x + box.width).toBeLessThanOrEqual(740);
+    // 가방: 대장간에 가지 않아도 갈아입는다. 결투장에서는 못 바꾼다
+    await page.getByRole('button', { name: '닫기' }).tap();
+    await page.locator('#pack').tap();
+    const gear = page.locator('#shop .row', { hasText: '검 2등급' });
+    await gear.getByRole('button', { name: '입기' }).tap();
+    expect(await page.evaluate(() => (window as any).game.farm.equip.weapon)).toBe('i1');
+    await gear.getByRole('button', { name: '벗기' }).tap();
+    await page.evaluate(() => (window as any).game.go('normal'));
+    await page.keyboard.press('Tab'); // 닫기
+    await expect(page.locator('#shop')).toBeHidden();
+    await page.keyboard.press('Tab');
+    await expect(gear.getByRole('button', { name: '입기' })).toBeDisabled();
+    await page.keyboard.press('Tab');
+    await page.evaluate(() => (window as any).game.go('lobby'));
+    await openAt(page, 'smith', '대장간');
     await sell.tap();
     const farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.money).toBe(4000);
