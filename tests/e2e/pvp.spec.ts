@@ -50,7 +50,9 @@ test.describe('핸드폰', () => {
     await expect(page.locator('.tag:not(.go)')).toHaveCount(5);
     await expect(page.locator('.tag i').first()).toHaveText('봇');
     await expect(page.locator('#hp')).toBeVisible();
+    await pin(page, 100); // 느린 검사 서버에서 자리를 재는 사이 봇이 나를 쓰러뜨리지 않게 세워 둔다
     // 전투 버튼이 가장 작은 가로 화면 안에 다 들어온다
+    await expect(page.locator('#buttons [data-code=KeyE]')).toBeVisible(); // 부두 앞이라 배 타기 단추가 보인다
     const boxes = [];
     for (const code of ['.arm[data-code=Digit1]', '.arm[data-code=Digit2]', '[data-code=Space]', '[data-code=ShiftLeft]', '[data-code=Aim]', '[data-code=Reload]', '[data-code=Attack]', '[data-code=KeyE]']) {
       const box = (await page.locator(`#buttons ${code}`).boundingBox())!;
