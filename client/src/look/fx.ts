@@ -169,6 +169,7 @@ export const createSound = () => {
     harvest: () => { hiss(2600, 0.14, 0.25); tone([523, 784], 0.07, 0.22); },
     plant: () => { hiss(700, 0.16, 0.35); tone([330], 0, 0.14, 'sine', 0.14); },
     step: () => hiss(places[at].step, 0.07, 0.05),
+    engine: (go: boolean) => { tone([go ? 74 : 58], 0, 0.09, 'sawtooth', 0.05); hiss(go ? 320 : 220, 0.07, 0.07); },
     cast: () => hiss(1700, 0.28, 0.14),
     splash: () => hiss(1100, 0.45, 0.32),
     bite: () => tone([880, 1175, 880, 1175], 0.08, 0.16, 'triangle', 0.14),

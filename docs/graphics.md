@@ -17,6 +17,7 @@
 | places.ts | 장소별 소품 배치: 로비(`lobbyDecor`), PvP 섬(`arenaDecor`). 자리는 shared/place.ts에서 받는다 |
 | character.ts | 주인공, 갑옷 3등급, 검·활, 스카프 흔들림, 동작, 물고기 5종 |
 | hands.ts | 1인칭에서 보이는 두 팔과 무기, 베기·막기·활 당기기 동작 |
+| machines.ts | 트랙터(바퀴·수확대가 돈다)와 자동 수확기 창고(풍차가 돌고 든 만큼 창에 차오른다) |
 | skins.ts | 스킨 6종의 옷 색·모자·등짐. 가게 그림은 tools/skin-pictures.mjs |
 | fx.ts | 알갱이 효과, 떠다니는 꽃가루, 소리(파도·바람·새소리 값은 data/music.json) |
 | music.ts | 배경 음악 연주(곡은 data/music.json) |
