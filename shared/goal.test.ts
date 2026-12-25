@@ -4,6 +4,7 @@ import { buyHarvester, buyTractor } from './auto';
 import { expand, newFarm } from './farm';
 import { dexIds } from './fish';
 import { goalOf } from './goal';
+import { buyItem } from './items';
 import { landIds, openLand, startDig } from './lands';
 
 test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝까지 이어지고, 시킨 대로 하면 반드시 다음으로 넘어간다', () => {
@@ -39,4 +40,20 @@ test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝�
   expect(goalOf(f, now)).toMatchObject({ kind: 'dex', n: 17, have: 2 });
   for (const id of dexIds) f.caught[id] = 1;
   expect(goalOf(f, now)).toBeNull();
+});
+
+test('첫 주무기 목표: 결투장에 다녀온 뒤 주무기가 없을 때만, 사면 원래 목표로 돌아간다. 보관함에 맡긴 것도 가진 것이다', () => {
+  const f = newFarm(0);
+  expect(goalOf(f, 0)?.kind).toBe('expand');
+  f.story.deeds.push('down');
+  expect(goalOf(f, 0)).toMatchObject({ kind: 'gun', n: 1000 });
+  f.money = 1000;
+  const it = buyItem(f, 'smg', 1)!;
+  expect(goalOf(f, 0)?.kind).toBe('expand');
+  f.items = [];
+  f.storage.items.push(it);
+  expect(goalOf(f, 0)?.kind).toBe('expand');
+  f.storage.items = [];
+  f.land = 3;
+  expect(goalOf(f, 0)?.kind).not.toBe('gun');
 });

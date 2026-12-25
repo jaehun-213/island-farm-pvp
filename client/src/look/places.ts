@@ -98,7 +98,9 @@ export const arenaDecor = (mode: PlaceId, ruins: Ruin[], dock: Dock, label: stri
     if (b.h) { // 총알을 막는 높이만큼 보이게
       const g = (o as THREE.Mesh).geometry;
       if (!g.boundingBox) g.computeBoundingBox();
-      o.scale.y = (b.h - o.position.y) / g.boundingBox!.max.y;
+      const { min, max } = g.boundingBox!;
+      o.scale.x = o.scale.z = b.r! / ((max.x - min.x + max.z - min.z) / 4);
+      o.scale.y = (b.h - o.position.y) / max.y;
     }
     blockers.push(o);
   });

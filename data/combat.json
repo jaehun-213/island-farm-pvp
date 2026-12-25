@@ -5,6 +5,7 @@
   "height": 1.8,
   "eye": 1.55,
   "wallHeight": 2.2,
+  "rock": { "wide": 0.95, "round": 3 },
   "body": { "radius": 0.3, "top": 1.32 },
   "head": { "y": 1.53, "radius": 0.23 },
   "slow": { "swing": 0.7, "ads": 0.6, "back": 0.75 },

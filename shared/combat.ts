@@ -2,7 +2,7 @@ import C from '../data/combat.json';
 import W from '../data/weapons.json';
 import items from '../data/items.json';
 import { damage, type Arm } from './items';
-import { inside, seeThrough, step } from './move';
+import { seeThrough, step } from './move';
 import type { Block } from './place';
 
 // 전투 한 판의 상태와 규칙. 사람도 봇도 같은 입력(Input)으로 움직이고, 맞았는지는 여기서만 판정한다(나중에 서버가 그대로 쓴다)
@@ -89,6 +89,11 @@ export const toWall = (r: Ray, blocks: Block[], most: number) => {
     if (k.r !== undefined) {
       const [ox, oz] = [r.x - k.x, r.z - k.z], a = r.dx * r.dx + r.dz * r.dz, b = ox * r.dx + oz * r.dz, c = ox * ox + oz * oz - k.r * k.r, q = b * b - a * c;
       if (a > 1e-9 && q >= 0) t = (-b - Math.sqrt(q)) / a;
+      if (k.h && t < best) { // 바위는 위로 갈수록 어깨가 둥글다. 둥근 몸에 닿을 때까지 조금씩 나아간다
+        const end = Math.min(best, (-b + Math.sqrt(q)) / a);
+        while (t < end && (Math.hypot(ox + r.dx * t, oz + r.dz * t) / (k.r * C.rock.wide)) ** C.rock.round + (Math.max(0, r.y + r.dy * t) / k.h) ** C.rock.round > 1) t += 0.05;
+        if (t >= end) continue;
+      }
     } else {
       let [t0, t1] = [-Infinity, Infinity];
       for (const [p, d, lo, hi] of [[r.x, r.dx, k.x - k.w!, k.x + k.w!], [r.z, r.dz, k.z - k.d!, k.z + k.d!]]) {
@@ -97,12 +102,7 @@ export const toWall = (r: Ray, blocks: Block[], most: number) => {
       }
       if (t0 <= t1) t = t0;
     }
-    const top = k.h ?? C.wallHeight;
-    if (r.dy < 0 && r.y + r.dy * t >= top) { // 낮은 바위 위로 들어와 윗면에 닿는 총알
-      t = (top - r.y) / r.dy;
-      if (!inside({ x: r.x + r.dx * t, z: r.z + r.dz * t }, [k])) continue;
-    }
-    if (t > 0 && t < best && r.y + r.dy * t < top + 1e-6) best = t;
+    if (t > 0 && t < best && r.y + r.dy * t < C.wallHeight) best = t;
   }
   return best;
 };
@@ -265,3 +265,5 @@ export const aimTo = (f: Fighter, p: { x: number; y: number; z: number }): [numb
 };
 export const headAt = (f: Fighter) => ({ x: f.x, y: f.y + (f.rolling > 0 ? C.roll.top * 0.6 : C.head.y), z: f.z });
 export const chestAt = (f: Fighter) => ({ x: f.x, y: f.y + (f.rolling > 0 ? C.roll.top * 0.5 : C.body.top * 0.78), z: f.z });
+// 낮은 바위 너머로 보이는 어깨
+export const neckAt = (f: Fighter) => ({ x: f.x, y: f.y + (f.rolling > 0 ? C.roll.top : C.body.top) * 0.95, z: f.z });

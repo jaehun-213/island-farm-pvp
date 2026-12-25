@@ -24,7 +24,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await page.goto('/?q=min');
     await openAt(page, 'smith', '대장간');
     const shop = page.locator('#shop');
-    for (const k of ['돌격소총', '기관단총', '산탄총', '저격총', '권총', '칼', '갑옷']) for (const t of [1, 2, 3]) await shop.locator('section').nth(1).locator('.row', { hasText: `${k} ${t}등급` }).getByRole('button').tap();
+    for (const k of ['돌격소총', '기관단총', '산탄총', '저격총', '권총', '칼', '갑옷']) for (const t of [1, 2, 3]) await shop.locator('.arms').getByRole('button', { name: `${k} ${t}등급`, exact: false }).first().tap();
     let farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.money).toBe(0);
     expect(farm.items).toHaveLength(21);
