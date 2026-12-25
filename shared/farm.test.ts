@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import crops from '../data/crops.json';
 import { cropsOf, fieldOf } from './lands';
-import { type CropId, expand, harvest, islandSize, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from './farm';
+import { type CropId, expand, fixClock, harvest, islandSize, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from './farm';
 
 test('시작하면 9칸 모두 밀이 심어져 있다', () => {
   const f = newFarm(0);
@@ -106,4 +106,17 @@ test('남은 시간: 밀은 심은 지 30초면 90초 남고, 다 자라면 0', 
   expect(secondsLeft(t, 30_000)).toBe(90);
   expect(secondsLeft(t, 200_000)).toBe(0);
   expect(secondsLeft(null, 0)).toBe(0);
+});
+
+test('시계를 되돌리면 앞날에 심은 작물과 개간은 지금부터 다시 센다', () => {
+  const year = 365 * 86400e3, f = newFarm(year);
+  f.fields.desert = { land: 0, tiles: [{ crop: 'date', plantedAt: year }], readyAt: year };
+  f.harvester = year;
+  f.pvp.deaths = [year / 1000];
+  fixClock(f, 0);
+  expect(stageOf(f.tiles[0], crops.wheat.growSeconds * 1000)).toBe(2);
+  expect(f.fields.desert).toEqual({ land: 0, tiles: [{ crop: 'date', plantedAt: 0 }], readyAt: 5 * 60e3 });
+  expect([f.harvester, f.pvp.deaths]).toEqual([0, []]);
+  const same = newFarm(5);
+  expect(fixClock(structuredClone(same), 10)).toEqual(same); // 평소에는 그대로
 });

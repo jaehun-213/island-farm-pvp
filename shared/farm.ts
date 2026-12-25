@@ -1,7 +1,7 @@
 import { perk, type SkinId } from './skins';
 import crops from '../data/crops.json';
 import farm from '../data/farm.json';
-import { type LandId, expandCost, fieldOf, isReady } from './lands';
+import { type LandId, expandCost, fieldOf, isReady, land, landIds } from './lands';
 import { newRecord, type Record as PvpRecord } from './pvp';
 
 export type CropId = keyof typeof crops;
@@ -44,6 +44,19 @@ export const newFarm = (now: number): Farm => ({
   pvp: newRecord(),
   tiles: Array.from({ length: farm.size * farm.size }, () => ({ crop: farm.startCrop as CropId, plantedAt: now })),
 });
+
+// 저장된 시각이 지금보다 뒤면(기기 시계를 되돌렸거나 시계가 다른 기기로 옮겼을 때) 지금으로 당긴다. 그냥 두면 그때까지 자라지도 열리지도 않는다
+export function fixClock(f: Farm, now: number) {
+  for (const id of landIds) {
+    const fd = fieldOf(f, id);
+    for (const t of fd?.tiles ?? []) if (t) t.plantedAt = Math.min(t.plantedAt, now);
+    if (fd?.readyAt) fd.readyAt = Math.min(fd.readyAt, now + (land(id).openSeconds ?? 0) * 1000);
+  }
+  if (f.harvester !== null) f.harvester = Math.min(f.harvester, now);
+  f.pvp.kills = f.pvp.kills.filter((k) => k.at <= now / 1000);
+  f.pvp.deaths = f.pvp.deaths.filter((t) => t <= now / 1000);
+  return f;
+}
 
 // 0 새싹, 1 자라는 중(절반 지남), 2 다 자람
 export function stageOf(tile: Tile, now: number) {

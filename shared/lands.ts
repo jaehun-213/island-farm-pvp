@@ -6,7 +6,7 @@ import type { CropId, Farm, Field } from './farm';
 // 땅(스테이지): 무인도 → 사막 → 화산섬 → 남극. 앞 땅을 다 넓히고 조건을 채워야 다음 땅을 연다
 export type LandId = keyof typeof L;
 type Land = { expandCosts: number[]; need?: { land: number; money: number; give: Record<string, number> }; dig?: number; openSeconds?: number; endless?: number };
-const land = (id: LandId) => L[id] as Land;
+export const land = (id: LandId) => L[id] as Land;
 export const landIds = Object.keys(L) as LandId[];
 export const isLand = (id: string): id is LandId => id in L;
 export const cropsOf = (id: LandId) => (Object.keys(crops) as CropId[]).filter((c) => crops[c].land === id);
