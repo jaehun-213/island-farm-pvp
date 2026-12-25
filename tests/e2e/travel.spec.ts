@@ -72,6 +72,5 @@ test('로비: 건물을 뚫고 지나가지 못하고, 상점 문 앞 E로 상�
   await expect(page.locator('#shop')).toBeVisible();
   await page.keyboard.press('KeyE');
   await page.evaluate(() => { const g = (window as any).game, d = g.doors().find((d: any) => d.id === 'skin'); g.player.position.set(d.x, 0, d.z); });
-  await page.keyboard.press('KeyE');
-  await expect(page.locator('#hint')).toHaveText('스킨샵 준비 중');
+  await expect(page.locator('#hint')).toHaveText('E: 스킨샵');
 });

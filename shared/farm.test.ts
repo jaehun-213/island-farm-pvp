@@ -21,9 +21,9 @@ test.each(Object.keys(crops) as CropId[])('%s: 심기→3단계 성장→수확�
   expect(f.seeds[crop]).toBe(0);
   expect(stageOf(fd.tiles[0], 0)).toBe(0);
   expect(stageOf(fd.tiles[0], grow * 0.6)).toBe(1);
-  expect(harvest(f, 0, grow * 0.9, at)).toBe(false);
+  expect(harvest(f, 0, grow * 0.9, at)).toBe(0);
   expect(stageOf(fd.tiles[0], grow)).toBe(2);
-  expect(harvest(f, 0, grow, at)).toBe(true);
+  expect(harvest(f, 0, grow, at)).toBe(1);
   expect(f.inventory[crop]).toBe(1);
   expect(fd.tiles[0]?.crop).toBe(crop);
   expect(stageOf(fd.tiles[0], grow)).toBe(0);

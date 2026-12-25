@@ -12,18 +12,18 @@ export const dexIds = Object.values(dex).flat().map((f) => f.id);
 export const dexFrom = (...bags: Record<string, number>[]) =>
   Object.fromEntries(dexIds.map((id) => [id, bags.reduce((n, b) => n + (b[id] ?? 0), 0)]).filter(([, n]) => n));
 
-// 낚싯대 단계별 확률표: 희귀 이상은 rareMul배, 나머지는 합이 100%가 되게 줄인다
-export function chances(rod = 0, land = 'home') {
-  const mul = fish.rods[rod].rareMul;
+// 낚싯대 단계별 확률표(luck은 스킨 덕): 희귀 이상은 rareMul배, 나머지는 합이 100%가 되게 줄인다
+export function chances(rod = 0, land = 'home', luck = 0) {
+  const mul = fish.rods[rod].rareMul * (1 + luck);
   const rare = fish.table.filter((f) => f.rare).reduce((s, f) => s + f.chance, 0);
   const commonScale = (100 - rare * mul) / (100 - rare);
   return fishTable(land).map((f) => ({ id: f.id, chance: f.chance * (f.rare ? mul : commonScale) }));
 }
 
 // r: 0 이상 1 미만 난수. 확률표 누적 합으로 물고기를 고른다
-export function rollFish(r: number, rod = 0, land = 'home') {
+export function rollFish(r: number, rod = 0, land = 'home', luck = 0) {
   let acc = 0;
-  const table = chances(rod, land);
+  const table = chances(rod, land, luck);
   for (const f of table) {
     acc += f.chance / 100;
     if (r < acc) return f.id;

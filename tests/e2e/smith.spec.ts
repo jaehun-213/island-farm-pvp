@@ -73,6 +73,31 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     expect(farm.items.map((i: any) => i.id)).toEqual(['i2']);
   });
 
+  test('스킨샵: 사면 바로 입고, 갑옷은 결투장에서만 보이고, 모든 버튼을 누를 수 있다', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => localStorage.getItem('island-farm') || localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
+      money: 2_000_000, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array.from({ length: 9 }, () => null),
+      items: [{ id: 'i2', kind: 'armor', tier: 2, slots: [null, null, null] }], equip: { armor: 'i2' },
+    } })));
+    await page.goto('/?q=min');
+    await openAt(page, 'skin', '스킨샵');
+    const shop = page.locator('#shop'), card = (name: string) => shop.locator('.skins > div', { hasText: name });
+    for (const b of await shop.locator('.skins button:enabled').all()) await b.tap({ trial: true });
+    await card('극지 탐험가').getByRole('button').tap();
+    await card('바다 해적').getByRole('button').tap();
+    await expect(card('바다 해적').getByRole('button')).toHaveText('착용 중');
+    let farm = await page.evaluate(() => (window as any).game.farm);
+    expect([farm.money, farm.skin, farm.skins]).toEqual([2_000_000 - 1_500_000 - 30_000, 'pirate', ['polar', 'pirate']]);
+    await page.reload(); // 스킨을 입은 저장도 그대로 열린다
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.locator('#pack').tap();
+    await shop.locator('.row', { hasText: '바다 해적' }).getByRole('button', { name: '벗기' }).tap();
+    farm = await page.evaluate(() => (window as any).game.farm);
+    expect(farm.skin).toBe(null);
+    expect(errors).toEqual([]);
+  });
+
   test('은행 보관함: 장비와 작물을 맡기고 찾는다', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
       money: 0, rod: 0, land: 0, seeds: {}, inventory: { wheat: 4 }, tiles: Array.from({ length: 9 }, () => null),
