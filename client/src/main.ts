@@ -1025,12 +1025,20 @@ const changeOption = (to: Partial<typeof options>) => {
 const openSet = () => { if (!voyage && !growing && ready >= 1) (carried = ''), openShop(true, 'set'); };
 // 진행을 담은 주소를 핸드폰은 공유 창으로, PC는 복사로 내보낸다
 let carried = '';
+// 앱 안에 든 웹 화면은 새 복사 기능을 막을 때가 있다. 글자를 골라 복사하는 옛 방식으로 한다
+const copyOld = (text: string) => {
+  const box = document.body.appendChild(Object.assign(el('textarea'), { value: text }));
+  box.select();
+  const ok = document.execCommand('copy');
+  box.remove();
+  if (!ok) throw new Error('copy');
+};
 const carry = async () => {
   save();
   try {
     const url = await saveLink();
     if (isTouch && navigator.share) return void await navigator.share({ url });
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(url).catch(() => copyOld(url));
     carried = ko.carry.copied;
   } catch (e) {
     if ((e as Error).name !== 'AbortError') carried = ko.carry.failed; // 공유 창을 그냥 닫은 것은 실패가 아니다
@@ -1589,7 +1597,7 @@ const dragEnd = (e: PointerEvent) => {
 };
 canvas.addEventListener('pointerup', dragEnd);
 canvas.addEventListener('pointercancel', dragEnd);
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   zoomBy(Math.exp(e.deltaY * 0.001));
