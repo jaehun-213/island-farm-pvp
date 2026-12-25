@@ -4,6 +4,7 @@
   "edge": 0.3,
   "barSpeed": 1.2,
   "zoneWidth": 0.2,
+  "goldWidth": 0.06,
   "messageSeconds": 2,
   "table": [
     {

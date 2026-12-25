@@ -674,25 +674,25 @@ const pressFish = () => {
   if (!('pos' in fishing)) return;
   if (fishing.pos >= fishing.zone && fishing.pos <= fishing.zone + fishCfg.zoneWidth) {
     splash(bobber.position);
-    const id = fishing.id;
+    const id = fishing.id, n = Math.abs(fishing.pos - fishing.zone - fishCfg.zoneWidth / 2) <= fishCfg.goldWidth / 2 ? 2 : 1; // 초록 칸 한가운데 금빛 줄이면 두 마리
     shadeK = 0;
-    farm.inventory[id] = (farm.inventory[id] ?? 0) + 1;
+    farm.inventory[id] = (farm.inventory[id] ?? 0) + n;
     const first = !farm.caught[id];
-    farm.caught[id] = (farm.caught[id] ?? 0) + 1;
+    farm.caught[id] = (farm.caught[id] ?? 0) + n;
     did('fish');
     save();
     const { price, rare } = fishTable(place).find((t) => t.id === id)!;
-    message = `${first ? ko.fishNew : rare ? ko.fishRare : ko.fishCaught} ${names[id]} (${won(price)})`;
+    message = `${first ? ko.fishNew : rare ? ko.fishRare : ko.fishCaught} ${names[id]}${n > 1 ? ` ${n}${ko.fishes}` : ''} (${won(price * n)})`;
     proud = cfg.camera.proud.seconds;
     sound.splash();
-    sound.caught(rare);
+    sound.caught(rare || n > 1);
     buzz('caught');
     const fish = fishModel(id);
     fish.scale.setScalar(1.15);
     player.rotation.y = turn.yaw; // 카메라를 보며 자랑한다
     play('catch', fish);
     puffs.burst({ at: bobber.position, count: 60, color: '#dff4ff', size: 0.07, speed: 1.3, up: 3.1, life: 0.9, gravity: 8 });
-    if (rare) puffs.burst({ at: tagAt.copy(player.position).setY(1.3), count: 40, color: '#ffd86b', size: 0.06, speed: 1.5, up: 2.2, life: 1.1, gravity: 4 });
+    if (rare || n > 1) puffs.burst({ at: tagAt.copy(player.position).setY(1.3), count: 40, color: '#ffd86b', size: 0.06, speed: 1.5, up: 2.2, life: 1.1, gravity: 4 });
   } else {
     message = ko.fishMissed;
     sound.missed();
@@ -2061,6 +2061,7 @@ renderer.setAnimationLoop((t) => {
     fishing.pos = Math.max(0, Math.min(1, fishing.pos));
     zoneEl.style.left = `${fishing.zone * 100}%`;
     zoneEl.style.width = `${fishCfg.zoneWidth * 100}%`;
+    zoneEl.style.setProperty('--gold', `${(fishCfg.goldWidth / fishCfg.zoneWidth) * 100}%`);
     markerEl.style.left = `${fishing.pos * 100}%`;
   }
   barEl.hidden = !(fishing && 'pos' in fishing);
