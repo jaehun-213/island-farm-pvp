@@ -87,6 +87,8 @@
     #title p{margin:0;font-size:clamp(16px,3.6vmin,28px);font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.6);animation:breathe 1.6s infinite alternate ease-in-out}@keyframes breathe{to{opacity:.45}}
     body.title :is(#touch,#dock,#hud,#money,#bag,#status){visibility:hidden}
     #loading{position:fixed;inset:0;padding:0 24px;word-break:keep-all;display:grid;place-content:center;gap:16px;text-align:center;color:#fff;background:linear-gradient(#3f7fb5,#9cc4d8 62%,#1e7f95 62%,#0f5670);font-size:26px;font-weight:800;pointer-events:none;transition:opacity .9s}
+    #carry{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0 24px;text-align:center;word-break:keep-all;color:#fff;background:linear-gradient(#3f7fb5,#0f5670);font-size:20px}
+    #carry[hidden]{display:none}#carry p{margin:0;font-size:16px}#carry button{min-width:200px;padding:11px 20px;border:0;border-radius:12px;background:#4c9a3b;color:#fff;font:inherit;font-size:16px;font-weight:800}#carry button+button{background:rgba(24,32,38,.45)}
     #loading.done{opacity:0;visibility:hidden;transition:opacity .9s,visibility 0s .9s}
     #loading div{width:220px;height:8px;border-radius:9px;background:rgba(255,255,255,.3);overflow:hidden}
     #loadbar{display:block;height:100%;width:0;background:#fff}
@@ -176,6 +178,7 @@
   <div id="bar" hidden><div id="zone"></div><div id="marker"></div></div>
   <div id="fade" hidden></div>
   <div id="title" hidden><h1>Island Stakes</h1><p></p></div>
+  <div id="carry" hidden></div>
   <div id="loading">Island Stakes<div><span id="loadbar"></span></div></div>
   <script type="module" src="./src/main.ts"></script>
 </body>

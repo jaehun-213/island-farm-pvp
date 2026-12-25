@@ -1,3 +1,4 @@
+import { saveLink } from './carry';
 import * as THREE from 'three';
 import { LITE, std } from './look/lite';
 import ko from '../../lang/ko.json';
@@ -653,9 +654,9 @@ const castSpot = () => {
     if (k === 20) return null;
     at.addScaledVector(out, 0.3);
   }
-  // 매어 둔 배 안에 떨어질 자리면 부두 반대쪽 물로 비켜 던진다
-  for (const d of docks) {
-    const boat = boatOf(d).getWorldPosition(new THREE.Vector3()), way = out.x ? Math.sign(z - d.z) : Math.sign(x - d.x);
+  // 매어 둔 배나 바닷가 창고에 떨어질 자리면 반대쪽 물로 비켜 던진다
+  for (const [boat, d] of [...docks.map((d) => [boatOf(d).getWorldPosition(new THREE.Vector3()), d] as const), ...(barn.root.visible ? [[barn.root.position, barn.root.position] as const] : [])]) {
+    const way = Math.sign(out.x ? z - d.z : x - d.x) || 1;
     while (Math.hypot(at.x - boat.x, at.z - boat.z) < fx.boatGap) at[out.x ? 'z' : 'x'] += way * 0.3;
   }
   return at.setY(cfg.waterLevel);
@@ -712,8 +713,8 @@ const nearDock = () => tileUnder() < 0 ? near(docks, places.range) : undefined; 
 const tractor = tractorModel(), barn = barnModel();
 scene.add(tractor.root, barn.root);
 let riding = false, puffIn = 0;
-const park = (o: THREE.Object3D, [x, z]: number[]) => {
-  const h = n / 2, [px, pz] = [x < 0 ? -h + x : h + x, h * z];
+const park = (o: THREE.Object3D, [x, dx, z, dz]: number[]) => { // 걷는 땅 반쪽의 몇 배 + 몇 미터
+  const h = n / 2, [px, pz] = [h * x + dx, h * z + dz];
   o.position.set(px, Math.max(0, shape.height(px, pz)), pz);
 };
 const nearMachine = (o: THREE.Object3D, range: number) => o.visible && tileUnder() < 0 && Math.hypot(player.position.x - o.position.x, player.position.z - o.position.z) < range;
@@ -738,7 +739,7 @@ const autoStep = (dt: number, time: number, now: number, moving: boolean) => {
   const home = isFarm(place) && alive;
   tractor.root.visible = home && farm.tractor;
   barn.root.visible = home && farm.harvester !== null;
-  if (barn.root.visible) park(barn.root, autoCfg.harvester.park), (barn.root.rotation.y = -Math.PI * 0.75), barn.update(dt, barnCount(farm) / autoCfg.harvester.cap);
+  if (barn.root.visible) park(barn.root, autoCfg.harvester.park), (barn.root.rotation.y = 0), barn.update(dt, barnCount(farm) / autoCfg.harvester.cap);
   if (!tractor.root.visible) return void (riding = false);
   if (!riding) {
     park(tractor.root, autoCfg.tractor.park);
@@ -1011,7 +1012,21 @@ const changeOption = (to: Partial<typeof options>) => {
   try { localStorage.setItem(OPTION_KEY, JSON.stringify(options)); } catch {}
   useOptions();
 };
-const openSet = () => { if (!voyage && !growing && ready >= 1) openShop(true, 'set'); };
+const openSet = () => { if (!voyage && !growing && ready >= 1) (carried = ''), openShop(true, 'set'); };
+// 진행을 담은 주소를 핸드폰은 공유 창으로, PC는 복사로 내보낸다
+let carried = '';
+const carry = async () => {
+  save();
+  try {
+    const url = await saveLink();
+    if (isTouch && navigator.share) return void await navigator.share({ url });
+    await navigator.clipboard.writeText(url);
+    carried = ko.carry.copied;
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') carried = ko.carry.failed; // 공유 창을 그냥 닫은 것은 실패가 아니다
+  }
+  if (win === 'set' && !shopEl.hidden) renderShop();
+};
 const renderSet = () => {
   const { step, lookMax } = cfg.options, { levels } = view;
   const ruler = (name: string, key: 'look' | 'music' | 'effects', min: number, max: number) =>
@@ -1021,6 +1036,7 @@ const renderSet = () => {
   full.querySelector('button')!.dataset.full = '1'; // 첫 터치 때 저절로 켜는 것과 겹치지 않게
   const version = el('div', `${ko.title} ${ko.version} ${__VERSION__}`);
   version.className = 'empty';
+  const move = row(carried || ko.carry.send, ko.carry.make, !trying, carry);
   const mouse = el('div', ko.mouse);
   mouse.className = 'keys';
   // 키 이름을 누르고 새 키를 누르면 바뀐다(이미 쓰는 키면 서로 바뀐다)
@@ -1033,8 +1049,8 @@ const renderSet = () => {
     ...(installed ? [] : [full]),
     toggle(ko.showFps, 'fps'),
   ], hearing = [ruler(ko.music, 'music', 0, 1), ruler(ko.effects, 'effects', 0, 1)];
-  if (isTouch) frame(ko.options, [ko.screen, screen], [ko.sound, [...hearing, toggle(ko.buzz, 'buzz'), version]]);
-  else frame(ko.options, [ko.screen, [...screen, el('h4', ko.sound), ...hearing, version]], [ko.keys, keyRows()]);
+  if (isTouch) frame(ko.options, [ko.screen, screen], [ko.sound, [...hearing, toggle(ko.buzz, 'buzz'), move, version]]);
+  else frame(ko.options, [ko.screen, [...screen, el('h4', ko.sound), ...hearing, move, version]], [ko.keys, keyRows()]);
 };
 const setEl = document.getElementById('set')!;
 setEl.textContent = ko.options;

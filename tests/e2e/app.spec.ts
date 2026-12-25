@@ -28,3 +28,33 @@ test('앱에서는 넘겨받은 진행으로 열고, 보통 브라우저는 주�
     await page.context().close();
   }
 });
+
+test('설정에서 만든 주소를 다른 기기에서 열면 물어본 뒤 이어서 하고, 잘린 주소는 받지 않는다', async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const money = () => JSON.parse(localStorage.getItem('island-farm')!).farm.money;
+  const here = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] }), pc = await here.newPage();
+  await pc.goto('/?q=min');
+  await pc.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await pc.evaluate(() => ((window as any).game.farm.money = 777));
+  await pc.keyboard.press('Escape');
+  await pc.getByRole('button', { name: '주소 만들기' }).click();
+  await expect(pc.locator('#shop')).toContainText('주소를 복사했어요');
+  const url = await pc.evaluate(() => navigator.clipboard.readText());
+  await here.close();
+
+  const there = await browser.newContext({ baseURL, viewport: { width: 568, height: 320 } }), phone = await there.newPage();
+  await phone.goto('/?q=min');
+  await expect.poll(() => phone.evaluate(money)).toBe(500);
+  await phone.goto(url.slice(0, -40)); // 메신저가 뒤를 자른 주소
+  await expect(phone.locator('#carry')).toContainText('잘려서');
+  await phone.locator('#carry button').click();
+  await expect(phone.locator('#carry')).toHaveCount(0);
+  expect(await phone.evaluate(money)).toBe(500);
+  await phone.goto(url); // 게임이 열린 탭에 붙여 넣기
+  await expect(phone.locator('#carry')).toContainText('777원');
+  await phone.locator('#carry button', { hasText: '이어서 하기' }).click();
+  await phone.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  expect(await phone.evaluate(money)).toBe(777);
+  expect(new URL(phone.url()).hash).toBe('');
+  await there.close();
+});
