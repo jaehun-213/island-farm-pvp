@@ -1,0 +1,109 @@
+import * as THREE from 'three';
+import cfg from '../../../data/scene.json';
+import palette from '../../../data/palette.json';
+import { type Bit, join, paint, solid } from './common';
+import { seg } from './lite';
+
+// 섬마다 물가를 돌아다니는 작은 동물. 다가가면 달아난다. 앞은 +z
+const K = cfg.critters;
+type Kind = 'crab' | 'fox' | 'newt' | 'penguin';
+const ball = (n = 12) => new THREE.SphereGeometry(1, seg(n), Math.round(seg(n) * 0.7));
+const cone = (r: number, h: number) => new THREE.ConeGeometry(r, h, seg(8));
+const both = (make: (s: number) => Bit): Bit[] => [make(-1), make(1)];
+const eyes = (x: number, y: number, z: number, r: number) => both((s) => ({ g: ball(8), c: palette.eye, p: [x * s, y, z], s: r }));
+const C = (c: string) => new THREE.Color(c);
+
+const bits: Record<Kind, () => Bit[]> = {
+  crab: () => [
+    { g: ball(16), c: (_x, y) => C(y > 0.08 ? '#e2532f' : '#f3a071'), p: [0, 0.1, 0], s: [0.15, 0.075, 0.11] },
+    ...both((s) => ({ g: new THREE.CylinderGeometry(0.008, 0.01, 0.07, 5), c: '#e2532f', p: [0.045 * s, 0.18, 0.07] })),
+    ...eyes(0.045, 0.22, 0.075, 0.02),
+    ...both((s) => ({ g: ball(10), c: '#c93f22', p: [0.17 * s, 0.12, 0.12], r: [0, -0.5 * s, 0.3 * s], s: [0.045, 0.04, 0.075] })),
+    ...[-1, 0, 1].flatMap((k) => both((s) => ({ g: cone(0.014, 0.15), c: '#c93f22', p: [0.17 * s, 0.05, k * 0.06 - 0.02], r: [0, 0, 2.3 * -s] }))),
+  ],
+  fox: () => [
+    { g: ball(16), c: '#e8c48c', p: [0, 0.19, -0.02], s: [0.085, 0.085, 0.16] },
+    { g: ball(16), c: '#efcf9c', p: [0, 0.31, 0.15], s: [0.085, 0.075, 0.08] },
+    { g: cone(0.04, 0.09), c: '#fbeed3', p: [0, 0.29, 0.245], r: [Math.PI / 2, 0, 0] },
+    { g: ball(6), c: palette.eye, p: [0, 0.293, 0.29], s: 0.014 },
+    ...eyes(0.045, 0.325, 0.215, 0.015),
+    ...both((s) => ({ g: cone(0.05, 0.17), c: '#d9ad72', p: [0.07 * s, 0.44, 0.13], r: [0, 0, -0.35 * s], s: [1, 1, 0.45] })),
+    ...both((s) => ({ g: cone(0.032, 0.13), c: '#f2b9a0', p: [0.069 * s, 0.43, 0.147], r: [0, 0, -0.35 * s], s: [1, 1, 0.4] })),
+    ...[-1, 1].flatMap((z) => both((s) => ({ g: new THREE.CylinderGeometry(0.02, 0.016, 0.14, 6), c: '#d9ad72', p: [0.045 * s, 0.07, z * 0.09] }))),
+    { g: ball(12), c: '#e8c48c', p: [0, 0.23, -0.25], r: [0.5, 0, 0], s: [0.05, 0.05, 0.13] },
+    { g: ball(8), c: '#6b4a30', p: [0, 0.29, -0.36], s: [0.032, 0.032, 0.045] },
+  ],
+  newt: () => [
+    { g: ball(30), c: (_x, _y, z) => C(Math.sin(z * 50) > 0.45 ? '#ff8a24' : '#2b2422'), p: [0, 0.07, 0], s: [0.075, 0.055, 0.2] },
+    { g: ball(12), c: '#2b2422', p: [0, 0.085, 0.24], s: [0.065, 0.045, 0.075] },
+    ...both((s) => ({ g: ball(8), c: '#ffb347', p: [0.04 * s, 0.115, 0.26], s: 0.018 })),
+    { g: cone(0.05, 0.34), c: '#3a2b24', p: [0, 0.055, -0.33], r: [-Math.PI / 2, 0, 0] },
+    ...[-1, 1].flatMap((z) => both((s) => ({ g: ball(8), c: '#ff8a24', p: [0.1 * s, 0.03, z * 0.1], r: [0, 0.6 * s, 0], s: [0.05, 0.02, 0.022] }))),
+  ],
+  penguin: () => [
+    { g: ball(26), c: (_x, y, z) => C('#262c3a').lerp(C('#f7f8fa'), THREE.MathUtils.smoothstep(z, 0.035, 0.065) * (1 - THREE.MathUtils.smoothstep(y, 0.42, 0.47))), p: [0, 0.27, 0], s: [0.14, 0.23, 0.13] },
+    { g: ball(16), c: '#262c3a', p: [0, 0.53, 0.01], s: 0.095 },
+    ...both((s) => ({ g: ball(10), c: '#f7f8fa', p: [0.038 * s, 0.525, 0.052], s: [0.045, 0.05, 0.05] })),
+    ...eyes(0.043, 0.54, 0.099, 0.013),
+    { g: cone(0.024, 0.08), c: palette.orange, p: [0, 0.51, 0.13], r: [Math.PI / 2, 0, 0] },
+    ...both((s) => ({ g: ball(10), c: '#262c3a', p: [0.145 * s, 0.29, 0], r: [0, 0, 0.28 * s], s: [0.022, 0.13, 0.055] })),
+    ...both((s) => ({ g: ball(8), c: palette.orange, p: [0.055 * s, 0.02, 0.05], s: [0.045, 0.018, 0.075] })),
+  ],
+};
+// 걸음새: 게는 옆으로, 펭귄은 뒤뚱뒤뚱, 여우는 폴짝, 도롱뇽은 꿈틀
+const gait: Record<Kind, (o: THREE.Object3D, step: number) => void> = {
+  crab: (o, s) => { o.rotation.y += Math.PI / 2; o.position.y += Math.abs(Math.sin(s * 14)) * 0.02; },
+  fox: (o, s) => { o.position.y += Math.abs(Math.sin(s * 5)) * 0.07; o.rotation.x = Math.sin(s * 10) * 0.12; },
+  newt: (o, s) => { o.rotation.y += Math.sin(s * 9) * 0.22; },
+  penguin: (o, s) => { o.rotation.z = Math.sin(s * 11) * 0.17; },
+};
+
+export const createCritters = (scene: THREE.Scene) => {
+  const skin = paint({ roughness: 0.7 }), made: Partial<Record<Kind, THREE.BufferGeometry>> = {};
+  let all: { o: THREE.Mesh; to: THREE.Vector3; rest: number; walked: number; face: number; run: boolean }[] = [], kind: Kind | undefined;
+  let ground: (x: number, z: number) => number | null = () => null; // 동물이 설 수 있는 곳의 높이, 아니면 null
+  const any = (a: number, b: number) => a + Math.random() * (b - a);
+  // 둘레에서 갈 만한 곳. far를 주면 그곳에서 가장 먼 곳을 고른다
+  const spot = (x: number, z: number, reach: number, far?: THREE.Vector3) => {
+    const list = Array.from({ length: 24 }, () => {
+      const a = any(0, 7), r = any(reach * 0.3, reach), px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, y = ground(px, pz);
+      return y === null ? [] : [new THREE.Vector3(px, y, pz)];
+    }).flat();
+    return far ? list.sort((a, b) => b.distanceTo(far) - a.distanceTo(far))[0] : list[0];
+  };
+  const show = (place: string, size: number, where: typeof ground) => {
+    for (const a of all) a.o.removeFromParent();
+    [all, ground, kind] = [[], where, (K.kinds as Record<string, Kind>)[place]];
+    if (!kind) return;
+    for (let i = 0; i < 40 && all.length < K.count; i++) { // 물가는 좁아서 여러 번 찾는다
+      const at = spot(0, 0, size);
+      if (!at) continue;
+      const o = solid(made[kind] ??= join(bits[kind]()), skin);
+      o.position.copy(at);
+      o.scale.setScalar(K.size);
+      scene.add(o);
+      all.push({ o, to: at, rest: any(0, K.rest[1]), walked: 0, face: any(0, 7), run: false });
+    }
+  };
+  const update = (dt: number, me: THREE.Vector3) => {
+    for (const a of all) {
+      const p = a.o.position, near = Math.hypot(me.x - p.x, me.z - p.z) < K.see;
+      let [dx, dz] = [a.to.x - p.x, a.to.z - p.z], left = Math.hypot(dx, dz);
+      if (near && !a.run || left < 0.05 && (a.rest -= dt) <= 0) {
+        a.run = near;
+        a.to = spot(p.x, p.z, near ? K.stray * 1.6 : K.stray, near ? me : undefined) ?? a.to;
+        a.rest = any(K.rest[0], K.rest[1]);
+        [dx, dz] = [a.to.x - p.x, a.to.z - p.z], left = Math.hypot(dx, dz);
+      }
+      const go = Math.min(left, (a.run ? K.run : K.walk) * dt);
+      if (left > 0.05) p.x += (dx / left) * go, p.z += (dz / left) * go, a.walked += go, a.face = Math.atan2(dx, dz);
+      else a.run = false;
+      p.y = ground(p.x, p.z) ?? p.y;
+      const turn = a.face - a.o.userData.face || 0;
+      a.o.userData.face = (a.o.userData.face ?? a.face) + Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9);
+      a.o.rotation.set(0, a.o.userData.face, 0);
+      gait[kind!](a.o, a.walked);
+    }
+  };
+  return { show, update };
+};

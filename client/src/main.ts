@@ -44,6 +44,7 @@ import { barnModel, tractorModel } from './look/machines';
 import { autoHarvest, barnCount, buyHarvester, buyTractor, canTractor, emptyBarn, nextAuto, underTractor } from '../../shared/auto';
 import autoCfg from '../../data/auto.json';
 import { createKeepers } from './look/keepers';
+import { createCritters } from './look/critters';
 import { outfits } from './look/skins';
 import { buySkin, perk, skinIds, skinOf, wearSkin, type SkinId } from '../../shared/skins';
 import { createView, forgetLevel, pickLevel } from './look/view';
@@ -124,6 +125,7 @@ const geos = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeomet
 let { root: player, animate, play, dispose, mirror, veil, pose } = createPlayer(scene);
 let hands: ReturnType<typeof createHands> | null = null; // 1인칭으로 볼 때만 만든다
 const keepers = createKeepers(scene);
+const critters = createCritters(scene);
 // 그림자를 끈 화질(최저)에서도 캐릭터가 떠 보이지 않게 발밑에 둥근 그림자를 깐다
 const blob = (() => {
   const c = document.createElement('canvas');
@@ -259,6 +261,12 @@ const sparse = (x: number, z: number) => {
   return !alive || k - Math.floor(k) > grassOf[here];
 };
 const coverOf: Partial<Record<LandId, THREE.Material>> = {};
+// 작은 동물은 걷는 땅 바깥의 마른 물가에만 다닌다(오두막이 선 자리는 비킨다)
+const showCritters = () => critters.show(place, (limit + cfg.critters.wide) * 1.4, (x, z) => {
+  const [hx, hz] = shape.lobes[1], y = shape.height(x, z), out = Math.max(Math.abs(x), Math.abs(z)) - limit;
+  if (out < cfg.critters.margin || out > cfg.critters.wide || isFarm(place) && Math.hypot(x - hx, z - hz) < cfg.critters.hut) return null;
+  return y > cfg.waterLevel + cfg.critters.dry ? y : null;
+});
 const layout = () => {
   alive = isReady(field(), Date.now());
   coords = tileCoords(field().tiles.length);
@@ -297,6 +305,7 @@ const layout = () => {
     const [x, z] = coords[cropModels.length];
     cropModels.push({ key: '', crop: '', stage: 0, x, z, wide: 1, tall: 1, pop: 1 });
   }
+  showCritters();
 };
 layout();
 
@@ -365,6 +374,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
   deadEl.hidden = true;
   fightTip = 8;
   keepers.show(to === 'lobby');
+  if (!home) showCritters();
   setMood(to);
   findBoxes();
   fishing = null;
@@ -1940,6 +1950,7 @@ renderer.setAnimationLoop((t) => {
   mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);
   animate(simDt, time, (input.x || input.z) && !riding && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming || (fighting && me.draw > 0));
   keepers.update(dt, time, player.position, camera.position);
+  critters.update(dt, player.position);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);
