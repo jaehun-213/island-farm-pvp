@@ -48,6 +48,11 @@ test.describe('핸드폰', () => {
       if (money === 500) await pin(page, 1); // 아직이면 다시 앞에 세운다
       return money;
     }, { timeout: 60_000 }).toBe(500 + pay);
+    // 쓰러지지 않고 한 명 더 쓰러뜨리면 연속 처치
+    await expect.poll(async () => {
+      await pin(page, 1);
+      return page.locator('#goal').textContent();
+    }, { timeout: 60_000 }).toContain('2연속(최고 2)');
     await page.dispatchEvent('#buttons [data-code=Attack]', 'pointerup');
     await expect(page.locator('#feed')).toContainText(name);
   });
