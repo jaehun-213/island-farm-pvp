@@ -34,7 +34,7 @@ import { goalOf } from '../../shared/goal';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
-import { createMotes, createPuffs, createSound, type SoundMode } from './look/fx';
+import { createMotes, createPuffs, createSound } from './look/fx';
 import { type Armor, createPlayer, fishModel, type Weapon } from './look/character';
 import { createKeepers } from './look/keepers';
 import { createView, forgetLevel, pickLevel } from './look/view';
@@ -44,8 +44,6 @@ declare const __VERSION__: string;
 type Color = keyof typeof palette;
 
 document.title = ko.title;
-document.getElementById('title')!.textContent = ko.title;
-document.getElementById('version')!.textContent = `${ko.version} ${__VERSION__}`;
 const fpsEl = document.getElementById('fps')!;
 const barEl = document.getElementById('bar')!;
 const zoneEl = document.getElementById('zone')!;
@@ -358,9 +356,10 @@ const enter = (to: PlaceId, from: PlaceId) => {
 
 // 이 장소에서 쓰는 조작만 잠깐 보여 준다(PC)
 const helpEl = document.getElementById('help')!;
+const helpFor = () => (isFarm(place) ? 'farm' : place === 'lobby' ? 'lobby' : 'arena');
 let helpBox: DOMRect | null = null; // 조작 안내가 보이는 동안 차지하는 자리(건물 이름이 비켜난다)
 const showHelp = () => {
-  helpEl.textContent = ko.help[isFarm(place) ? 'farm' : place === 'lobby' ? 'lobby' : 'arena'];
+  helpEl.textContent = ko.help[helpFor()];
   helpEl.style.animation = 'none';
   void helpEl.offsetWidth; // 사라지는 동작을 처음부터 다시
   helpEl.style.animation = '';
@@ -704,10 +703,12 @@ shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
 // 창 하나를 상점·대장간·은행이 같이 쓴다
-type Win = 'shop' | 'smith' | 'bank' | 'lands' | 'story' | 'log' | 'dex';
+type Win = 'shop' | 'smith' | 'bank' | 'lands' | 'story' | 'log' | 'dex' | 'set';
 let win: Win = 'shop';
+let relock = false; // 창을 열 때 마우스가 고정돼 있었으면 닫을 때 다시 고정한다
 const openShop = (open: boolean, kind: Win = win) => {
   win = kind;
+  if (open) relock = locked() || (!shopEl.hidden && relock);
   shopEl.hidden = !open;
   document.body.classList.toggle('shopping', open);
   if (open) {
@@ -715,7 +716,7 @@ const openShop = (open: boolean, kind: Win = win) => {
     fishing = null;
     padEnd();
     renderShop();
-  }
+  } else if (relock) canvas.requestPointerLock()?.catch?.(() => {});
 };
 const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTMLElement[]]) => {
   const close = el('button', ko.close);
@@ -839,6 +840,52 @@ const renderPage = () => {
   body.onclick = () => performance.now() - openedAt > cfg.story.hold * 1000 && openShop(false); // 글 아무 데나 눌러도 넘어간다
   shopEl.replaceChildren(el('header', el('h3', p.title), ok), body);
 };
+// 설정: 고른 것은 이 기기에만 기억한다(진행 저장과 따로)
+const OPTION_KEY = 'island-options';
+const options = { look: 1, music: 1, effects: 1, buzz: true, fps: false };
+try {
+  const old = localStorage.getItem('island-sound'); // 예전 소리 버튼에서 고른 것을 이어받는다
+  if (old === 'effects' || old === 'off') options.music = 0;
+  if (old === 'off') [options.effects, options.buzz] = [0, false];
+  Object.assign(options, JSON.parse(localStorage.getItem(OPTION_KEY) ?? '{}'));
+} catch {}
+const useOptions = () => {
+  sound.setVolume(options);
+  fpsEl.hidden = !options.fps;
+};
+useOptions();
+const changeOption = (to: Partial<typeof options>) => {
+  Object.assign(options, to);
+  try { localStorage.setItem(OPTION_KEY, JSON.stringify(options)); } catch {}
+  useOptions();
+};
+const openSet = () => { if (!voyage && !growing && ready >= 1) openShop(true, 'set'); };
+const renderSet = () => {
+  const { step, lookMax } = cfg.options, { levels } = view;
+  const ruler = (name: string, key: 'look' | 'music' | 'effects', min: number, max: number) =>
+    row(`${name} ${Math.round(options[key] * 100)}%`, '−', options[key] > min, () => changeOption({ [key]: options[key] - step }), ['+', options[key] < max, () => changeOption({ [key]: options[key] + step })]);
+  const toggle = (name: string, key: 'buzz' | 'fps') => row(name, options[key] ? ko.turnOff : ko.turnOn, true, () => changeOption({ [key]: !options[key] }));
+  const full = row(ko.full, reallyFull() ? ko.turnOff : ko.turnOn, true, toggleFull);
+  full.querySelector('button')!.dataset.full = '1'; // 첫 터치 때 저절로 켜는 것과 겹치지 않게
+  const version = el('div', `${ko.title} ${ko.version} ${__VERSION__}`);
+  version.className = 'empty';
+  const help = el('div', ko.help[helpFor()]);
+  help.className = 'keys';
+  frame(ko.options, [ko.screen, [
+    row(`${ko.graphics} ${ko.quality[view.level]}`, '−', levels.indexOf(view.level) > 0, () => view.change(-1), ['+', levels.indexOf(view.level) < levels.length - 1, () => view.change(1)]),
+    ruler(ko.lookSpeed, 'look', step, lookMax),
+    ...(installed ? [] : [full]),
+    toggle(ko.showFps, 'fps'),
+  ]], [ko.sound, [
+    ruler(ko.music, 'music', 0, 1),
+    ruler(ko.effects, 'effects', 0, 1),
+    ...(isTouch ? [toggle(ko.buzz, 'buzz')] : [el('h4', ko.keys), help]),
+    version,
+  ]]);
+};
+const setEl = document.getElementById('set')!;
+setEl.textContent = ko.options;
+setEl.onclick = () => { setEl.blur(); openSet(); };
 // 물고기 도감: 낚아 본 것은 그림과 마릿수를, 아직인 것은 윤곽만 보여 준다
 const dexTitle = () => `${ko.dex} ${dexIds.filter((id) => farm.caught[id]).length}/${dexIds.length}`;
 const renderDex = () => {
@@ -928,6 +975,7 @@ const renderShop = () => {
   if (win === 'lands') return renderLands();
   if (win === 'log') return renderLog();
   if (win === 'dex') return renderDex();
+  if (win === 'set') return renderSet();
   if (win === 'story') return renderPage();
   const close = el('button', ko.close);
   close.onclick = () => openShop(false);
@@ -990,7 +1038,7 @@ let jumpNext = false, rollNext = false, guardNext = false, rollLeft = 0, guardLe
 const press = (code: string) => {
   if (code === 'KeyE') worked = tileUnder();
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
-  if (code === 'Escape') return void (shopEl.hidden || openShop(false)); // PC에서는 Esc로도 창을 닫는다
+  if (code === 'Escape') return void (shopEl.hidden ? openSet() : openShop(false)); // 창이 있으면 닫고, 없으면 설정을 연다
   if (voyage && code === 'KeyE') voyage.fast = true;
   if (voyage || !fight.me.alive) return;
   // C로도 구른다: 윈도우는 Shift를 다섯 번 이어 누르면 '고정 키' 창을 띄워 결투를 끊는다
@@ -1079,8 +1127,8 @@ const keyLabel = (code: string, text: string, can: boolean) => {
   b.classList.toggle('dim', !can);
   if (small.textContent !== text) small.textContent = text;
 };
-// 핸드폰 진동: 화면을 보지 않아도 입질과 맞은 것을 안다. 소리를 끄면 진동도 끈다
-const buzz = (kind: keyof typeof cfg.touch.buzz) => { if (isTouch && soundMode !== 'off') navigator.vibrate?.(cfg.touch.buzz[kind]); };
+// 핸드폰 진동: 화면을 보지 않아도 입질과 맞은 것을 안다. 설정에서 끈다
+const buzz = (kind: keyof typeof cfg.touch.buzz) => { if (isTouch && options.buzz) navigator.vibrate?.(cfg.touch.buzz[kind]); };
 // 손가락 화면이 달린 노트북은 PC로 본다(주로 쓰는 것이 마우스). 주된 입력을 잘못 알리는 핸드폰은 이름으로 가려낸다
 const isTouch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
 document.getElementById('touch')!.hidden = !isTouch;
@@ -1118,10 +1166,9 @@ const goFull = async (): Promise<'ok' | 'fail' | 'fake' | 'none'> => {
 };
 const fullEl = document.getElementById('full')!;
 fullEl.textContent = ko.full;
-fullEl.hidden = installed;
 if (installed) navigator.storage?.persist?.().catch(() => {}); // 핸드폰 저장 공간이 모자라도 진행을 지우지 않게 부탁한다
 const firstTouch = async (e: Event) => {
-  if (e.target === fullEl || document.fullscreenElement) return removeEventListener('pointerup', firstTouch);
+  if ((e.target as HTMLElement).dataset?.full || document.fullscreenElement) return removeEventListener('pointerup', firstTouch);
   const got = await goFull();
   if (got === 'fake') [message, messageLeft] = [ko.fullBlocked, 5];
   if (got !== 'fail') removeEventListener('pointerup', firstTouch);
@@ -1133,12 +1180,13 @@ else if (isTouch && !inApp) {
   addEventListener('pointerup', () => document.fullscreenElement || page.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}));
   document.addEventListener('fullscreenchange', () => document.fullscreenElement || document.hidden || !backReady || history.back());
 }
-fullEl.onclick = async () => {
+const toggleFull = async () => {
   fullEl.blur();
   if (reallyFull()) return void document.exitFullscreen();
   const got = await goFull();
   if (got !== 'ok') [message, messageLeft] = [got === 'none' ? ko.fullHome : ko.fullBlocked, 5];
 };
+fullEl.onclick = toggleFull;
 // 핸드폰 뒤로 가기: 창이 열려 있으면 창만 닫고, 아니면 한 번은 묻는다. 터치할 때마다 되돌아올 자리를 하나 마련해 둔다
 let backReady = false;
 if (isTouch) addEventListener('pointerup', () => { if (!backReady) history.pushState(null, ''), (backReady = true); });
@@ -1147,15 +1195,17 @@ addEventListener('popstate', () => {
   if (!shopEl.hidden) return void (growing || openShop(false));
   [message, messageLeft] = [ko.backAgain, 3];
 });
-const fullLabel = () => (fullEl.textContent = reallyFull() ? ko.fullOff : ko.full);
+const fullLabel = () => {
+  fullEl.hidden = installed || reallyFull(); // 전체 화면이 되면 단추를 치운다. 끄는 것은 설정에서
+  if (win === 'set' && !shopEl.hidden) renderShop();
+};
+fullLabel();
 document.addEventListener('fullscreenchange', fullLabel);
 addEventListener('resize', fullLabel);
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-const qualityEl = document.getElementById('quality')!;
 const view = createView(renderer, scene, camera, (l) => {
   const q = look.quality[l];
-  qualityEl.textContent = `${ko.graphics}: ${ko.quality[l]}`;
   sun.castShadow = q.shadow > 0;
   blob.visible = !sun.castShadow;
   sun.shadow.mapSize.setScalar(q.shadow || 1);
@@ -1163,27 +1213,8 @@ const view = createView(renderer, scene, camera, (l) => {
   sun.shadow.map = null;
   land.setGrass(q.grass);
 }, water);
-const soundEl = document.getElementById('sound')!;
-const SOUND_KEY = 'island-sound', modes: SoundMode[] = ['on', 'effects', 'off'];
-let soundMode: SoundMode = 'on';
-try { soundMode = modes.find((m) => m === localStorage.getItem(SOUND_KEY)) ?? 'on'; } catch {}
-const showSound = () => {
-  sound.setMode(soundMode);
-  soundEl.textContent = `${ko.sound}: ${ko.soundMode[soundMode]}`;
-};
-showSound();
-soundEl.onclick = () => {
-  soundMode = modes[(modes.indexOf(soundMode) + 1) % modes.length];
-  try { localStorage.setItem(SOUND_KEY, soundMode); } catch {}
-  showSound();
-  soundEl.blur();
-};
 for (const e of ['pointerdown', 'pointerup', 'touchend']) addEventListener(e, sound.start); // 아이폰은 손가락을 뗄 때만 소리를 켤 수 있다
 addEventListener('keydown', sound.start);
-qualityEl.onclick = () => {
-  view.cycle();
-  qualityEl.blur();
-};
 // 전체 화면에서 시스템 메뉴바가 잠깐 나와 화면이 조금 줄면, 게임은 원래 크기 그대로 두고 메뉴바가 위에 덮이게 한다.
 // 메뉴바가 오래 남아 있으면(barSeconds) 버튼이 가려지지 않게 줄어든 크기에 맞춘다
 let big = { w: 0, h: 0, edges: {} as Record<string, string> }, barTimer = 0, barLate = false;
@@ -1266,6 +1297,7 @@ let ready = 0, walked = 0, sprayIn = 1, smokeIn = 0;
 const turn = { yaw: 0, pitch: Math.atan2(cfg.camera.height - cfg.camera.lookHeight, cfg.camera.distance), zoom: 1 };
 const rotateView = (dx: number, dy: number) => {
   if (dx || dy) seaYaw = null;
+  [dx, dy] = [dx * options.look, dy * options.look];
   turn.yaw -= dx;
   turn.pitch = THREE.MathUtils.clamp(turn.pitch + dy, cfg.camera.pitchMin, cfg.camera.pitchMax);
 };
@@ -1289,6 +1321,8 @@ addEventListener('mousedown', (e) => {
 });
 addEventListener('mouseup', (e) => keys.delete(`Mouse${e.button}`));
 addEventListener('mousemove', (e) => locked() && rotateView(e.movementX * cfg.camera.mouseSpeed, e.movementY * cfg.camera.mouseSpeed));
+// Esc는 마우스 고정만 풀고 키로는 오지 않는다. 풀리면 설정을 연다(다른 창으로 간 것은 빼고)
+document.addEventListener('pointerlockchange', () => { if (!locked() && shopEl.hidden && document.hasFocus()) openSet(), (relock = true); });
 canvas.addEventListener('pointermove', (e) => {
   if (drag && second) {
     // 두 손가락: 벌리면 가까이, 오므리면 멀리
@@ -1615,7 +1649,7 @@ renderer.setAnimationLoop((t) => {
   const simDt = stopLeft > 0 ? dt * cfg.feel.slow : dt; // 멈칫하는 동안은 싸움과 몸짓만 느리게
   stopLeft -= real;
   storyStep(real);
-  if (shopEl.hidden || (win !== 'story' && win !== 'log')) for (const e of fight.update(simDt, time)) onFight(e); // 이야기를 읽는 동안 결투는 멈춘다(봇뿐이라 가능)
+  if (shopEl.hidden || (!['story', 'log', 'dex', 'set'].includes(win))) for (const e of fight.update(simDt, time)) onFight(e); // 일지나 설정을 보는 동안 결투는 멈춘다(봇뿐이라 가능)
   if (!voyage) {
     const j = fight.jolt('me');
     player.position.set(me.x + j.x, me.y, me.z + j.z);

@@ -27,10 +27,9 @@
     html.turn body{position:fixed;top:0;left:100vw;left:100dvw;width:100vh;width:100dvh;height:100vw;height:100dvw;transform:rotate(90deg);transform-origin:top left}
     html.keep body{position:fixed;left:var(--kx);top:var(--ky);width:var(--kw);height:var(--kh);transform:translate(0)} /* 메뉴바가 잠깐 나와도 게임 크기는 그대로 */
     #hud{position:fixed;top:calc(14px + var(--t));left:calc(16px + var(--l));color:#fff;font-size:12px;line-height:1.5;text-shadow:0 1px 3px rgba(0,0,0,.55);opacity:.88}
-    #title{font-size:17px;letter-spacing:-.01em}
     #notes{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 5px}#goal,#ripe{padding:4px 11px;border-radius:99px;font-size:12px;font-weight:600}#goal{background:linear-gradient(90deg,rgba(255,190,70,.5) var(--p,0%),transparent var(--p,0%)),var(--glass)}#ripe{background:rgba(79,140,60,.8)}#goal:empty,#ripe:empty{display:none}
     #help{width:fit-content;margin-top:6px;padding:7px 12px;border-radius:12px;background:var(--glass);white-space:pre-line;line-height:1.6;display:block;animation:bye 1s 14s forwards}@keyframes bye{to{opacity:0}}
-    #quality,#sound,#full,#log{margin-left:6px;padding:5px 11px;border:0;border-radius:99px;background:var(--glass);color:#fff;font-size:12px}
+    #set,#log,#hud #full{margin-right:6px;padding:5px 11px;border:0;border-radius:99px;background:var(--glass);color:#fff;font-size:12px}
     #money,#bag{position:fixed;right:calc(16px + var(--r));padding:7px 14px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(30,20,10,.22)}
     #money{top:calc(14px + var(--t))}
     #bag{top:calc(58px + var(--t));font-size:13px;font-weight:600;background:var(--glass);color:#fff;box-shadow:none;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 8px;max-width:min(250px,32vw);border-radius:16px}
@@ -66,8 +65,9 @@
     #shop .row img{flex:none;width:56px;height:42px}#shop .page img{float:left;width:min(300px,38%);aspect-ratio:4/3;margin:0 18px 0 0}
     #shop .page{display:flow-root;overflow:auto;padding:4px 2px 2px;font-size:17px;line-height:1.6;word-break:keep-all}#shop .page p{margin:0 0 10px}#shop .page .next{margin:4px 0 0;padding-top:10px;border-top:1px solid var(--line);color:#2f7f5a;font-weight:700;font-size:15px}
     #log.new::after{content:'';display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:#ffd76a}
+    #shop .keys{white-space:pre-line;word-break:keep-all;line-height:1.7}
     #shop .empty{padding:12px 0;border-top:1px solid var(--line);color:#8a7558}
-    #shop button{flex:none;min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--leaf);color:#fff;font-weight:700}
+    #shop button{flex:none;min-width:44px;min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--leaf);color:#fff;font-weight:700}
     #shop button:disabled{background:#e3d6bd;color:#80694a;cursor:default}
     #shop header button{background:var(--red)}
     @media(max-width:560px){html:not(.turn) #shop .cols{display:block;overflow:auto;touch-action:pan-x pan-y}html:not(.turn) #shop section{overflow:visible}}
@@ -123,7 +123,7 @@
     body.arena #buttons [data-code=KeyF]{display:none}
     body.arena #buttons [data-code=KeyE]{grid-area:1/1}body.arena #buttons [data-code=Space]{grid-area:1/2}body.arena #buttons [data-code=KeyQ]{grid-area:1/3}body.arena #buttons [data-code^=Shift]{grid-area:2/2}body.bow #buttons [data-code=KeyQ]{visibility:hidden}body.bow #cdGuard{display:none}
     body.arena #buttons [data-code=Attack]{grid-area:2/3;width:72px;height:72px;margin:-8px 0 0 -8px;background:#e8803a}
-    @media(pointer:coarse){#help,#slots{display:none}#quality,#sound,#full,#log{padding:8px 13px}}
+    @media(pointer:coarse){#help,#slots{display:none}#set,#log,#hud #full{padding:9px 15px;font-size:13px}}
     @media(max-height:350px){#shop .page{font-size:15px;line-height:1.5}#shop .page p{margin:0 0 7px}#shop .page .next{font-size:14px;padding-top:7px}}
     @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:53%}} /* 낮은 화면에서는 머리 위로 올려 찌와 물보라를 가리지 않게 */
     @media(max-height:480px) and (pointer:coarse){#bar{--w:min(320px,100vw - 460px);width:var(--w);margin-left:calc(var(--w) / -2)}} /* 오른쪽 버튼을 덮지 않게 */
@@ -131,14 +131,14 @@
     /* 큰 모니터(QHD·4K)에서는 글자와 창을 함께 키운다. 이름표·피해 숫자는 자리를 코드가 정하므로 글자만 키운다 */
     @media(min-width:2200px) and (min-height:1100px){:is(#hud,#status,#hp,#skills,#chance,#feed,#dead,#shop,#bar,#cross,#pull){zoom:1.4}.tag{font-size:17px}.tag i{font-size:14px}.tag span{width:78px;height:8px}.tag.go,#lost{font-size:18px}.dmg{font-size:28px}.dmg.crit,.dmg.head{font-size:38px}}
     @media(min-width:3300px) and (min-height:1700px){:is(#hud,#status,#hp,#skills,#chance,#feed,#dead,#shop,#bar,#cross,#pull){zoom:2}.tag{font-size:24px}.tag i{font-size:20px}.tag span{width:112px;height:12px}.tag.go,#lost{font-size:26px}.dmg{font-size:40px}.dmg.crit,.dmg.head{font-size:54px}}
-    @media(max-width:1000px){.arena #log,.arena #full,.arena #help{display:none}}
-    @media(max-width:620px){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #hint{max-width:236px}.arena #sound,.arena #version{display:none}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 체력·구르기·막기 표시와 겹치지 않게 */
+    @media(max-width:1000px){.arena #log,.arena #hud #full,.arena #help{display:none}}
+    @media(max-width:620px){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #hint{max-width:236px}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 체력·구르기·막기 표시와 겹치지 않게 */
   </style>
 </head>
 <body>
   <div id="tags"></div>
   <div id="hurt"></div>
-  <div id="hud"><b id="title"></b> <span id="version"></span><br><span id="fps"></span><button id="quality"></button><button id="sound"></button><button id="full"></button><button id="log"></button><div id="notes"><div id="goal"></div><div id="ripe"></div></div><span id="help"></span></div>
+  <div id="hud"><button id="set"></button><button id="log"></button><button id="full" data-full="1"></button><span id="fps" hidden></span><div id="notes"><div id="goal"></div><div id="ripe"></div></div><span id="help"></span></div>
   <div id="status"><span id="money"></span><span id="bag"></span><div id="dock"><span id="hint"></span><span id="seed"></span><div id="slots"></div></div></div>
   <div id="hp" hidden><span id="hpnum"></span></div>
   <div id="skills" hidden><span id="shield" hidden></span><span id="cdRoll"></span><span id="cdGuard"></span></div>

@@ -71,16 +71,16 @@ export const createMotes = (scene: THREE.Scene, count: number) => {
 };
 
 // 소리도 파일 없이 만든다. 브라우저 규칙상 첫 입력 뒤에 시작한다
-export type SoundMode = 'on' | 'effects' | 'off'; // 모두, 효과음만(음악 끔), 끔
 type Air = { type: BiquadFilterType; hz: number; q: number; vol: number; every: number };
 const places = musicCfg.places as Record<string, { air: Air[]; bird?: boolean; step: number }>;
 export const createSound = () => {
   let ctx: AudioContext | null = null, out: GainNode, tune: GainNode, noise: AudioBuffer, music: ReturnType<typeof createMusic>;
-  let mode: SoundMode = 'on', at = 'home', wind: { gain: AudioParam; stop: (at: number) => void } | null = null;
+  let volume = { music: 1, effects: 1 }, at = 'home', wind: { gain: AudioParam; stop: (at: number) => void } | null = null;
   const level = () => {
     if (!ctx) return;
-    out.gain.value = mode === 'off' ? 0 : musicCfg.master;
-    tune.gain.value = mode === 'on' ? 1 : 0;
+    // 귀는 큰 소리의 차이를 덜 느끼므로 제곱해서 고르게 줄어드는 것처럼 들리게 한다
+    out.gain.value = volume.effects ** 2 * musicCfg.master;
+    tune.gain.value = volume.music ** 2 * musicCfg.master;
   };
   // 파도와 바람: 거른 잡음 여러 겹이 서로 다른 박자로 커졌다 작아진다
   const air = (layers: Air[]) => {
@@ -128,9 +128,11 @@ export const createSound = () => {
     } catch { return; }
     out = ctx.createGain();
     // 여러 소리가 겹쳐도 찢어지지 않게 마지막에 눌러 준다
-    out.connect(new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 8, attack: 0.003, release: 0.2 })).connect(ctx.destination);
+    const press = new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 8, attack: 0.003, release: 0.2 });
+    press.connect(ctx.destination);
+    out.connect(press);
     tune = ctx.createGain();
-    tune.connect(out);
+    tune.connect(press);
     noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -140,7 +142,7 @@ export const createSound = () => {
     music.place(at);
     blow();
     setTimeout(chirp, musicCfg.bird.every * 500);
-    setInterval(() => ctx!.state === 'running' && mode === 'on' && music.fill(ctx!.currentTime + musicCfg.ahead), 60);
+    setInterval(() => ctx!.state === 'running' && volume.music > 0 && music.fill(ctx!.currentTime + musicCfg.ahead), 60);
   };
   // 다른 앱이나 탭으로 가면 소리를 멈춘다
   document.addEventListener('visibilitychange', () => document.hidden ? ctx?.suspend() : ctx?.resume());
@@ -162,7 +164,7 @@ export const createSound = () => {
   };
   return {
     start,
-    setMode: (to: SoundMode) => { mode = to; level(); },
+    setVolume: (to: typeof volume) => { volume = to; level(); },
     place: (id: string) => { at = id; if (ctx) { music.place(id); blow(); } },
     harvest: () => { hiss(2600, 0.14, 0.25); tone([523, 784], 0.07, 0.22); },
     plant: () => { hiss(700, 0.16, 0.35); tone([330], 0, 0.14, 'sine', 0.14); },

@@ -4,20 +4,21 @@ test('화질을 바꾸는 순간에도 빈 화면이 나오지 않는다', async
   await page.goto('/?q=min');
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
   // 누른 바로 그 순간의 그림을 작게 옮겨, 칠해진 화소가 있는지 본다
-  const filled = () => page.evaluate(() => {
-    document.getElementById('quality')!.click();
+  await page.keyboard.press('Escape');
+  const filled = (n: number) => page.evaluate((n) => {
+    document.querySelectorAll<HTMLElement>('#shop .row button')[n].click(); // 그래픽 − +
     const c = Object.assign(document.createElement('canvas'), { width: 16, height: 9 }), g = c.getContext('2d')!;
     g.drawImage(document.querySelector('canvas')!, 0, 0, 16, 9);
     return g.getImageData(0, 0, 16, 9).data.filter((v, i) => i % 4 === 3 && v > 200).length;
-  });
-  for (let i = 0; i < 4; i++) expect(await filled()).toBe(16 * 9);
+  }, n);
+  for (const n of [1, 1, 1, 0]) expect(await filled(n)).toBe(16 * 9);
 });
 
 test('섬 장면이 뜨고 W를 누르면 캐릭터가 앞으로 걷는다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.locator('#title')).toHaveText('Island Stakes');
+  await expect(page).toHaveTitle('Island Stakes');
   await expect(page.locator('canvas')).toBeVisible();
   const z = () => page.evaluate(() => (window as any).game.player.position.z as number);
   const before = await z();
@@ -49,14 +50,24 @@ test('3D를 열 수 없는 브라우저에서는 이유와 할 일을 알려 준
   await expect(page.locator('#loading')).toContainText('그래픽 가속');
 });
 
-test('버튼으로 고른 화질은 다시 열어도 그대로다', async ({ page }) => {
+test('설정에서 고른 화질·시점 빠르기·소리 크기는 다시 열어도 그대로다', async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
-  await expect(page.locator('#quality')).toHaveText('그래픽: 최저');
-  await page.locator('#quality').click();
-  await expect(page.locator('#quality')).toHaveText('그래픽: 낮음');
+  const shop = page.locator('#shop'), row = (name: string) => shop.locator('.row', { hasText: name });
+  await page.keyboard.press('Escape');
+  await expect(row('그래픽')).toContainText('그래픽 최저');
+  await row('그래픽').getByRole('button', { name: '+' }).click();
+  await row('시점 빠르기').getByRole('button', { name: '+' }).click();
+  for (let i = 0; i < 4; i++) await row('음악').getByRole('button', { name: '−' }).click();
+  await expect(row('음악').getByRole('button', { name: '−' })).toBeDisabled();
   await page.reload();
-  await expect(page.locator('#quality')).toHaveText('그래픽: 낮음');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.keyboard.press('Escape');
+  await expect(row('그래픽')).toContainText('그래픽 낮음');
+  await expect(row('시점 빠르기')).toContainText('125%');
+  await expect(row('음악')).toContainText('음악 0%');
+  await page.keyboard.press('Escape');
+  await expect(shop).toBeHidden();
 });
 
 // 홈 화면 앱과 크롬 탭은 같은 저장을 쓴다. 먼저 열어 둔 쪽이 옛 진행으로 새 진행을 덮으면 안 된다
