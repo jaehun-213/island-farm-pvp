@@ -9,6 +9,7 @@ test('로비와 이지 섬 한 장면의 그리기 횟수가 정해진 만큼 �
     const g = (window as any).game;
     g.go(to);
     await new Promise((r) => setTimeout(r, 300));
+    if (to === 'home') for (const o of g.scene.children) if (o.name === 'moving') o.visible = false; // 갈매기·동물은 날아다녀서 화면에 들 때마다 최대 15번이 오르내린다. 밭만 비교한다
     const r = g.renderer;
     r.info.autoReset = false;
     r.info.reset();

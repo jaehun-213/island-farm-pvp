@@ -363,6 +363,7 @@ export const createGulls = (scene: THREE.Scene, count = 5) => {
     b.add(new THREE.Mesh(join([{ g: sphere(10), c: '#f4f6f7', s: [0.09, 0.08, 0.3] }, { g: new THREE.ConeGeometry(0.02, 0.1, 6), c: palette.orange, p: [0, 0, 0.33], r: [Math.PI / 2, 0, 0] }]), mat));
     const [l, r] = [wing(-1), wing(1)];
     b.add(l, r);
+    b.name = 'moving';
     scene.add(b);
     return { b, l, r, a: i * 1.3, R: 12 + i * 4, y: 7 + (i % 3) * 1.8, sp: 0.16 - i * 0.012 };
   });

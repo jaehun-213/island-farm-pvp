@@ -84,6 +84,7 @@ export const createCritters = (scene: THREE.Scene) => {
       const o = solid(made[kind] ??= join(bits[kind]()), skin);
       o.position.copy(at);
       o.scale.setScalar(K.size);
+      o.name = 'moving';
       scene.add(o);
       all.push({ o, to: at, rest: any(0, K.rest[1]), walked: 0, face: any(0, 7), run: false });
     }
@@ -138,6 +139,7 @@ export const createLeaper = (scene: THREE.Scene, puffs: ReturnType<typeof create
     fish.scale.setScalar(L.size);
     fish.position.copy(from);
     t = 0;
+    fish.name = 'moving';
     scene.add(fish);
     splash();
   };
