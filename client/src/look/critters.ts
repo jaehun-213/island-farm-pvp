@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import cfg from '../../../data/scene.json';
 import palette from '../../../data/palette.json';
-import { type Bit, join, paint, solid } from './common';
+import { fishTable } from '../../../shared/fish';
+import { fishModel } from './character';
+import { type Bit, discard, join, paint, solid } from './common';
+import type { createPuffs } from './fx';
 import { seg } from './lite';
 
 // 섬마다 물가를 돌아다니는 작은 동물. 다가가면 달아난다. 앞은 +z
@@ -107,4 +110,35 @@ export const createCritters = (scene: THREE.Scene) => {
     }
   };
   return { show, update };
+};
+
+// 가끔 앞바다에서 그곳 물고기가 물 위로 뛰어오른다. 보고 있는 쪽의 물에서만, 옆모습이 보이게 가로질러 뛴다
+export const createLeaper = (scene: THREE.Scene, puffs: ReturnType<typeof createPuffs>) => {
+  const L = cfg.leap, any = ([a, b]: number[]) => a + Math.random() * (b - a), from = new THREE.Vector3(), way = new THREE.Vector3(), view = new THREE.Vector3();
+  let fish: THREE.Object3D | null = null, t = 0, wait = any(L.wait);
+  const splash = () => puffs.burst({ at: fish!.position.clone().setY(cfg.waterLevel), count: 26, color: '#dff4ff', size: 0.09, speed: 0.9, up: 2.1, life: 0.7, gravity: 7, spread: 0.2 });
+  return (dt: number, calm: boolean, land: string, me: THREE.Vector3, camera: THREE.Camera, height: (x: number, z: number) => number) => {
+    if (fish && (t += dt / L.seconds) < 1) {
+      fish.position.copy(from).addScaledVector(way, t * L.span).setY(cfg.waterLevel - 0.2 + 4 * L.high * t * (1 - t));
+      return void fish.rotation.set(0, Math.atan2(-way.z, way.x), Math.atan2(4 * L.high * (1 - 2 * t), L.span));
+    }
+    if (fish) splash(), discard(fish), (fish = null);
+    if (!calm || (wait -= dt) > 0) return;
+    wait = any(L.wait);
+    camera.getWorldDirection(view);
+    const a = Math.atan2(view.x, view.z) + any([-L.side, L.side]), [s, c] = [Math.sin(a), Math.cos(a)];
+    let r = 1;
+    while (height(me.x + s * r, me.z + c * r) > cfg.waterLevel - L.deep) if ((r += 0.5) > L.far) return; // 그쪽은 땅이거나 너무 멀다
+    r += any(L.out);
+    from.set(me.x + s * r, 0, me.z + c * r);
+    way.set(c, 0, -s).multiplyScalar(Math.random() < 0.5 ? 1 : -1);
+    from.addScaledVector(way, -L.span / 2);
+    const table = fishTable(land);
+    fish = fishModel(table[Math.floor(Math.random() * 4)].id);
+    fish.scale.setScalar(L.size);
+    fish.position.copy(from);
+    t = 0;
+    scene.add(fish);
+    splash();
+  };
 };

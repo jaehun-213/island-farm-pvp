@@ -44,7 +44,7 @@ import { barnModel, tractorModel } from './look/machines';
 import { autoHarvest, barnCount, buyHarvester, buyTractor, canTractor, emptyBarn, nextAuto, underTractor } from '../../shared/auto';
 import autoCfg from '../../data/auto.json';
 import { createKeepers } from './look/keepers';
-import { createCritters } from './look/critters';
+import { createCritters, createLeaper } from './look/critters';
 import { outfits } from './look/skins';
 import { buySkin, perk, skinIds, skinOf, wearSkin, type SkinId } from '../../shared/skins';
 import { createView, forgetLevel, pickLevel } from './look/view';
@@ -125,7 +125,7 @@ const geos = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeomet
 let { root: player, animate, play, dispose, mirror, veil, pose } = createPlayer(scene);
 let hands: ReturnType<typeof createHands> | null = null; // 1인칭으로 볼 때만 만든다
 const keepers = createKeepers(scene);
-const critters = createCritters(scene);
+const critters = createCritters(scene), leap = createLeaper(scene, puffs);
 // 그림자를 끈 화질(최저)에서도 캐릭터가 떠 보이지 않게 발밑에 둥근 그림자를 깐다
 const blob = (() => {
   const c = document.createElement('canvas');
@@ -1959,6 +1959,7 @@ renderer.setAnimationLoop((t) => {
   animate(simDt, time, (input.x || input.z) && !riding && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming || (fighting && me.draw > 0));
   keepers.update(dt, time, player.position, camera.position);
   critters.update(dt, player.position, camera.position);
+  leap(dt, !isArena(place) && !fishing && !voyage && !growing && !title, place, player.position, camera, shape.height);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);
