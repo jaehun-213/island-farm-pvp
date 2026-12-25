@@ -10,6 +10,7 @@ import farmCfg from '../../data/farm.json';
 import fishCfg from '../../data/fish.json';
 import shopCfg from '../../data/shop.json';
 import places from '../../data/places.json';
+import { seeThrough } from '../../shared/move';
 import { aimTo, armOf, eyeOf, gunOf, kickOf, sees, spreadOf, trace } from '../../shared/combat';
 import { dayOf, isFriend, killReward, newRecord, noPay } from '../../shared/pvp';
 import { type Drop, type Loot, alive as dropAlive, canEnter, dropOnDeath, mergeLoot, pickUp, receive } from '../../shared/drop';
@@ -398,7 +399,7 @@ helpEl.onanimationend = () => { helpBox = null; };
 
 // 로비: 건물과 부두 위에 이름을 띄워 멀리서도 어디로 갈지 안다
 const labels = [...lobby.buildings.map((b) => ({ x: b.x, y: cfg.lobbyTag.building, z: b.z, text: () => ko.buildings[b.id as keyof typeof ko.buildings], kind: 'go' })),
-  ...lobby.docks.map((d) => ({ x: d.x + d.ox, y: cfg.lobbyTag.dock, z: d.z + d.oz, text: () => `${ko.places[d.to === 'home' ? here : d.to]} ${Math.round(Math.hypot(d.x + d.ox - player.position.x, d.z + d.oz - player.position.z))}m`, kind: isArena(d.to) ? 'go war' : 'go' }))]
+  ...lobby.docks.map((d) => ({ x: d.x + d.ox, y: cfg.lobbyTag.dock, z: d.z + d.oz, text: () => `${ko.places[d.to === 'home' ? here : d.to]} ${Math.round(Math.hypot(d.x + d.ox - player.position.x, d.z + d.oz - player.position.z))}m`, kind: isArena(d.to) ? `go war${d.to === 'easy' ? '' : ' deep'}` : 'go' }))]
   .map((l) => {
     const tag = document.createElement('div');
     tag.className = `tag ${l.kind}`;
@@ -851,10 +852,13 @@ const power = (k: Kind, t: number) => {
   const g = gunOf(k), hit = (n: number) => Math.round((n * tierOf(t).attack) / 100);
   return g ? `${ko.attack} ${hit(g.damage)}${g.pellets ? `×${g.pellets}` : ''} · ${ko.rate} ${g.rate} · ${g.mag}${ko.rounds}` : `${ko.attack} ${hit(weapons.knife.damage)}`;
 };
+// 무기는 게임 속 모습 그대로의 그림, 갑옷은 아이콘
+const gunPic = (k: Kind, t: number) => Object.assign(el('img'), { src: `./guns/${k}${t}.webp`, alt: '', draggable: false, className: 'gun' });
+const armPic = (k: Kind, t: number, div: HTMLElement) => (k === 'armor' ? pic(k + t, div) : (div.prepend(gunPic(k, t)), div));
 // 장비 한 줄: 입기·벗기. 결투 중에는 바꿀 수 없다(쓰러지기 전에 벗어 잃지 않는 꾀를 막는다)
 const gearRow = (it: Item, sell: boolean) => {
   const on = farm.equip[slotOf(it.kind)] === it.id;
-  return pic(it.kind + it.tier, row(`${itemName(it.kind, it.tier, it.found)} ${'○'.repeat(it.slots.length)}\n${power(it.kind, it.tier)}${on ? ` · ${ko.wearing}` : ''}`, on ? ko.takeOff : ko.wear, !isArena(place), () => {
+  return armPic(it.kind, it.tier, row(`${itemName(it.kind, it.tier, it.found)} ${'○'.repeat(it.slots.length)}\n${power(it.kind, it.tier)}${on ? ` · ${ko.wearing}` : ''}`, on ? ko.takeOff : ko.wear, !isArena(place), () => {
     if (on) unequip(farm, slotOf(it.kind)); else equipItem(farm, it.id);
     dress();
   }, ...(sell ? [[on ? ko.sellOne : `${ko.sellOne} ${won(sellPriceOf(it))}`, !on, () => sellItem(farm, it.id)] as Act] : []))); // 입은 것은 벗어야 판다
@@ -904,12 +908,34 @@ packEl.textContent = ko.bag;
 packEl.onclick = () => { packEl.blur(); if (!voyage && !growing) openShop(true, 'bag'); };
 const renderSmith = () => {
   const mine = farm.items.map((it) => gearRow(it, true));
-  const shelf = ([...weapons.main, ...weapons.sub, 'armor'] as Kind[]).flatMap((k) => ([1, 2, 3] as const).map((t) =>
-    pic(k + t, row(`${itemName(k, t)} (${power(k, t)}) ${won(priceOf(t))}\n${ko.gearAbout[k]}`, ko.buy, farm.money >= priceOf(t), () => {
-      const it = buyItem(farm, k, t);
-      if (it && !worn(farm, slotOf(k))) equipItem(farm, it.id), dress();
-    }))));
-  frame(`${ko.buildings.smith} · ${ko.money} ${won(farm.money)}`, [ko.myGear, mine], [ko.buy, shelf]);
+  const guns = Object.values(weapons.guns), blow = (g: { damage: number; pellets?: number }) => g.damage * (g.pellets ?? 1), most = (f: (g: (typeof guns)[number]) => number) => Math.max(...guns.map(f));
+  // 막대: 한 발의 피해, 연사, 거리. 가장 센 총을 가득으로 본다
+  const bars = (k: Kind): [string, number][] => {
+    const g = k === 'armor' ? null : gunOf(k) ?? { damage: weapons.knife.damage, rate: 1 / weapons.knife.cooldown, range: [0, weapons.knife.range] };
+    return g ? [[ko.barHit, blow(g) / most(blow)], [ko.barRate, g.rate / most((x) => x.rate)], [ko.barFar, g.range[1] / most((x) => x.range[1])]] : [];
+  };
+  const shelf = el('div', ...([...weapons.main, ...weapons.sub, 'armor'] as Kind[]).map((k) => {
+    const best = ([3, 2, 1] as const).find((t) => farm.money >= priceOf(t)) ?? 1, look = armPic(k, best, el('div'));
+    const buys = ([1, 2, 3] as const).map((t) => {
+      const b = el('button', el('small', `${t}${ko.tier}`), won(priceOf(t)));
+      b.setAttribute('aria-label', `${itemName(k, t)} ${won(priceOf(t))}`);
+      b.disabled = farm.money < priceOf(t);
+      b.onpointerenter = () => look.replaceChildren(...armPic(k, t, el('div')).childNodes); // 등급마다 다른 모습
+      b.onclick = () => {
+        const it = buyItem(farm, k, t);
+        if (it && !worn(farm, slotOf(k))) equipItem(farm, it.id), dress();
+        sound.coin();
+        save();
+        renderShop();
+      };
+      return b;
+    });
+    look.className = 'look';
+    return el('div', look, el('b', ko.items[k]), el('p', ko.gearAbout[k]), ...bars(k).map(([name, v]) => { const i = el('i'); i.style.setProperty('--v', `${Math.round(Math.max(0.04, v) * 100)}%`); return el('label', name, i); }), el('footer', ...buys));
+  }));
+  shelf.className = 'arms';
+  frame(`${ko.buildings.smith} · ${ko.money} ${won(farm.money)}`, [ko.myGear, mine], [ko.buy, [shelf]]);
+  shopEl.querySelector('.cols')!.classList.add('smith', ...(mine.length ? [] : ['solo'])); // 가진 것이 없으면 빈 칸 대신 진열대를 넓게
 };
 // 은행: 왼쪽은 가진 것(돈·입지 않은 장비·작물·물고기)을 맡기고, 오른쪽은 맡긴 것을 찾는다
 const renderBank = () => {
@@ -952,10 +978,11 @@ const showGoal = (now: number) => {
     goalEl.style.setProperty('--p', `${easy ? Math.floor((earned / pvpCfg.dailyCap) * 100) : 0}%`);
     return;
   }
+  document.body.classList.toggle('unarmed', !worn(farm, 'main'));
   const g = goalOf(farm, now);
   const what = !g ? '' : g.kind === 'give' ? `${ko.places[g.land]} ${ko.goalFor} ${names[g.id!]}` : g.kind === 'dig' ? `${ko.places[g.land]} ${ko.dig[g.land as 'desert']}`
     : g.kind === 'clear' ? ko.clearing[g.land as 'desert'] : g.kind === 'flower' ? `${ko.crops.iceflower} ${ko.goalFlower}`
-    : g.kind === 'dex' ? `${ko.dex} ${ko.goalFill}` : g.kind === 'tractor' || g.kind === 'harvester' ? `${ko[g.kind]} ${ko.goalBuy}`
+    : g.kind === 'gun' ? `${ko.goalFirst} ${ko.goalGun}` : g.kind === 'dex' ? `${ko.dex} ${ko.goalFill}` : g.kind === 'tractor' || g.kind === 'harvester' ? `${ko[g.kind]} ${ko.goalBuy}`
     : g.kind === 'open' ? `${ko.places[g.land]} ${ko.goalOpen}` : `${ko.places[g.land]} ${ko.goalExpand} ${g.stage}${ko.goalStage}`;
   const count = !g || g.kind === 'clear' || g.kind === 'flower' ? '' : g.have >= g.n ? ` · ${ko.goalReady[g.kind === 'dig' && g.land === place ? 'digHere' : g.kind as 'open']}`
     : ` ${g.have.toLocaleString()}/${g.n.toLocaleString()}${g.kind === 'give' ? ko.count : g.kind === 'dex' ? '' : ko.won}`;
@@ -1684,7 +1711,7 @@ const helpAim = (face: number, aim: number, firing: boolean, dt: number): [numbe
   let best: { yaw: number; pitch: number; off: number } | null = null;
   for (const { f } of fight.bots()) {
     const d = Math.hypot(f.x - eye.x, f.z - eye.z);
-    if (!f.alive || f.shield > 0 || d > (g ? g.range[1] : A.knife) || !sees(fight.w, me, f)) continue;
+    if (!f.alive || f.shield > 0 || d > (g ? g.range[1] : A.knife) || !(g ? sees(fight.w, me, f) : seeThrough(me, f, blocks))) continue;
     // 몸통 높이 안에서는 위아래로 끌지 않는다(머리를 노리는 것은 손의 몫)
     const y = THREE.MathUtils.clamp(eye.y + Math.tan(aim) * d, f.y + A.low, f.y + A.high), yaw = angleBy(Math.atan2(f.x - eye.x, f.z - eye.z) - face), pitch = Math.atan2(y - eye.y, d) - aim, off = Math.hypot(yaw, pitch);
     if (off < A.cone + A.near / d && off < (best?.off ?? Infinity)) best = { yaw, pitch, off };
@@ -1819,7 +1846,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if (e.to === 'me') {
     [watch, downAt] = [from.id, fight.w.time];
     const tips = [...(worn(farm, 'main') ? [] : [`${ko.bareTip} (${won(priceOf(1))})`]), ...(ko.tips[e.kind as 'rifle'] ?? []), ...ko.tips.any];
-    setText('downBy', `${from.name}(${armName(armOf(from))})${ko.downBy} · ${ko.soFar} ${ko.killed} ${score.kill} / ${ko.downs} ${score.down + 1}`);
+    setText('downBy', `${from.name}(${armName(armOf(from))})${ko.downBy}`);
     setText('tip', tips[score.down++ % tips.length]);
     score.run = 0;
     play('die');
@@ -2193,13 +2220,13 @@ renderer.setAnimationLoop((t) => {
     : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
     : castSpot() ? ko.hintFish
-    : isArena(place) && fightTip > 0 ? (isTouch ? ko.touchHint : ko.fightHint) : '';
-  // 결투 중에는 배 타기 안내가 총을 가리지 않게 한다. 핸드폰은 E 버튼에 적혀 있다. 짐을 두고 떠나면 잃는다는 말은 늘 보인다
-  const calmDock = !(isArena(place) && nearDock() && !mine && (isTouch || fight.w.time - sawFoe < 1));
+    : isTouch && isArena(place) && fightTip > 0 ? ko.touchHint : '';
+  // 쏘거나 맞는 동안은 배 타기 안내와 버튼을 치운다(재장전 바로 옆이라 잘못 누른다). 핸드폰은 버튼에 적혀 있어 글은 늘 뺀다. 짐을 두고 떠나면 잃는다는 말은 늘 보인다
+  const busy = isArena(place) && (fight.me.rest < 1.5 || hitByLeft > 0), calmDock = !(isArena(place) && nearDock() && !mine && (isTouch || busy));
   const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting) : pack ? `${ko.pick} · ${lootText(pack.loot)}` : messageLeft > 0 ? message : calmDock ? around : '';
   // 핸드폰 버튼: E에는 지금 할 일을 적고, 할 수 없는 버튼은 흐리게
   const todo = /E: ([^·→\d\n(]+)/.exec(pack ? ko.pick : around)?.[1].trim() ?? '';
-  keyLabel('KeyE', todo, !!todo);
+  keyLabel('KeyE', todo, !!todo && (!busy || !!pack));
   keyLabel('KeyF', ko.fishing, !riding && (!!fishing || !!castSpot()));
   keyLabel('KeyR', ko.plow, !riding && i >= 0 && !!fd.tiles[i]);
   fightTip -= dt;

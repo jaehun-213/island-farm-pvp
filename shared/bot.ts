@@ -1,7 +1,7 @@
 import W from '../data/weapons.json';
 import B from '../data/bot.json';
 import C from '../data/combat.json';
-import { aimTo, armOf, chestAt, gunOf, headAt, openTo, sees, type Fighter, type World } from './combat';
+import { aimTo, armOf, chestAt, gunOf, headAt, neckAt, openTo, sees, type Fighter, type World } from './combat';
 import { inside, seeThrough } from './move';
 
 // PvP 봇: 상위 상태(대기·이동·전투·도망) + 전투 안에서는 점수로 행동을 고른다.
@@ -169,7 +169,7 @@ export function botThink(w: World, f: Fighter, b: Brain, dt = 0.05) {
     const to = pack ?? b.hide;
     if (to) [mx, mz] = dist(f, to) > 0.3 ? steer(w, f, b, to.x - f.x, to.z - f.z) : [0, 0];
     // 조준: 손이 상대를 따라가는 데 시간이 걸리고 조금씩 흔들린다
-    const k = Math.min(1, S.turn * dt), at = seen || !b.seen ? (b.headShot || !openTo(w, f, chestAt(t)) ? headAt(t) : chestAt(t)) : { ...b.seen, y: 1.1 };
+    const k = Math.min(1, S.turn * dt), at = seen || !b.seen ? (b.headShot ? headAt(t) : openTo(w, f, chestAt(t)) ? chestAt(t) : openTo(w, f, neckAt(t)) ? neckAt(t) : headAt(t)) : { ...b.seen, y: 1.1 };
     b.err = [b.err[0] + (b.errTo[0] - b.err[0]) * k, b.err[1] + (b.errTo[1] - b.err[1]) * k];
     const [yaw, pitch] = aimTo(f, at);
     [b.yaw, b.pitch] = [turnTo(b.yaw, yaw + b.err[0], Math.min(1, k * 2.2)), b.pitch + (pitch + b.err[1] - b.pitch) * Math.min(1, k * 2.2)];

@@ -1,12 +1,17 @@
 import A from '../data/auto.json';
 import L from '../data/lands.json';
+import W from '../data/weapons.json';
 import type { Farm } from './farm';
+import { priceOf } from './items';
 import { dexIds } from './fish';
 import { digCost, expandCost, fieldOf, isReady, landIds, needsOf, type LandId } from './lands';
 
 // 다음 목표 하나: 땅마다 뱃길 열기 → 개간 → 다음 땅에 필요한 단계까지 넓히기, 마지막은 빙하꽃 수확. 그 뒤로는 트랙터와 자동 수확기 장만, 물고기 도감 채우기
-export type Goal = { kind: 'open' | 'give' | 'dig' | 'clear' | 'expand' | 'flower' | 'tractor' | 'harvester' | 'dex'; land: LandId; id?: string; stage?: number; n: number; have: number };
+export type Goal = { kind: 'gun' | 'open' | 'give' | 'dig' | 'clear' | 'expand' | 'flower' | 'tractor' | 'harvester' | 'dex'; land: LandId; id?: string; stage?: number; n: number; have: number };
 export const goalOf = (f: Farm, now: number): Goal | null => {
+  // 결투장에 다녀왔는데 주무기가 없으면 첫 총부터. 섬을 다 넓힌 뒤에는 농사만 하는 사람을 붙잡지 않는다
+  const gun = (i: { kind: string }) => W.main.includes(i.kind);
+  if (f.land < L.home.expandCosts.length && f.story.deeds.some((d) => d === 'kill' || d === 'down') && ![...f.items, ...f.storage.items].some(gun)) return { kind: 'gun', land: 'home', n: priceOf(1), have: f.money };
   for (const land of landIds) {
     const fd = fieldOf(f, land);
     if (!fd) {
