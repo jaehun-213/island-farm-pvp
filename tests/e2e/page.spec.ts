@@ -108,3 +108,40 @@ test('큰 모니터(QHD)에서는 상점 창과 글자가 함께 커지고 화�
   expect(box.width).toBeGreaterThan(1000);
   expect(Math.abs(box.x + box.width / 2 - 1280)).toBeLessThan(3);
 });
+
+test('설정에서 조작 키를 바꾸면 새 키로 움직이고, 안내의 키 이름도 바뀌며, 다시 열어도 그대로다', async ({ page }) => {
+  test.setTimeout(150_000);
+  const ready = () => page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  const z = () => page.evaluate(() => (window as any).game.player.position.z as number);
+  const keyRow = (name: string) => page.locator('#shop .row', { hasText: name }).getByRole('button');
+  await page.goto('/?q=min');
+  await ready();
+  await page.keyboard.press('Escape');
+  await keyRow('앞으로').click();
+  await expect(keyRow('앞으로')).toHaveText('새 키를 누르세요');
+  await page.keyboard.press('KeyT');
+  await expect(keyRow('앞으로')).toHaveText('T');
+  await keyRow('심기·수확').click();
+  await page.keyboard.press('KeyF'); // 낚시 키와 서로 바뀐다
+  await expect(keyRow('낚시')).toHaveText('E');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#hint')).toContainText('R: 갈아엎기');
+
+  await page.reload();
+  await ready();
+  const from = await z();
+  await page.keyboard.down('KeyW'); // 옛 키는 아무 일도 하지 않는다
+  await page.waitForTimeout(500);
+  await page.keyboard.up('KeyW');
+  expect(await z()).toBe(from);
+  await page.keyboard.down('KeyT');
+  await expect.poll(z).toBeLessThan(from - 0.5);
+  await page.keyboard.up('KeyT');
+  await page.evaluate(() => { const g = (window as any).game; g.farm.tiles.forEach((t: any) => (t.plantedAt = 0)); });
+  await expect(page.locator('#hint')).toContainText('F: 수확');
+  await page.keyboard.press('KeyF');
+  await expect.poll(() => page.evaluate(() => (window as any).game.farm.inventory.wheat ?? 0)).toBe(1);
+  await page.keyboard.press('Escape');
+  await keyRow('조작 키 모두').click();
+  await expect(keyRow('앞으로')).toHaveText('W');
+});
