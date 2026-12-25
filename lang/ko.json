@@ -135,7 +135,11 @@
     "skin": "스킨샵"
   },
   "sail": "E: 배 타기 →",
-  "soon": "준비 중",
+  "skins": { "farmer": "밀짚 농부", "angler": "항구 낚시꾼", "pirate": "바다 해적", "nomad": "사막 유목민", "miner": "화산 광부", "polar": "극지 탐험가" },
+  "skinNone": "표류한 탐험가",
+  "perkHarvest": "수확 #% 더",
+  "perkWait": "입질 #% 빨리",
+  "perkRare": "드문 물고기 #% 더",
   "nothingHere": "아직 없어요",
   "items": {
     "sword": "검",

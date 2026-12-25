@@ -1,3 +1,4 @@
+import { perk, type SkinId } from './skins';
 import crops from '../data/crops.json';
 import farm from '../data/farm.json';
 import { type LandId, expandCost, fieldOf, isReady } from './lands';
@@ -16,6 +17,7 @@ export type Farm = {
   storage: { items: Item[]; goods: Record<string, number> }; // 은행 보관함: 쓰러져도 떨어뜨리지 않는다
   story: { seen: string[]; deeds: string[] }; // 읽은 일지, 해 본 일(shared/story.ts)
   caught: Record<string, number>; // 물고기 도감: 여태 낚은 마릿수
+  skins: SkinId[]; skin: SkinId | null; // 가진 스킨, 입은 스킨(shared/skins.ts)
 };
 
 export const newFarm = (now: number): Farm => ({
@@ -29,6 +31,8 @@ export const newFarm = (now: number): Farm => ({
   storage: { items: [], goods: {} },
   story: { seen: [], deeds: [] },
   caught: {},
+  skins: [],
+  skin: null,
   fields: {},
   equip: {},
   pvp: newRecord(),
@@ -56,12 +60,14 @@ export function plant(f: Farm, i: number, crop: CropId, now: number, at: LandId 
 }
 
 // 다 자란 작물 1개를 얻고 식물은 새싹부터 다시 자란다
-export function harvest(f: Farm, i: number, now: number, at: LandId = 'home') {
+// r: 0 이상 1 미만 난수. 스킨 덕에 하나 더 나오면 2를 돌려준다
+export function harvest(f: Farm, i: number, now: number, at: LandId = 'home', r = 1) {
   const tile = fieldOf(f, at)?.tiles[i] ?? null;
-  if (stageOf(tile, now) !== 2) return false;
-  f.inventory[tile!.crop] = (f.inventory[tile!.crop] ?? 0) + 1;
+  if (stageOf(tile, now) !== 2) return 0;
+  const n = r < perk(f, 'harvest', at) ? 2 : 1;
+  f.inventory[tile!.crop] = (f.inventory[tile!.crop] ?? 0) + n;
   tile!.plantedAt = now;
-  return true;
+  return n;
 }
 
 // 갈아엎기: 씨앗값은 돌려주지 않는다

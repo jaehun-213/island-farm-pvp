@@ -42,10 +42,10 @@ export const lobbyClear = (L: Lobby) => {
   return (x: number, z: number) => L.blocks.some((b) => (b.r !== undefined ? Math.hypot(x - b.x, z - b.z) < b.r + 0.3 : Math.abs(x - b.x) < b.w! + 0.4 && Math.abs(z - b.z) < b.d! + 0.4)) || onPath(x, z, paths);
 };
 
-export const lobbyDecor = (L: Lobby, names: Record<string, string>, soon: string): Decor => (k) => {
+export const lobbyDecor = (L: Lobby, names: Record<string, string>): Decor => (k) => {
   const blockers: THREE.Object3D[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [];
   for (const b of L.buildings) {
-    const { model, smoke: s } = buildingModel(b.id as Building, names[b.id], b.id === 'skin' ? soon : '');
+    const { model, smoke: s } = buildingModel(b.id as Building, names[b.id]);
     k.put(model, b.x, b.z, faceAngle[b.face], 1, 0);
     blockers.push(model);
     if (s) smoke.push(s.applyAxisAngle(new THREE.Vector3(0, 1, 0), faceAngle[b.face]).add(new THREE.Vector3(b.x, 0, b.z)));

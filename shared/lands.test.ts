@@ -47,7 +47,7 @@ test('사막 열기: 처음엔 텅 비어 있고, 따로 돈을 내고 우물을
   const ready = L.desert.openSeconds * 1000;
   expect(plant(f, 0, 'date', ready - 1, 'desert')).toBe(false);
   expect(plant(f, 0, 'date', ready, 'desert')).toBe(true);
-  expect(harvest(f, 0, ready + crops.date.growSeconds * 1000, 'desert')).toBe(true);
+  expect(harvest(f, 0, ready + crops.date.growSeconds * 1000, 'desert')).toBe(1);
   expect(f.inventory.date).toBe(1);
   expect(openLand(f, 'desert')).toBe(false); // 한 번만 연다
 });

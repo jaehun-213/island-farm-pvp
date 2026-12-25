@@ -1,0 +1,11 @@
+{
+  "cap": 0.3,
+  "list": {
+    "farmer": { "price": 5000, "harvest": 0.1 },
+    "angler": { "price": 8000, "wait": 0.3 },
+    "pirate": { "price": 30000, "rare": 0.3 },
+    "nomad": { "price": 60000, "harvest": 0.3, "land": "desert" },
+    "miner": { "price": 300000, "harvest": 0.3, "land": "volcano" },
+    "polar": { "price": 1500000, "harvest": 0.3, "land": "polar" }
+  }
+}

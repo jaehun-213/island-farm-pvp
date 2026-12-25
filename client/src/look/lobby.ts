@@ -97,7 +97,7 @@ const shingles = (bits: Bit[], r: () => number, W: number, from: [number, number
 
 export type Building = 'shop' | 'smith' | 'bank' | 'skin';
 // 건물 하나: { model, smoke: 굴뚝 연기 자리(대장간) }
-export const buildingModel = (id: Building, label: string, extra = '') => {
+export const buildingModel = (id: Building, label: string) => {
   const g = new THREE.Group();
   const bits: Bit[] = [];
   const r = rng(id.length * 31);
@@ -190,7 +190,7 @@ export const buildingModel = (id: Building, label: string, extra = '') => {
     for (const x of [-2.8, 2.8]) bits.push({ g: new THREE.LatheGeometry([[0, 0], [0.28, 0], [0.34, 0.25], [0.3, 0.55], [0.36, 0.6], [0, 0.6]].map(([a, b]) => new THREE.Vector2(a, b)), seg(16)), c: '#b4553e', p: [x, 0.48, D / 2 + 1.0] });
     addSign(label, 1.5, 0.45, 0, 2.95, D / 2 + 0.2, '#3a2a1e', '#f2c14e');
   } else {
-    // 스킨샵: 줄무늬 천막. 아직 열지 않아 줄로 막고 "준비 중" 판을 세운다
+    // 스킨샵: 줄무늬 천막
     const R = 2.0;
     bits.push({ g: cyl(R + 0.25, R + 0.3, 0.22, 6), c: '#8a6038', p: [0, 0.11, 0] });
     for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; bits.push({ g: cyl(0.07, 0.08, 2.3), c: '#5f3c22', p: [Math.cos(a) * R, 1.27, Math.sin(a) * R] }); }
@@ -202,14 +202,7 @@ export const buildingModel = (id: Building, label: string, extra = '') => {
     for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; bits.push({ g: new THREE.ConeGeometry(0.16, 0.3, 3).rotateX(Math.PI), c: i % 2 ? '#ffd76a' : '#8a4fc0', p: [Math.cos(a) * (R + 0.42), 2.2, Math.sin(a) * (R + 0.42)], r: [0, -a, 0], sway: 0.01 }); }
     // 여러 색 스카프를 줄에 걸어 둔다(스카프 색 = 플레이어 색)
     ['#f0614c', '#4f8fe0', '#f2b52c', '#4fbf6a', '#a46be0', '#ff8fb0'].forEach((c, i) => bits.push({ g: new THREE.PlaneGeometry(0.16, 0.6, 1, 4).translate(0, -0.3, 0), c, p: [-0.9 + i * 0.36, 2.1, R + 0.05], r: [0.08, 0, (r() - 0.5) * 0.2], sway: (_x, y) => 0.04 * Math.max(0, 2.1 - y) }));
-    for (const x of [-1.0, 1.0]) bits.push({ g: cyl(0.05, 0.06, 0.9), c: '#6a4a2a', p: [x, 0.45, R + 0.9] }, { g: ball(8), c: palette.wheat, s: 0.07, p: [x, 0.93, R + 0.9] });
-    bits.push({ g: new THREE.TorusGeometry(1.0, 0.025, 6, 20, Math.PI).rotateX(Math.PI).scale(1, 0.25, 1), c: '#c94b3b', p: [0, 0.85, R + 0.9] });
-    bits.push({ g: box(0.06, 1.1, 0.06), c: '#5f3c22', p: [0.35, 0.55, R + 1.25], r: [0.2, 0, 0] }, { g: box(0.06, 1.1, 0.06), c: '#5f3c22', p: [-0.35, 0.55, R + 1.25], r: [0.2, 0, 0] });
     addSign(label, 1.4, 0.42, 0, 2.65, R + 0.15, '#fff3d6', '#5a2f7a');
-    if (extra) {
-      const s = addSign(extra, 0.9, 0.42, 0, 0.92, R + 1.33, '#3a2a1e', '#f6e6c8');
-      s.rotation.x = -0.2;
-    }
   }
   g.add(solid(join(bits), main));
   for (const o of glows) g.add(o);

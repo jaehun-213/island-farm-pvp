@@ -4,24 +4,25 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import palette from '../../../data/palette.json';
 import { discard, join, paint, rng, shared, solid, type Bit } from './common';
 import { localFish } from '../../../shared/fish';
+import type { Outfit } from './skins';
 
 // 주인공: 난파해 섬에 정착한 탐험가. 명세 2-1장
 export type Armor = 0 | 1 | 2 | 3; // 없음, 표류물, 철, 바다 유물
 export type Weapon = 'none' | 'sword' | 'bow';
 export type Act = 'harvest' | 'plant' | 'plow' | 'hammer' | 'catch' | 'miss' | 'swing' | 'swing2' | 'heavy' | 'guard' | 'daze' | 'shoot' | 'hurt' | 'roll' | 'die' | 'stand';
 const FIGHT: Act[] = ['swing', 'swing2', 'heavy', 'guard', 'daze', 'shoot', 'hurt', 'roll', 'die'];
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
-const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
+export const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const v3 = (a: V3) => new THREE.Vector3(...a);
-const ball = (n = 20, d = seg(n)) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
-const rbox = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
-const cyl = (a: number, b: number, h: number, s = 16) => new THREE.CylinderGeometry(a, b, h, seg(s));
-const turned = (pts: [number, number][], from = 0, len = Math.PI * 2, n = 30) =>
+export const ball = (n = 20, d = seg(n)) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
+export const rbox = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
+export const cyl = (a: number, b: number, h: number, s = 16) => new THREE.CylinderGeometry(a, b, h, seg(s));
+export const turned = (pts: [number, number][], from = 0, len = Math.PI * 2, n = 30) =>
   new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(seg(22)), seg(n), from, len);
 
 // 끝이 가늘어지는 가닥: 머리카락, 산호 뿔, 끈
-const strand = (pts: V3[], w: number, flat = 0.55, tip = 0.05, up: V3 = [0, 0, 0]) => {
+export const strand = (pts: V3[], w: number, flat = 0.55, tip = 0.05, up: V3 = [0, 0, 0]) => {
   const curve = new THREE.CatmullRomCurve3(pts.map(v3));
   const [N, M] = [seg(12, 4), seg(8, 4)];
   const pos: number[] = [], idx: number[] = [];
@@ -73,7 +74,7 @@ const skin = C('#f2b184'), linen = C('#f3e6cb'), leather = C('#7b4a2b'), dark = 
 const trouser = C('#3f6470'), boot = C('#5c3822');
 const hairRoot = C('#4a2a1a'), hairTip = C('#b9743a');
 
-const tone = (a: THREE.Color, b: THREE.Color, y0: number, y1: number) => (_x: number, y: number) => a.clone().lerp(b, THREE.MathUtils.smoothstep(y, y0, y1));
+export const tone = (a: THREE.Color, b: THREE.Color, y0: number, y1: number) => (_x: number, y: number) => a.clone().lerp(b, THREE.MathUtils.smoothstep(y, y0, y1));
 
 const headBits = () => {
   const g = new THREE.SphereGeometry(1, 40, 30);
@@ -142,17 +143,17 @@ const hairBits = (from = hairRoot, to = hairTip) => {
 };
 
 const TORSO: [number, number][] = [[0.165, 0], [0.172, 0.08], [0.182, 0.2], [0.185, 0.31], [0.165, 0.41], [0.105, 0.475], [0.07, 0.50]];
-const grow = (k: number, y0 = 0, y1 = 9) => TORSO.filter(([, y]) => y >= y0 && y <= y1).map(([r, y]) => [r + k, y] as [number, number]);
-const Z = 0.80; // 몸통은 앞뒤로 납작하다
+export const grow = (k: number, y0 = 0, y1 = 9) => TORSO.filter(([, y]) => y >= y0 && y <= y1).map(([r, y]) => [r + k, y] as [number, number]);
+export const Z = 0.80; // 몸통은 앞뒤로 납작하다
 
-const torsoBits = (): Bit[] => {
+const torsoBits = (shirt = linen): Bit[] => {
   const S: V3 = [1, 1, Z];
   const bits: Bit[] = [
-    { g: turned(TORSO), c: (x, y) => linen.clone().multiplyScalar(0.80 + 0.2 * THREE.MathUtils.smoothstep(y, 0, 0.35) - 0.05 * Math.abs(Math.sin(x * 60 + y * 25))), s: S },
+    { g: turned(TORSO), c: (x, y) => shirt.clone().multiplyScalar(0.80 + 0.2 * THREE.MathUtils.smoothstep(y, 0, 0.35) - 0.05 * Math.abs(Math.sin(x * 60 + y * 25))), s: S },
     { g: cyl(0.068, 0.078, 0.1), c: skin, p: [0, 0.52, 0] },
     // 풀어 헤친 옷깃
-    { g: strand([[-0.02, 0.36, 0.16], [-0.055, 0.44, 0.125], [-0.10, 0.49, 0.03]], 0.036, 0.35, 0.4), c: linen },
-    { g: strand([[0.02, 0.36, 0.16], [0.055, 0.44, 0.125], [0.10, 0.49, 0.03]], 0.036, 0.35, 0.4), c: linen },
+    { g: strand([[-0.02, 0.36, 0.16], [-0.055, 0.44, 0.125], [-0.10, 0.49, 0.03]], 0.036, 0.35, 0.4), c: shirt },
+    { g: strand([[0.02, 0.36, 0.16], [0.055, 0.44, 0.125], [0.10, 0.49, 0.03]], 0.036, 0.35, 0.4), c: shirt },
     // 허리띠와 가방
     { g: cyl(0.187, 0.187, 0.055, 32), c: dark, s: S, p: [0, 0.045, 0] },
     { g: rbox(0.07, 0.065, 0.02, 0.012), c: brass, p: [0, 0.045, 0.152] },
@@ -200,9 +201,9 @@ const packBits = (): Bit[] => {
   bits.push({ g: ball(12), c: '#ffd9c8', s: [0.026, 0.03, 0.012], p: [0.1, 0.12, z - 0.082] }, { g: rbox(0.006, 0.07, 0.006, 0.002), c: dark, p: [0.1, 0.17, z - 0.082] });
   return bits;
 };
-const legBits = (s: number): Bit[] => [
-  { g: turned([[0.105, 0.03], [0.108, -0.06], [0.098, -0.17], [0.092, -0.23]], 0, Math.PI * 2, 20), c: tone(trouser.clone().multiplyScalar(0.75), trouser.clone().multiplyScalar(1.1), -0.2, 0) },
-  { g: new THREE.TorusGeometry(0.088, 0.021, seg(10, 4), seg(24)), c: trouser.clone().multiplyScalar(1.45), p: [0, -0.23, 0], r: [Math.PI / 2, 0, 0] },
+const legBits = (s: number, cloth: THREE.Color, boot: THREE.Color): Bit[] => [
+  { g: turned([[0.105, 0.03], [0.108, -0.06], [0.098, -0.17], [0.092, -0.23]], 0, Math.PI * 2, 20), c: tone(cloth.clone().multiplyScalar(0.75), cloth.clone().multiplyScalar(1.1), -0.2, 0) },
+  { g: new THREE.TorusGeometry(0.088, 0.021, seg(10, 4), seg(24)), c: cloth.clone().multiplyScalar(1.45), p: [0, -0.23, 0], r: [Math.PI / 2, 0, 0] },
   { g: turned([[0.072, -0.22], [0.078, -0.30], [0.074, -0.40]], 0, Math.PI * 2, 18), c: boot },
   { g: new THREE.TorusGeometry(0.075, 0.020, seg(10, 4), seg(22)), c: C('#8b5a37'), p: [0, -0.285, 0], r: [Math.PI / 2, 0, 0] },
   { g: rbox(0.155, 0.02, 0.02, 0.006), c: dark, p: [0, -0.345, 0.072] },
@@ -210,14 +211,14 @@ const legBits = (s: number): Bit[] => [
   { g: ball(20), c: tone(boot.clone().multiplyScalar(0.8), boot.clone().multiplyScalar(1.25), -0.46, -0.36), s: [0.088, 0.068, 0.135], p: [0, -0.425, 0.045] },
   { g: rbox(0.165, 0.035, 0.265, 0.016), c: '#2e1c12', p: [0, -0.482, 0.04] },
 ];
-const armBits = (s: number): Bit[] => [
-  { g: ball(18), c: linen, s: [0.082, 0.088, 0.082] },
-  { g: turned([[0.078, 0.0], [0.080, -0.07], [0.072, -0.135]], 0, Math.PI * 2, 18), c: tone(linen.clone().multiplyScalar(0.8), linen, -0.13, 0) },
-  { g: new THREE.TorusGeometry(0.066, 0.021, seg(10, 4), seg(22)), c: linen, p: [0, -0.135, 0], r: [Math.PI / 2, 0, 0] },
+const armBits = (s: number, shirt: THREE.Color, hand: THREE.Color): Bit[] => [
+  { g: ball(18), c: shirt, s: [0.082, 0.088, 0.082] },
+  { g: turned([[0.078, 0.0], [0.080, -0.07], [0.072, -0.135]], 0, Math.PI * 2, 18), c: tone(shirt.clone().multiplyScalar(0.8), shirt, -0.13, 0) },
+  { g: new THREE.TorusGeometry(0.066, 0.021, seg(10, 4), seg(22)), c: shirt, p: [0, -0.135, 0], r: [Math.PI / 2, 0, 0] },
   { g: turned([[0.052, -0.12], [0.052, -0.2], [0.042, -0.285]], 0, Math.PI * 2, 16), c: skin },
   { g: cyl(0.052, 0.049, 0.055, 18), c: leather, p: [0, -0.262, 0] },
-  { g: ball(16), c: skin, s: [0.056, 0.062, 0.05], p: [0, -0.33, 0.006] },
-  { g: ball(10), c: skin, s: [0.022, 0.036, 0.022], p: [-s * 0.045, -0.315, 0.032], r: [0.5, 0, s * 0.5] },
+  { g: ball(16), c: hand, s: [0.056, 0.062, 0.05], p: [0, -0.33, 0.006] },
+  { g: ball(10), c: hand, s: [0.022, 0.036, 0.022], p: [-s * 0.045, -0.315, 0.032], r: [0.5, 0, s * 0.5] },
 ];
 
 // ---- 장비 3등급: 같은 몸 위에 덧입힌다
@@ -404,10 +405,13 @@ const createScarf = (color: THREE.ColorRepresentation, body: THREE.Object3D) => 
   return { meshes: tails.map((s) => s.mesh), update };
 };
 
-export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepresentation; armor?: Armor; weapon?: Weapon; weaponTier?: Armor; keeper?: { hair: string[]; vest: string[] } } = {}) => {
+export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepresentation; armor?: Armor; weapon?: Weapon; weaponTier?: Armor; keeper?: { hair: string[]; vest: string[] }; outfit?: Outfit } = {}) => {
   const color = opts.color ?? '#f0614c', armor = opts.armor ?? 0, weapon = opts.weapon ?? 'none';
   const gear = armorBits(armor), keeper = opts.keeper; // 로비 가게 주인: 등짐과 괭이 대신 망치, 머리와 조끼 색이 다르다
-  const hairs = keeper?.hair.map((c) => C(c)) ?? [hairRoot, hairTip];
+  // 스킨: 갑옷을 입은 모습에서는 옷·머리 색만 남고 모자와 등에 멘 것은 벗는다
+  const fit = opts.outfit, full = armor ? undefined : fit, ownHoe = !armor && !keeper && (!fit || !!fit.hoe);
+  const pants = C(fit?.trouser ?? trouser), shirt = C(fit?.shirt ?? linen);
+  const hairs = (keeper?.hair ?? fit?.hair)?.map((c) => C(c)) ?? [hairRoot, hairTip];
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   const group = (parent: THREE.Object3D, x: number, y: number, z: number) => {
@@ -424,12 +428,12 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
   };
   const legs = [-1, 1].map((s) => {
     const g = group(body, s * 0.1, 0.5, 0);
-    put(g, legBits(s), cloth);
+    put(g, [...legBits(s, pants, C(fit?.boot ?? boot)), ...(full?.leg?.(s) ?? [])], cloth);
     put(g, gear.leg(s), armor >= 2 ? metal : cloth);
     return g;
   });
   const torso = group(body, 0, 0.5, 0);
-  put(torso, [{ g: ball(24), c: trouser, s: [0.182, 0.13, 0.15], p: [0, 0.01, 0] }, ...torsoBits(), ...(armor ? [] : keeper ? vestBits(...keeper.vest) : [...vestBits(), ...packBits()]), ...gear.torso], cloth);
+  put(torso, [{ g: ball(24), c: pants, s: [0.182, 0.13, 0.15], p: [0, 0.01, 0] }, ...torsoBits(shirt), ...(armor ? [] : full ? full.torso() : keeper ? vestBits(...keeper.vest) : [...vestBits(), ...packBits()]), ...gear.torso], cloth);
   put(torso, gear.torsoMetal, metal);
   for (const at of gear.gems) { const g = new THREE.Mesh(ball(16), glow); g.scale.set(0.042, 0.042, 0.022); g.position.set(...at); torso.add(g); }
   // 목에 두른 스카프
@@ -441,13 +445,14 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
   ], cloth);
   const arms = [-1, 1].map((s) => {
     const g = group(torso, s * 0.212, 0.405, 0);
-    put(g, armBits(s), cloth);
+    put(g, [...armBits(s, shirt, C(fit?.hand ?? skin)), ...(full?.arm?.(s) ?? [])], cloth);
     put(g, gear.arm(s), armor >= 2 ? metal : cloth);
     return g;
   });
   const head = group(torso, 0, 0.545, 0);
   put(head, headBits(), skinMat);
-  put(head, armor === 2 ? hairBits().filter((_, i) => i > 0 && i < 14) : hairBits(...hairs), hairMat);
+  put(head, hairBits(...hairs).filter((_, i) => (armor === 2 ? i > 0 && i < 14 : !full || (i > 0 && i < 14) || (full.bangs !== false && i > 34 && i < 42))), hairMat); // 모자 안에 들어가는 머리는 뺀다
+  if (full) put(head, full.hat(), cloth);
   put(head, gear.head, cloth);
   put(head, gear.headMetal, metal);
   const eyes = [-1, 1].map((s) => {
@@ -482,7 +487,7 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
   const hoeBack = solid(join(hoeBits()), cloth), hoeHand = solid(join(keeper ? hammerBits() : hoeBits()), cloth);
   hoeBack.position.set(0.045, 0.33, -0.345);
   hoeBack.rotation.set(0.05, 0, -0.62);
-  hoeBack.visible = !armor && !keeper;
+  hoeBack.visible = ownHoe;
   hoeHand.position.set(0.0, -0.33, 0.30);
   hoeHand.rotation.set(keeper ? 2.4 : 1.35, 0, 0);
   hoeHand.visible = false;
@@ -583,7 +588,7 @@ export const createPlayer = (scene: THREE.Scene, opts: { color?: THREE.ColorRepr
       armL += (-1.65 - armL) * draw; zL += (-turn - 0.6 - zL) * draw; armR += (-1.35 - armR) * draw; zR += (-0.9 - zR) * draw;
       twist += turn * draw; look = -turn * draw; cant = -0.9 * draw;
     }
-    hoeHand.visible = act === 'plow' || act === 'hammer'; hoeBack.visible = !armor && !keeper && !hoeHand.visible;
+    hoeHand.visible = act === 'plow' || act === 'hammer'; hoeBack.visible = ownHoe && !hoeHand.visible;
     if (weapon !== 'none' && !act && draw < 0.1) weapon === 'bow' ? (armL -= 0.28, zL -= 0.12) : (armR -= 0.28, zR += 0.12);
     legs[0].rotation.x = s * 0.8 * walk - squat * 1.6; legs[1].rotation.x = -s * 0.8 * walk + squat * 1.6;
     arms[0].rotation.set(armL, cant, zL); arms[1].rotation.set(armR, 0, zR);

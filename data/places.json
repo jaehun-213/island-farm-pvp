@@ -17,7 +17,8 @@
     "keepers": [
       { "id": "shop", "x": -5.6, "z": -4.5, "y": 0, "face": 0, "scarf": "#f2b632", "hair": ["#8a4a1c", "#e9a94e"], "vest": ["#2f6b4a", "#5da06f"] },
       { "id": "smith", "x": 8.9, "z": -5.1, "y": 0.2, "face": 0, "scarf": "#3a3f4a", "hair": ["#1c1a1e", "#4b444c"], "vest": ["#3a2418", "#6a452c"], "work": 1.6 },
-      { "id": "bank", "x": -5.0, "z": 4.1, "y": 0, "face": 1.57, "scarf": "#3f6fc4", "hair": ["#8f8c8a", "#e6e2dc"], "vest": ["#23365e", "#48669c"] }
+      { "id": "bank", "x": -5.0, "z": 4.1, "y": 0, "face": 1.57, "scarf": "#3f6fc4", "hair": ["#8f8c8a", "#e6e2dc"], "vest": ["#23365e", "#48669c"] },
+      { "id": "skin", "x": 5.6, "z": 8.0, "y": 0, "face": -1.57, "scarf": "#ff8fb0", "hair": ["#7a2f5a", "#d877a8"], "vest": ["#4a2a72", "#8a5fc0"] }
     ],
     "keeperRadius": 0.3,
     "keeperSees": 5,
