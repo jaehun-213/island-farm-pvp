@@ -1,7 +1,7 @@
 import P from '../data/pvp.json';
 
 // PvP 이지 규칙. 시각은 초 단위(서버 시각). 같은 계산을 나중에 서버가 그대로 쓴다
-export type Record = { day: string; earned: number; kills: { victim: string; at: number }[]; deaths: number[] };
+export type Record = { day: string; earned: number; kills: { victim: string; at: number }[]; deaths: number[]; best?: number };
 export const newRecord = (): Record => ({ day: '', earned: 0, kills: [], deaths: [] });
 
 // 서버 자정 기준 날짜(한국 시각)

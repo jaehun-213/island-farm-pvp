@@ -52,6 +52,8 @@ declare const __VERSION__: string;
 type Color = keyof typeof palette;
 
 document.title = ko.title;
+// 손가락 화면이 달린 노트북은 PC로 본다(주로 쓰는 것이 마우스). 주된 입력을 잘못 알리는 핸드폰은 이름으로 가려낸다
+const isTouch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
 const fpsEl = document.getElementById('fps')!;
 const barEl = document.getElementById('bar')!;
 const zoneEl = document.getElementById('zone')!;
@@ -325,7 +327,7 @@ const setMood = (to: PlaceId) => {
   sky.relight();
 };
 // 다른 장소로: 섬을 새로 짓고, 떠나온 곳으로 가는 부두에 내린다
-let watch = '', downAt = 0, score = { kill: 0, down: 0 }; // 쓰러져 있는 동안 따라가 보는 상대, 이번 결투의 횟수
+let watch = '', downAt = 0, score = { kill: 0, down: 0, run: 0 }; // 쓰러져 있는 동안 따라가 보는 상대, 이번 결투의 횟수
 let mine: Drop | null = null, thief = ''; // 내가 떨어뜨린 짐, 이미 알려 준 짐
 const enter = (to: PlaceId, from: PlaceId) => {
   place = to;
@@ -356,7 +358,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
   document.body.classList.toggle('arena', isArena(to));
   if (farm.skin && farm.equip.armor && isArena(to) !== isArena(from)) dress();
   mine = null;
-  score = { kill: 0, down: 0 };
+  score = { kill: 0, down: 0, run: 0 };
   fight.setPlace(isArena(to) ? to as 'easy' : null, arena.spawns, arena.packs);
   play('stand');
   deadEl.hidden = true;
@@ -930,7 +932,7 @@ const showRipe = (now: number) => {
 const showGoal = (now: number) => {
   if (isArena(place)) { // 결투장에서는 이번 결투 성적, 이지는 오늘 번 돈까지
     const earned = farm.pvp.day === dayOf(now / 1000) ? farm.pvp.earned : 0, easy = place === 'easy';
-    setText('goal', `${ko.killed} ${score.kill} · ${ko.downs} ${score.down}${easy ? ` · ${ko.today} ${earned.toLocaleString()}/${won(pvpCfg.dailyCap)}` : ''}`);
+    setText('goal', `${ko.killed} ${score.kill} · ${ko.downs} ${score.down}${score.run > 1 ? ` · ${score.run}${ko.streak}(${ko.best} ${farm.pvp.best})` : ''}${easy ? ` · ${ko.today} ${earned.toLocaleString()}/${won(pvpCfg.dailyCap)}` : ''}`);
     goalEl.style.setProperty('--p', `${easy ? Math.floor((earned / pvpCfg.dailyCap) * 100) : 0}%`);
     return;
   }
@@ -1323,8 +1325,6 @@ const keyLabel = (code: string, text: string, can: boolean) => {
 };
 // 핸드폰 진동: 화면을 보지 않아도 입질과 맞은 것을 안다. 설정에서 끈다
 const buzz = (kind: keyof typeof cfg.touch.buzz) => { if (isTouch && options.buzz) navigator.vibrate?.(cfg.touch.buzz[kind]); };
-// 손가락 화면이 달린 노트북은 PC로 본다(주로 쓰는 것이 마우스). 주된 입력을 잘못 알리는 핸드폰은 이름으로 가려낸다
-const isTouch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
 document.getElementById('touch')!.hidden = !isTouch;
 
 // 핸드폰은 가로로만: 세로로 들고 있으면 화면 전체를 90도 돌려 가로로 보여 준다. 첫 터치에 되는 기기는 전체 화면 + 가로 고정
@@ -1698,6 +1698,7 @@ const showLost = (on: boolean) => {
   const [W, H] = [document.body.clientWidth, document.body.clientHeight];
   const px = ((THREE.MathUtils.clamp(x, -cfg.lost.edge, cfg.lost.edge) + 1) / 2) * W, py = edge ? cfg.lost.side * H : THREE.MathUtils.clamp((1 - lostAt.y) / 2, cfg.lost.top, cfg.lost.bottom) * H;
   const text = `${bot ? `${ko.lostBy} ${bot.name}` : mine ? ko.lost : ko.foeNear} ${Math.round(far)}m${bot || !mine ? '' : ` · ${Math.ceil(pvpCfg.dropSeconds - (t - mine.at))}${ko.sec}`}`;
+  lostEl.hidden = !!mine && !bot && far < cfg.lost.close; // 바로 옆에 있을 때는 상대 이름을 가리기만 한다
   setText('lost', edge ? (x < 0 ? `◀ ${text}` : `${text} ▶`) : text);
   lostEl.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
 };
@@ -1759,12 +1760,20 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   const [from, to] = [fight.fighter(e.from)!, fight.fighter(e.to)!];
   const nameOf = (f: typeof from) => (f.id === 'me' ? ko.me : f.name);
   feed(`${nameOf(from)} ⚔ ${nameOf(to)}`);
-  if (e.from === 'me') score.kill++, did('kill'), place === 'hard' && did('champion');
+  if (e.from === 'me') {
+    score.kill++;
+    farm.pvp.best = Math.max(farm.pvp.best ?? 0, ++score.run); // 쓰러지지 않고 이어서 쓰러뜨린 횟수
+    if (score.run > 1) sound.streak(score.run);
+    did('kill'), place === 'hard' && did('champion');
+    save();
+  }
+  const streak = score.run > 1 ? `${score.run}${ko.streak} ${ko.killed}! ` : '';
   if (e.to === 'me') {
     [watch, downAt] = [from.id, fight.w.time];
     const tips = [...(worn(farm, 'weapon') ? [] : [`${ko.bareTip} (${won(priceOf(1))})`]), ...ko.tips[fight.me.weapon === 'bow' ? (from.weapon === 'bow' ? 'bowVsBow' : 'bowVsMelee') : from.weapon === 'bow' ? 'bow' : 'melee'], ...ko.tips.any];
     setText('downBy', `${from.name}(${from.weapon === 'none' ? ko.fists : `${ko.items[from.weapon]} ${from.tier}${ko.tier}`})${ko.downBy} · ${ko.soFar} ${ko.killed} ${score.kill} / ${ko.downs} ${score.down + 1}`);
     setText('tip', tips[score.down++ % tips.length]);
+    score.run = 0;
     play('die');
     buzz('down');
     fight.down(farm.pvp);
@@ -1783,9 +1792,9 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
     farm.money += pay;
     save();
     if (pay) sound.coin();
-    message = pay ? `${to.name} ${ko.killed} +${won(pay)}` : `${to.name} ${ko.killed} · ${ko.noPay[noPay(farm.pvp, t, victimSpawnedAt)]}`;
+    message = streak + (pay ? `${to.name} ${ko.killed} +${won(pay)}` : `${to.name} ${ko.killed} · ${ko.noPay[noPay(farm.pvp, t, victimSpawnedAt)]}`);
     messageLeft = 2.5;
-  } else if (e.from === 'me') [message, messageLeft] = [`${to.name} ${ko.killed} · ${ko.fell[fell]}`, 2.5];
+  } else if (e.from === 'me') [message, messageLeft] = [`${streak}${to.name} ${ko.killed} · ${ko.fell[fell]}`, 2.5];
 };
 // 화면이 따라갈 곳: 평소에는 나, 쓰러져 있으면 잠시 뒤부터 나를 쓰러뜨린 상대(그도 쓰러지면 가까운 다른 상대)
 const watched = (): { x: number; y: number; z: number } => {

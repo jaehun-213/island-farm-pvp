@@ -1,5 +1,5 @@
 {
-  "master": 0.6,
+  "master": 1,
   "fade": 1.2,
   "ahead": 0.35,
   "waves": [{ "type": "lowpass", "hz": 420, "q": 1, "vol": 0.16, "every": 0.105 }, { "type": "lowpass", "hz": 900, "q": 1, "vol": 0.06, "every": 0.073 }],

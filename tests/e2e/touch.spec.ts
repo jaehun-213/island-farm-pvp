@@ -48,6 +48,7 @@ test.describe('핸드폰', () => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
+    await expect(page.locator('#cdRoll')).toHaveText('구르기'); // 핸드폰에는 키 이름(Shift)을 적지 않는다
     await expect(page.locator('#pad')).toBeVisible();
     const z = () => page.evaluate(() => (window as any).game.player.position.z as number);
 
