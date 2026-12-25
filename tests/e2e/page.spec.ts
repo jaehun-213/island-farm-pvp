@@ -51,6 +51,7 @@ test('3D를 열 수 없는 브라우저에서는 이유와 할 일을 알려 준
 });
 
 test('설정에서 고른 화질·시점 빠르기·소리 크기는 다시 열어도 그대로다', async ({ page }) => {
+  test.setTimeout(150_000); // 게임을 두 번 여는데, 낮음 화질은 그래픽카드 없는 검사 서버에서 아주 느리다
   await page.goto('/');
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
   const shop = page.locator('#shop'), row = (name: string) => shop.locator('.row', { hasText: name });

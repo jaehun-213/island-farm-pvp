@@ -17,6 +17,7 @@ export type Farm = {
   storage: { items: Item[]; goods: Record<string, number> }; // 은행 보관함: 쓰러져도 떨어뜨리지 않는다
   story: { seen: string[]; deeds: string[] }; // 읽은 일지, 해 본 일(shared/story.ts)
   caught: Record<string, number>; // 물고기 도감: 여태 낚은 마릿수
+  tractor: boolean; harvester: number | null; barn: Record<string, number>; // 트랙터, 자동 수확기가 마지막으로 돈 시각, 창고(shared/auto.ts)
   skins: SkinId[]; skin: SkinId | null; // 가진 스킨, 입은 스킨(shared/skins.ts)
 };
 
@@ -31,6 +32,9 @@ export const newFarm = (now: number): Farm => ({
   storage: { items: [], goods: {} },
   story: { seen: [], deeds: [] },
   caught: {},
+  tractor: false,
+  harvester: null,
+  barn: {},
   skins: [],
   skin: null,
   fields: {},

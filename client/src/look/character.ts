@@ -9,7 +9,7 @@ import type { Outfit } from './skins';
 // 주인공: 난파해 섬에 정착한 탐험가. 명세 2-1장
 export type Armor = 0 | 1 | 2 | 3; // 없음, 표류물, 철, 바다 유물
 export type Weapon = 'none' | 'sword' | 'bow';
-export type Act = 'harvest' | 'plant' | 'plow' | 'hammer' | 'catch' | 'miss' | 'swing' | 'swing2' | 'heavy' | 'guard' | 'daze' | 'shoot' | 'hurt' | 'roll' | 'die' | 'stand';
+export type Act = 'harvest' | 'plant' | 'plow' | 'hammer' | 'catch' | 'miss' | 'swing' | 'swing2' | 'heavy' | 'guard' | 'daze' | 'shoot' | 'hurt' | 'roll' | 'die' | 'ride' | 'stand';
 export type Look = { armor?: Armor; weapon?: Weapon; weaponTier?: Armor; outfit?: Outfit };
 export type Pose = { act: Act | null; at: number; draw: number; walk: number; phase: number };
 const FIGHT: Act[] = ['swing', 'swing2', 'heavy', 'guard', 'daze', 'shoot', 'hurt', 'roll', 'die'];
@@ -507,7 +507,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   let veiled = false;
   let phase = 0, walk = 0, cast = 0, tug = 0, draw = 0, act: Act | null = null, at = 0, blink = 2;
   const smooth = THREE.MathUtils.smoothstep;
-  const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, hammer: 0.9, catch: 1.9, miss: 1.1, swing: 0.5, swing2: 0.46, heavy: 0.95, guard: 0.5, daze: 0.9, shoot: 0.45, hurt: 0.32, roll: 0.45, die: 0.7, stand: 0 };
+  const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, hammer: 0.9, catch: 1.9, miss: 1.1, swing: 0.5, swing2: 0.46, heavy: 0.95, guard: 0.5, daze: 0.9, shoot: 0.45, hurt: 0.32, roll: 0.45, die: 0.7, ride: 0.2, stand: 0 };
   // 행동 동작. 규칙은 이미 끝난 뒤라 움직이면 바로 끊긴다
   const play = (a: Act, item?: THREE.Object3D) => {
     if (act === 'die' && a !== 'stand') return; // 쓰러진 동안은 다른 동작을 하지 않는다
@@ -523,9 +523,9 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     walk = ease(walk, moving, 10); cast = ease(cast, +fishing, 9); tug = ease(tug, +biting, 12);
     phase += dt * 10.5 * walk;
     const fight = !!act && FIGHT.includes(act);
-    if (act === 'die') at = Math.min(1, at + dt / span.die);
+    if (act === 'die' || act === 'ride') at = Math.min(1, at + dt / span[act]);
     else if (act && ((at += dt / span[act]) >= 1 || (moving && at > 0.15 && !fight))) { act = null; prize.clear(); }
-    const on = act === 'die' ? 1 : act ? Math.min(1, at * (fight ? 10 : 6), (1 - at) * 6) : 0;
+    const on = act === 'die' || act === 'ride' ? 1 : act ? Math.min(1, at * (fight ? 10 : 6), (1 - at) * 6) : 0;
     draw = ease(draw, +(aiming || act === 'shoot'), 14);
     const s = Math.sin(phase), breath = Math.sin(t * 2.0);
     let armL = -s * 0.75 * walk, armR = s * 0.75 * walk, zL = -0.17 - breath * 0.012, zR = 0.17 + breath * 0.012;
@@ -595,7 +595,9 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     }
     hoeHand.visible = act === 'plow' || act === 'hammer'; hoeBack.visible = ownHoe && !hoeHand.visible;
     if (weapon !== 'none' && !act && draw < 0.1) weapon === 'bow' ? (armL -= 0.28, zL -= 0.12) : (armR -= 0.28, zR += 0.12);
+    if (act === 'ride') { armL = armR = -1.12 + Math.sin(t * 38) * 0.008; zL = 0.2; zR = -0.2; bend = 0.04; } // 트랙터 운전대를 잡고 앉는다
     legs[0].rotation.x = s * 0.8 * walk - squat * 1.6; legs[1].rotation.x = -s * 0.8 * walk + squat * 1.6;
+    if (act === 'ride') legs[0].rotation.x = legs[1].rotation.x = -1.25;
     arms[0].rotation.set(armL, cant, zL); arms[1].rotation.set(armR, 0, zR);
     body.position.set(0, hop - squat * 0.55, 0);
     body.rotation.set(0, 0, 0);

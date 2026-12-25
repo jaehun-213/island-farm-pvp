@@ -37,6 +37,9 @@ import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound } from './look/fx';
 import { type Armor, createPlayer, fishModel, type Look, type Weapon } from './look/character';
 import { createHands } from './look/hands';
+import { barnModel, tractorModel } from './look/machines';
+import { autoHarvest, barnCount, buyHarvester, buyTractor, canTractor, emptyBarn, nextAuto, underTractor } from '../../shared/auto';
+import autoCfg from '../../data/auto.json';
 import { createKeepers } from './look/keepers';
 import { outfits } from './look/skins';
 import { buySkin, perk, skinIds, skinOf, wearSkin, type SkinId } from '../../shared/skins';
@@ -157,7 +160,7 @@ const loadFarm = (): Farm => {
   }
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), skins: [], skin: null, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, skins: [], skin: null, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -665,6 +668,55 @@ const pressFish = () => {
 const nearStall = () => isFarm(place) && tileUnder() < 0 && Math.hypot(player.position.x - stall.position.x, player.position.z - stall.position.z) < shopCfg.range;
 const near = <T extends { x: number; z: number }>(list: T[], range: number) => list.find((d) => Math.hypot(player.position.x - d.x, player.position.z - d.z) < range);
 const nearDock = () => tileUnder() < 0 ? near(docks, places.range) : undefined; // 밭 위에서 E는 농사만 한다
+// 자동화 기계: 트랙터와 자동 수확기 창고. 걷는 땅 바로 바깥에 서 있다
+const tractor = tractorModel(), barn = barnModel();
+scene.add(tractor.root, barn.root);
+let riding = false, puffIn = 0;
+const park = (o: THREE.Object3D, [x, z]: number[]) => {
+  const h = n / 2, [px, pz] = [x < 0 ? -h + x : h + x, h * z];
+  o.position.set(px, Math.max(0, shape.height(px, pz)), pz);
+};
+const nearMachine = (o: THREE.Object3D, range: number) => o.visible && tileUnder() < 0 && Math.hypot(player.position.x - o.position.x, player.position.z - o.position.z) < range;
+const ride = (on: boolean) => {
+  riding = on;
+  fishing = null;
+  play(on ? 'ride' : 'stand');
+  puffs.burst({ at: tractor.root.position, count: 24, color: '#cfc6b8', size: 0.2, speed: 0.9, up: 0.9, life: 0.9, gravity: 0.4, spread: 1.2 });
+};
+const takeBarn = () => {
+  const got = emptyBarn(farm);
+  [message, messageLeft] = [got ? `${ko.barnTook} ${got}${ko.count}` : ko.barnEmpty, 2.5];
+  if (got) save(), sound.harvest();
+};
+let autoIn = 0;
+const autoStep = (dt: number, time: number, now: number, moving: boolean) => {
+  if ((autoIn -= dt) < 0) {
+    autoIn = 1;
+    const got = autoHarvest(farm, now);
+    if (got) save(), ([message, messageLeft] = [`${ko.autoGot} ${got}${ko.count}`, 4]);
+  }
+  const home = isFarm(place) && alive;
+  tractor.root.visible = home && farm.tractor;
+  barn.root.visible = home && farm.harvester !== null;
+  if (barn.root.visible) park(barn.root, autoCfg.harvester.park), (barn.root.rotation.y = -Math.PI * 0.75), barn.update(dt, barnCount(farm) / autoCfg.harvester.cap);
+  if (!tractor.root.visible) return void (riding = false);
+  if (!riding) {
+    park(tractor.root, autoCfg.tractor.park);
+    tractor.root.rotation.y = Math.PI / 2;
+    return tractor.update(dt, time, 0, false);
+  }
+  if (pose().act !== 'ride') play('ride'); // 가방에서 옷을 갈아입어도 앉은 채로
+  tractor.root.position.set(fight.me.x, 0, fight.me.z);
+  tractor.root.rotation.y = player.rotation.y;
+  player.position.y = autoCfg.tractor.seat - 0.42; // 엉덩이가 자리에 닿는 높이
+  tractor.update(dt, time, moving ? cfg.player.speed : 0, true);
+  if ((puffIn -= dt) < 0) {
+    puffIn = moving ? 0.13 : 0.3;
+    puffs.burst({ at: tractor.root.localToWorld(tractor.pipe.clone()), count: 3, color: '#8d8880', size: 0.16, speed: 0.15, up: 0.9, life: 0.9, gravity: -0.3, spread: 0.05 });
+    sound.engine(moving);
+  }
+  if (moving) for (const i of underTractor(coords, fight.me.x, fight.me.z, player.rotation.y)) reap(i);
+};
 const nearDoor = () => near(doors, places.doorRange);
 // 로비 건물 문 앞에서 E
 const useDoor = (id: string) => openShop(true, id as Win);
@@ -1022,6 +1074,17 @@ const keepFor = (id: string) => {
   const land = landIds.find((l) => !fieldOf(farm, l) && needsOf(farm, l).some((q) => q.kind === 'give' && q.id === id));
   return land ? `\n${ko.places[land]} ${ko.keep}` : '';
 };
+// 자동화: 화산섬을 연 뒤부터 가게에 나온다(그 전에는 너무 먼 값이라 보여 주지 않는다)
+const autoRows = () => {
+  if (!farm.fields.volcano) return [];
+  const T = autoCfg.tractor, H = autoCfg.harvester, now = Date.now();
+  return [
+    pic('tractor', farm.tractor ? row(`${ko.tractor}\n${ko.tractorOwned}`, ko.owned, false, () => 0)
+      : row(`${ko.tractor} ${won(T.price)}\n${canTractor(farm) ? ko.tractorWhat : ko.tractorNeed}`, ko.buy, canTractor(farm) && farm.money >= T.price, () => buyTractor(farm))),
+    pic('barn', farm.harvester !== null ? row(`${ko.barn} ${barnCount(farm)}/${H.cap}${ko.count}\n${barnCount(farm) >= H.cap ? ko.barnFull : `${ko.barnNext} ${clock(Math.ceil(nextAuto(farm, now) / 1000))}`}`, ko.barnTake, barnCount(farm) > 0, () => emptyBarn(farm))
+      : row(`${ko.harvester} ${won(H.price)}\n${ko.harvesterWhat}`, ko.buy, farm.money >= H.price, () => buyHarvester(farm, now))),
+  ];
+};
 const renderShop = () => {
   if (win === 'smith') return renderSmith();
   if (win === 'bank') return renderBank();
@@ -1055,7 +1118,8 @@ const renderShop = () => {
         ? [pic('field', row(`${ko.places[here]} ${ko.land} ${fd.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost && isReady(fd, Date.now()), () => {
           if (expand(farm, here)) growIsland();
         }))]
-        : [pic('field', row(`${ko.land} ${ko.landMax}`, ko.buy, false, () => 0))]));
+        : [pic('field', row(`${ko.land} ${ko.landMax}`, ko.buy, false, () => 0))],
+      ...autoRows()));
   cols.className = 'cols';
   // 다시 그려도 보던 자리를 지킨다
   const at = [...shopEl.querySelectorAll('section')].map((x) => x.scrollTop);
@@ -1068,8 +1132,8 @@ const dust = (i: number) => {
   puffs.burst({ at: new THREE.Vector3(coords[i][0], 0.08, coords[i][1]), count: 26, color: '#8a5a36', size: 0.10, speed: 1.0, up: 1.2, life: 0.7, gravity: 4, spread: 0.7 });
 };
 const keys = new Set<string>();
-// 다 자랐으면 거두고, 비었으면 고른 씨앗을 심는다
-const work = (i: number) => {
+// 다 자란 칸 하나를 거둔다
+const reap = (i: number) => {
   const got = harvest(farm, i, Date.now(), here, Math.random());
   if (got) {
     save();
@@ -1077,12 +1141,17 @@ const work = (i: number) => {
     const crop = field().tiles[i]!.crop;
     did('harvest');
     if (crop === 'iceflower') did('iceflower');
-    play('harvest', cropPrize(crop));
     const at = new THREE.Vector3(coords[i][0], 0.35, coords[i][1]);
     puffs.burst({ at, count: 34, color: crops[crop].color, size: 0.075, speed: 1.5, up: 2.6, life: 0.85, gravity: 6, spread: 0.6 });
     if (got > 1) puffs.burst({ at, count: 30, color: '#ffd86b', size: 0.07, speed: 1.6, up: 3, life: 1, gravity: 5, spread: 0.5 }); // 스킨 덕에 하나 더
     puffs.burst({ at, count: 14, color: '#8fcf4f', size: 0.06, speed: 1.2, up: 2.0, life: 0.8, gravity: 5, spread: 0.6 });
-  } else if (plant(farm, i, seed, Date.now(), here)) {
+  }
+  return got;
+};
+// 다 자랐으면 거두고, 비었으면 고른 씨앗을 심는다
+const work = (i: number) => {
+  if (reap(i)) play('harvest', cropPrize(field().tiles[i]!.crop));
+  else if (plant(farm, i, seed, Date.now(), here)) {
     save();
     play('plant');
     dust(i);
@@ -1100,11 +1169,12 @@ const press = (code: string) => {
   if (voyage || !fight.me.alive) return;
   // C로도 구른다: 윈도우는 Shift를 다섯 번 이어 누르면 '고정 키' 창을 띄워 결투를 끊는다
   if (code === 'KeyV' && shopEl.hidden) return changeOption({ first: !options.first });
-  if (code === 'Space' || code === 'KeyC' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
+  if (code === 'Space' || code === 'KeyC' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && !riding && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
   if (code === 'KeyQ' && isArena(place) && shopEl.hidden) return void (guardNext = true);
   if (code === 'KeyE' && !shopEl.hidden && win === 'story' && performance.now() - openedAt < cfg.story.hold * 1000) return; // 수확하던 E가 막 펼쳐진 쪽을 넘기지 않게
   if (code === 'KeyJ' && (shopEl.hidden || win === 'log')) return void (growing || openShop(!!shopEl.hidden, 'log'));
   if (code === 'Tab' && (shopEl.hidden || win === 'bag')) return void (growing || openShop(!!shopEl.hidden, 'bag'));
+  if (riding && shopEl.hidden) return void (code === 'KeyE' && ride(false)); // 타고 있는 동안 E는 내리기뿐이다
   if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
     return openShop(!!shopEl.hidden, 'shop');
   }
@@ -1117,6 +1187,8 @@ const press = (code: string) => {
   if (code === 'KeyE' && dock) return sail(dock);
   if (code === 'KeyE' && door) return useDoor(door.id);
   if (code === 'KeyE' && nearSite()) return pressSite();
+  if (code === 'KeyE' && nearMachine(tractor.root, autoCfg.tractor.range)) return ride(true);
+  if (code === 'KeyE' && nearMachine(barn.root, autoCfg.harvester.range)) return takeBarn();
   if (code === 'KeyF') return pressFish();
   const i = tileUnder();
   const digit = cropIds[+code.replace('Digit', '') - 1];
@@ -1696,12 +1768,12 @@ renderer.setAnimationLoop((t) => {
   const [sinY, cosY] = [Math.sin(turn.yaw), Math.cos(turn.yaw)];
   const input = { x: side * cosY + ahead * sinY, z: ahead * cosY - side * sinY };
   // E를 누른 채 걸으면 지나는 칸마다 이어서 거두고 심는다
-  if (move && keys.has('KeyE') && tileUnder() !== worked && (worked = tileUnder()) >= 0) work(worked);
+  if (move && keys.has('KeyE') && !riding && tileUnder() !== worked && (worked = tileUnder()) >= 0) work(worked);
   // 움직임·점프·구르기·공격은 전투 규칙(shared/combat.ts) 하나로 계산한다. 공격은 PvP 섬에서만
   const me = fight.me, fighting = isArena(place) && move > 0 && me.alive;
   const aiming = fighting && me.weapon === 'bow' && keys.has('Mouse2');
   // 1인칭: 낚시·자랑·배·쓰러짐·땅 넓히기는 몸이 보여야 해서 잠깐 뒤에서 본다
-  const inside = options.first && !fishing && proud <= 0 && !voyage && !growing && me.alive;
+  const inside = options.first && !fishing && proud <= 0 && !voyage && !growing && !riding && me.alive;
   const cross = aiming || (inside && fighting && me.weapon === 'bow' && !isTouch);
   const attack = fighting && (keys.has('Mouse0') || keys.has('Attack'));
   if (input.x || input.z) fishing = null, proud = 0;
@@ -1755,8 +1827,9 @@ renderer.setAnimationLoop((t) => {
   showHitFrom(dt);
   hurtEl.style.opacity = String(Math.max(0, hurtLeft -= dt) * 2);
 
+  autoStep(dt, time, Date.now(), !!(input.x || input.z));
   mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);
-  animate(simDt, time, (input.x || input.z) && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming || (fighting && me.draw > 0));
+  animate(simDt, time, (input.x || input.z) && !riding && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, aiming || (fighting && me.draw > 0));
   keepers.update(dt, time, player.position, camera.position);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
@@ -1765,7 +1838,7 @@ renderer.setAnimationLoop((t) => {
   flyGulls(time);
   moveSail(time);
   puffs.update(dt, renderer.domElement.height * 1.0);
-  if ((input.x || input.z) && me.y === 0) {
+  if ((input.x || input.z) && me.y === 0 && !riding) {
     walked += dt * cfg.player.speed;
     if (walked > 0.75) {
       walked = 0;
@@ -1797,7 +1870,7 @@ renderer.setAnimationLoop((t) => {
   const seen = watched();
   pivotTo.set(seen.x + cosY * shoulder, cfg.camera.lookHeight + seen.y * 0.5 - cfg.camera.proud.down * proudK, seen.z - sinY * shoulder);
   pivot.lerp(pivotTo, Math.min(1, (seen === player.position ? cfg.camera.follow : cfg.camera.watchFollow) * dt));
-  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (1 - 0.5 * aimK) * (1 - cfg.camera.proud.near * proudK);
+  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (riding ? autoCfg.tractor.zoom : 1) * (1 - 0.5 * aimK) * (1 - cfg.camera.proud.near * proudK);
   const E = cfg.camera.eye;
   eyeK = THREE.MathUtils.clamp(eyeK + (inside ? dt : -dt) / E.seconds, 0, 1);
   const eye = THREE.MathUtils.smoothstep(eyeK, 0, 1);
@@ -1923,11 +1996,14 @@ renderer.setAnimationLoop((t) => {
   const st = stageOf(fd.tiles[i], now), clearing = !isReady(fd, now);
   const pack = fight.me.alive && fight.dropNear(places.range); // 꾸러미 위에서는 줍기 안내가 먼저
   const around = voyage && !voyage.fast ? ko.hintFast : voyage || !fight.me.alive ? ''
+    : riding ? ko.hintOff
     : nearStall() ? ko.hintShop
     : nearDock() === explorer ? ko.hintLands
     : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : mine ? `\n${ko.leaveLoot}` : ''}`
     : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
     : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
+    : nearMachine(tractor.root, autoCfg.tractor.range) ? ko.hintRide
+    : nearMachine(barn.root, autoCfg.harvester.range) ? `${ko.hintBarn} ${barnCount(farm)}/${autoCfg.harvester.cap}${ko.count}`
     : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
     : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
@@ -1937,8 +2013,8 @@ renderer.setAnimationLoop((t) => {
   // 핸드폰 버튼: E에는 지금 할 일을 적고, 할 수 없는 버튼은 흐리게
   const todo = /E: ([^·→\d\n(]+)/.exec(pack ? ko.pick : around)?.[1].trim() ?? '';
   keyLabel('KeyE', todo, !!todo);
-  keyLabel('KeyF', ko.fishing, !!fishing || !!castSpot());
-  keyLabel('KeyR', ko.plow, i >= 0 && !!fd.tiles[i]);
+  keyLabel('KeyF', ko.fishing, !riding && (!!fishing || !!castSpot()));
+  keyLabel('KeyR', ko.plow, !riding && i >= 0 && !!fd.tiles[i]);
   fightTip -= dt;
   showGoal(now);
   showRipe(now);
