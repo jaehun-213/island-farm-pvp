@@ -24,7 +24,7 @@ import { dex, dexFrom, dexIds, fishTable, rollFish, waitSeconds } from '../../sh
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type Kind, buyItem, equipItem, priceOf, sellItem, sellPriceOf, stats, tierOf, unequip, worn } from '../../shared/items';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
-import { type Item, type CropId, type Farm, type Field, expand, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
+import { type Item, type CropId, type Farm, type Field, expand, fixClock, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { discard, join, patternTexture, shared, solid, sunDir } from './look/common';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
@@ -169,7 +169,7 @@ const loadFarm = (): Farm => {
   } catch {}
   return newFarm(Date.now());
 };
-const farm = loadFarm();
+const farm = fixClock(loadFarm(), Date.now());
 // 지금 있는 장소. 내 섬 말고는 밭·가판대를 숨기고 그 장소의 섬을 새로 짓는다
 let place: PlaceId = 'home';
 let gearLook: Look = {};
@@ -1847,9 +1847,13 @@ if (trying) {
   player.position.set(d.x, 0, d.z);
 }
 
-let lastTick = -1e9;
+// 핸드폰을 켜 둔 채 작물이 자라기를 기다리는 동안은 30번만 그려 발열과 배터리를 아낀다. 만지면 바로 되돌아온다
+let lastTick = -1e9, touchedAt = 0, idle = false;
+for (const e of ['pointerdown', 'pointermove', 'keydown']) addEventListener(e, () => (touchedAt = performance.now()), { passive: true });
 renderer.setAnimationLoop((t) => {
-  if (isTouch && t - lastTick < look.touchGap) return; // 120Hz 핸드폰은 60번만 그려 발열과 배터리를 아낀다
+  if (keys.size || stick.x || stick.z || fishing || voyage || growing || isArena(place)) touchedAt = t;
+  idle = isTouch && t - touchedAt > look.idle.after * 1000;
+  if (isTouch && t - lastTick < (idle ? look.idle.gap : look.touchGap)) return; // 120Hz 핸드폰은 60번만 그려 발열과 배터리를 아낀다
   lastTick = t;
   timer.update(t);
   const real = timer.getDelta();
@@ -2162,7 +2166,7 @@ renderer.setAnimationLoop((t) => {
   if (fpsTime >= 1) {
     const fps = Math.round(frames / fpsTime);
     fpsEl.textContent = `${ko.fps} ${fps}`;
-    if (ready === 1 && !document.hidden) view.report(fps);
+    if (ready === 1 && !document.hidden && !idle) view.report(fps);
     frames = fpsTime = 0;
   }
   showLabels();

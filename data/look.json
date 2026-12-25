@@ -95,6 +95,7 @@
   "minFps": 42,
   "windowEvery": 3,
   "touchGap": 10,
+  "idle": { "after": 20, "gap": 28 },
   "holdSeconds": 3,
   "rays": 0.42,
   "ground": {
