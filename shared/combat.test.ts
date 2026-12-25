@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import items from '../data/items.json';
 import W from '../data/weapons.json';
 import C from '../data/combat.json';
-import { aimTo, chestAt, falloff, gunOf, headAt, idle, kickOf, newFighter, revive, sees, stepWorld, type Event, type Fighter, type GunKind, type World } from './combat';
+import { aimTo, chestAt, falloff, gunOf, headAt, idle, kickOf, newFighter, revive, sees, stepWorld, toWall, type Event, type Fighter, type GunKind, type World } from './combat';
 import { armOfTier, damage, type Arm } from './items';
 import { botThink, newBrain, type Brain, type Skill } from './bot';
 import { arenaLayout, rand } from './place';
@@ -283,6 +283,15 @@ test('낮은 바위는 보이는 높이까지만 막는다: 너머로 상체가 
   expect(shoot(1.1, 1.4)).toEqual([true, 1]);
   expect(shoot(1.1, 0.5)).toEqual([true, 0]);
   expect(shoot(2, 1.4)).toEqual([false, 0]);
+});
+
+test('뛰어올라 벽 너머로 쏘아도 벽 윗부분을 뚫지 않는다', () => {
+  for (const block of [{ x: 0, z: 0, w: 2, d: 0.4 }, { x: 0, z: 0, r: 0.4 }]) {
+    const down = (dy: number) => toWall({ x: 0, y: 2.44, z: -0.75, dx: 0, dy, dz: Math.sqrt(1 - dy * dy) }, [block], 20);
+    expect(down(-0.35)).toBeCloseTo((2.44 - C.wallHeight) / 0.35, 3); // 윗면에 닿는다
+    expect(down(-0.6)).toBeLessThan(0.6); // 앞면에 닿는다
+    expect(down(-0.05)).toBe(20); // 넘어간다
+  }
 });
 
 test('봇은 등 뒤에서 걸어오는 상대를 모르고, 앞에 있거나 총소리가 나거나 맞으면 알아챈다', () => {
