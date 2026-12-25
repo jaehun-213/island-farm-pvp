@@ -1439,6 +1439,7 @@ const view = createView(renderer, scene, camera, (l) => {
   sun.shadow.mapSize.setScalar(q.shadow || 1);
   sun.shadow.map?.dispose();
   sun.shadow.map = null;
+  renderer.shadowMap.autoUpdate = true;
   land.setGrass(q.grass);
 }, water);
 for (const e of ['pointerdown', 'pointerup', 'touchend']) addEventListener(e, sound.start); // 아이폰은 손가락을 뗄 때만 소리를 켤 수 있다
@@ -1868,6 +1869,7 @@ if (trying) {
 // 핸드폰을 켜 둔 채 작물이 자라기를 기다리는 동안은 30번만 그려 발열과 배터리를 아낀다. 만지면 바로 되돌아온다
 let lastTick = -1e9, touchedAt = 0, idle = false;
 for (const e of ['pointerdown', 'pointermove', 'keydown']) addEventListener(e, () => (touchedAt = performance.now()), { passive: true });
+const stoodAt = new THREE.Vector3(); // 앞 장면에서 서 있던 자리
 renderer.setAnimationLoop((t) => {
   if (keys.size || stick.x || stick.z || fishing || voyage || growing || isArena(place)) touchedAt = t;
   idle = isTouch && t - touchedAt > look.idle.after * 1000;
@@ -2192,5 +2194,8 @@ renderer.setAnimationLoop((t) => {
   showLabels();
   // 창이 배경을 덮은 동안은 배경을 세 번에 한 번만 그린다(핸드폰 발열·배터리). 글자와 버튼은 그대로 빠르다
   behind = shopEl.hidden || growing ? 0 : (behind + 1) % look.windowEvery;
+  // 가만히 서 있으면 그림자도 두 장면에 한 번만 새로 그린다
+  renderer.shadowMap.autoUpdate = !(renderer.shadowMap.autoUpdate && real * 1000 < look.halfGap && !isArena(place) && player.position.equals(stoodAt));
+  stoodAt.copy(player.position);
   if (!behind) view.render();
 });
