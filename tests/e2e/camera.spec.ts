@@ -138,3 +138,53 @@ test('붙어 싸울 때 내 몸이 상대를 가리면 비쳐 보였다가, 옆�
   await expect.poll(async () => { await put(0, -1.4); return faded(); }, { timeout: 30_000 }).toBe(true);
   await expect.poll(async () => { await put(2, -0.8); return faded(); }, { timeout: 30_000 }).toBe(false);
 });
+
+test('V로 1인칭과 3인칭을 오가고, 1인칭 활은 십자선이 가리키는 곳에 맞는다', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?q=min');
+  const ready = () => page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  // 카메라와 머리 사이 거리
+  const far = () => page.evaluate(() => {
+    const { camera, player } = (window as any).game;
+    return Math.hypot(camera.position.x - player.position.x, camera.position.z - player.position.z) as number;
+  });
+  const arms = () => page.evaluate(() => (window as any).game.camera.children.some((c: any) => c.visible) as boolean);
+  await ready();
+  expect(await far()).toBeGreaterThan(3);
+  await page.keyboard.press('KeyV');
+  await expect.poll(far).toBeLessThan(0.1);
+  expect(await arms()).toBe(true);
+  // 고른 시점은 다시 열어도 그대로다
+  await page.reload();
+  await ready();
+  await expect.poll(far).toBeLessThan(0.1);
+
+  // 활을 입는다(가방에서 갈아입으면 팔도 활을 든다)
+  await page.evaluate(() => (window as any).game.farm.items.push({ id: 'b', kind: 'bow', tier: 1, slots: [null, null, null] }));
+  await page.keyboard.press('Tab');
+  await page.locator('#shop button', { hasText: '입기' }).click();
+  await page.keyboard.press('Tab');
+  await page.evaluate(() => { const g = (window as any).game; g.go('easy'); g.turn.yaw = 0; });
+  await page.waitForTimeout(200);
+  // 봇을 세워 두고 한 명만 8m 앞에 둔 뒤, 십자선을 그 가슴에 맞춘다
+  const stand = () => page.evaluate(() => {
+    const { fight, turn, camera } = (window as any).game;
+    fight.me.shield = 0;
+    fight.me.hp = 100;
+    [fight.me.x, fight.me.z] = [0, 26];
+    fight.bots().forEach((b: any, i: number) => { b.brain.next = 1e9; Object.assign(b.f, { x: i ? 35 : 0, z: i ? 35 - i : 18, vx: 0, vz: 0, shield: 0 }); Object.assign(b.f.input, { mx: 0, mz: 0, roll: false, guard: false, attack: false }); });
+    turn.yaw = 0;
+    turn.pitch = Math.atan2(camera.position.y - 1.1, 8);
+    return fight.bots()[0].f.hp as number;
+  });
+  const full = await stand();
+  await page.evaluate(() => { const g = (window as any).game; g.player.position.set(0, 0, 26); dispatchEvent(new KeyboardEvent('keydown', { code: 'Attack' })); });
+  await expect(page.locator('#cross')).toBeVisible();
+  await expect.poll(async () => { const hp = await stand(); await page.waitForTimeout(1000); await page.evaluate(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'Attack' }))); await page.waitForTimeout(300); await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'Attack' }))); return Math.min(hp, await stand()); }, { timeout: 30_000 }).toBeLessThan(full);
+  await page.evaluate(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'Attack' })));
+  await page.keyboard.press('KeyV');
+  await expect.poll(far).toBeGreaterThan(3);
+  expect(await arms()).toBe(false);
+  expect(errors).toEqual([]);
+});
