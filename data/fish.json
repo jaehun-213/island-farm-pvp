@@ -90,6 +90,8 @@
     "splashCount": 16,
     "splashSpeed": 2.5,
     "gravity": 9.8,
-    "splashSize": 0.035
+    "splashSize": 0.035,
+    "sag": 0.35,
+    "shade": { "seconds": 2.4, "far": 2.4, "size": 4, "dark": 0.62, "flee": 0.7 }
   }
 }

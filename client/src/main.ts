@@ -35,7 +35,7 @@ import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound } from './look/fx';
-import { type Armor, createPlayer, fishModel, type Look, type Weapon } from './look/character';
+import { type Armor, createPlayer, fishLength, fishModel, type Look, type Weapon } from './look/character';
 import { actionOf, actions, keyed, keyName, keyOf, type Keys, rebind } from '../../shared/keys';
 import { createHands } from './look/hands';
 import { barnModel, tractorModel } from './look/machines';
@@ -563,8 +563,9 @@ const tileUnder = () => {
 // 낚시: 대기(wait초) → 입질(막대가 오가는 동안 F로 초록 칸 맞히기)
 const names: Record<string, string> = { ...ko.crops, ...ko.fish };
 let seaYaw: number | null = null; // 찌를 던지면 바다 쪽으로 돌아갈 시점(직접 돌리면 멈춘다)
+let castK = 0; // 낚시하는 동안 카메라가 다가가 찌 쪽을 본다
 let proud = 0, proudK = 0; // 잡은 물고기를 자랑하는 동안 카메라가 다가간다
-let fishing: { wait: number } | { pos: number; dir: number; zone: number } | null = null;
+let fishing: { id: string; wait: number } | { id: string; pos: number; dir: number; zone: number } | null = null;
 let message = '', messageLeft = 0;
 // 낚시 모습: 손에 든 낚싯대, 끝에서 찌까지 줄, 물에 뜬 찌, 물보라 알갱이
 const fx = fishCfg.effects;
@@ -590,9 +591,42 @@ const floatTop = mesh(geos.ball, 'light');
 floatTop.scale.setScalar(0.8);
 floatTop.position.y = 0.55;
 bobber.add(floatTop);
-const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: palette.light }));
+const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 11 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: palette.light }));
 line.frustumCulled = false; // 처음 던진 자리로만 보이는지 따져서, 다른 데서 던지면 줄이 사라졌다
 scene.add(line);
+// 입질 직전에 바다에서 다가오는 물고기 그림자. 크기로 무엇이 올지 짐작한다. 일찍 보이면 골라 낚을 수 있어 마지막에만 보인다
+const shadeArt = document.createElement('canvas');
+[shadeArt.width, shadeArt.height] = [128, 64];
+const ink = shadeArt.getContext('2d')!;
+ink.fillRect(0, 0, 128, 64); // 밝기를 비침으로 쓴다
+ink.shadowBlur = 7;
+ink.shadowColor = ink.fillStyle = '#fff';
+ink.ellipse(74, 32, 40, 13, 0, 0, Math.PI * 2);
+ink.fill();
+ink.beginPath();
+ink.moveTo(42, 32); ink.quadraticCurveTo(24, 24, 12, 13); ink.quadraticCurveTo(20, 32, 12, 51); ink.quadraticCurveTo(24, 40, 42, 32);
+ink.fill();
+const shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#04222c', alphaMap: new THREE.CanvasTexture(shadeArt), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -20000 })); // 일렁이는 물결에 묻히지 않게 조금 앞으로
+shade.renderOrder = 6; // 물보다 나중에
+shade.visible = false;
+scene.add(shade);
+const shadeOut = new THREE.Vector3(); // 찌에서 물고기가 오는 쪽: 옆모습이 보이게 화면 오른쪽 바다에서 온다
+let shadeFar = 0, shadeK = 0;
+const swimShade = (dt: number, time: number) => {
+  const S = fx.shade, bite = !!fishing && 'pos' in fishing;
+  if (fishing && (bite || (fishing as { wait: number }).wait < S.seconds)) {
+    if (!shadeK) shadeOut.copy(bobber.position).sub(player.position).setY(0).normalize().multiplyScalar(0.5).add(from.set(1, 0, 0).applyQuaternion(camera.quaternion).setY(0)).normalize(), shade.scale.setScalar(fishLength(fishing.id) * S.size);
+    const k = bite ? 0 : (fishing as { wait: number }).wait / S.seconds;
+    shadeFar = 0.12 + S.far * k * k; // 가까워질수록 살금살금
+    shadeK = Math.max(0.01, 1 - k * k);
+  } else if (shadeK > 0) [shadeFar, shadeK] = [shadeFar + 4 * dt, Math.max(0, shadeK - dt / S.flee)]; // 놓치면 달아난다
+  shade.visible = shadeK > 0;
+  if (!shade.visible) return;
+  const away = !fishing, weave = Math.sin(time * (bite ? 22 : 5)) * (bite ? 0.05 : 0.16);
+  shade.position.set(shadeOut.x * shadeFar - shadeOut.z * weave, 0.04, shadeOut.z * shadeFar + shadeOut.x * weave).add(bobber.position).setY(cfg.waterLevel + 0.07);
+  shade.rotation.y = Math.atan2(shadeOut.z, -shadeOut.x) + (away ? Math.PI : 0) + Math.sin(time * (bite ? 22 : 9)) * 0.22;
+  shade.material.opacity = S.dark * shadeK;
+};
 const drops = Array.from({ length: fx.splashCount }, () => {
   const d = mesh(geos.ball, 'light');
   d.scale.setScalar(fx.splashSize);
@@ -631,14 +665,16 @@ const pressFish = () => {
     player.rotation.y = Math.atan2(x, z);
     bobber.position.copy(spot);
     seaYaw = Math.atan2(-x, -z) + cfg.camera.seaAngle;
-    fishing = { wait: waitSeconds(Math.random(), farm.rod) * (1 - perk(farm, 'wait', place)) };
+    shadeK = 0;
+    fishing = { id: rollFish(Math.random(), farm.rod, place, perk(farm, 'rare', place)), wait: waitSeconds(Math.random(), farm.rod) * (1 - perk(farm, 'wait', place)) };
     sound.cast();
     return;
   }
   if (!('pos' in fishing)) return;
   if (fishing.pos >= fishing.zone && fishing.pos <= fishing.zone + fishCfg.zoneWidth) {
     splash(bobber.position);
-    const id = rollFish(Math.random(), farm.rod, place, perk(farm, 'rare', place));
+    const id = fishing.id;
+    shadeK = 0;
     farm.inventory[id] = (farm.inventory[id] ?? 0) + 1;
     const first = !farm.caught[id];
     farm.caught[id] = (farm.caught[id] ?? 0) + 1;
@@ -1880,11 +1916,13 @@ renderer.setAnimationLoop((t) => {
 
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
   proudK += (+((proud -= dt) > 0 && !fishing) - proudK) * Math.min(1, cfg.camera.proud.speed * dt);
+  castK += (+!!fishing - castK) * Math.min(1, cfg.camera.seaSpeed * dt);
   const shoulder = cfg.camera.shoulder * (1 + aimK * 0.8) * (1 - proudK);
   const seen = watched();
   pivotTo.set(seen.x + cosY * shoulder, cfg.camera.lookHeight + seen.y * 0.5 - cfg.camera.proud.down * proudK, seen.z - sinY * shoulder);
+  if (castK > 0.01) pivotTo.lerp(bobber.position, cfg.camera.seaLook * castK);
   pivot.lerp(pivotTo, Math.min(1, (seen === player.position ? cfg.camera.follow : cfg.camera.watchFollow) * dt));
-  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (riding ? autoCfg.tractor.zoom : 1) * (1 - 0.5 * aimK) * (1 - cfg.camera.proud.near * proudK);
+  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (riding ? autoCfg.tractor.zoom : 1) * (1 - 0.5 * aimK) * (1 - cfg.camera.proud.near * proudK) * (1 - cfg.camera.seaNear * castK);
   const E = cfg.camera.eye;
   eyeK = THREE.MathUtils.clamp(eyeK + (inside ? dt : -dt) / E.seconds, 0, 1);
   const eye = THREE.MathUtils.smoothstep(eyeK, 0, 1);
@@ -1974,7 +2012,7 @@ renderer.setAnimationLoop((t) => {
   if (redraw) cropField.draw(cropModels.filter((c) => c.key));
   if (fishing && 'wait' in fishing && (fishing.wait -= dt) <= 0)
   {
-    fishing = { pos: 0, dir: 1, zone: Math.random() * (1 - fishCfg.zoneWidth) };
+    fishing = { id: fishing.id, pos: 0, dir: 1, zone: Math.random() * (1 - fishCfg.zoneWidth) };
     splash(bobber.position);
     sound.splash();
     sound.bite();
@@ -1991,12 +2029,16 @@ renderer.setAnimationLoop((t) => {
   }
   barEl.hidden = !(fishing && 'pos' in fishing);
   document.body.classList.toggle('bite', !barEl.hidden);
+  document.body.classList.toggle('fishing', !!fishing);
   rodPivot.visible = bobber.visible = line.visible = !!fishing;
+  swimShade(dt, time);
   if (fishing) {
     // 입질 중엔 찌가 위아래로 빠르게 까딱인다
     bobber.position.y = cfg.waterLevel - ('pos' in fishing ? Math.abs(Math.sin(now / 1000 * fx.bobSpeed)) * fx.bobDepth : 0);
     player.updateMatrixWorld();
-    line.geometry.setFromPoints([rodTip.getWorldPosition(new THREE.Vector3()), bobber.position]);
+    // 기다리는 동안 줄은 느슨하게 늘어지고, 물면 팽팽해진다
+    const tip = rodTip.getWorldPosition(new THREE.Vector3()), sag = 'pos' in fishing ? 0 : fx.sag;
+    line.geometry.setFromPoints(Array.from({ length: 11 }, (_, i) => { const p = tip.clone().lerp(bobber.position, i / 10); p.y -= sag * 4 * (i / 10) * (1 - i / 10); return p; }));
   }
   for (const d of drops) {
     if (!d.mesh.visible) continue;

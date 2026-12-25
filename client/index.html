@@ -48,7 +48,7 @@
     .slot b{position:absolute;right:6px;bottom:2px;font-size:14px;text-shadow:0 1px 2px #000}
     .slot.on{border-color:#ffd76a;background:rgba(74,52,24,.66)}
     #seed{color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6)}
-    #bar{position:fixed;bottom:178px;left:50%;width:320px;height:22px;margin-left:-160px;border:3px solid var(--paper);border-radius:99px;background:rgba(30,40,50,.7);box-shadow:0 4px 16px rgba(0,0,0,.3)}
+    #bar{position:fixed;bottom:78px;left:50%;width:320px;height:22px;margin-left:-160px;border:3px solid var(--paper);border-radius:99px;background:rgba(30,40,50,.7);box-shadow:0 4px 16px rgba(0,0,0,.3)}
     #zone{position:absolute;top:0;bottom:0;background:#74c756;border-radius:99px}
     #marker{position:absolute;top:-8px;bottom:-8px;width:8px;margin-left:-4px;border-radius:4px;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.5)}
     #shop{position:fixed;z-index:5;top:calc(50% + (var(--t) - var(--b))/2);left:calc(50% + (var(--l) - var(--r))/2);transform:translate(-50%,-50%);box-sizing:border-box;display:flex;flex-direction:column;width:min(800px,calc(100% - 24px - var(--l) - var(--r)));max-height:calc(100% - 20px - var(--t) - var(--b));padding:12px 18px 14px;border-radius:20px;background:var(--paper);color:var(--ink);font-size:15px;box-shadow:0 18px 60px rgba(20,12,4,.45)}
@@ -84,6 +84,7 @@
     /* 배 여행: 바다 빛으로 화면이 잠깐 덮인다 */
     #fade{position:fixed;inset:0;z-index:4;display:grid;place-content:center;background:radial-gradient(circle at 50% 40%,#2f7f9a,#0d3b52 75%);color:#fff;font-size:34px;font-weight:800;letter-spacing:.04em;text-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:none}
     /* 내 섬 밖에서는 밭 조작(씨앗·갈아엎기)을 숨긴다 */
+    body.fishing :is(#seed,#slots){display:none}body.fishing #buttons button:not([data-code=KeyF]){visibility:hidden} /* 낚시하는 동안은 쓰지 않는 것을 치워 찌와 물고기 그림자가 보이게 한다 */
     body.away :is(#seed,#slots,#buttons [data-code^=Digit],#buttons [data-code=KeyR]){display:none}
     /* PvP: 머리 위 이름표·피해 숫자, 내 체력, 처치 소식, 조준 십자선, 맞았을 때 붉은 테두리, 쓰러졌을 때 */
     #tags{position:fixed;inset:0;overflow:hidden;pointer-events:none}
@@ -126,9 +127,8 @@
     body.arena #buttons [data-code=Attack]{grid-area:2/3;width:72px;height:72px;margin:-8px 0 0 -8px;background:#e8803a}
     @media(pointer:coarse){#help,#slots{display:none}#set,#log,#pack,#hud #full{padding:9px 15px;font-size:13px}}
     @media(max-height:350px){#shop .page{font-size:15px;line-height:1.5}#shop .page p{margin:0 0 7px}#shop .page .next{font-size:14px;padding-top:7px}}
-    @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:53%}} /* 낮은 화면에서는 머리 위로 올려 찌와 물보라를 가리지 않게 */
+    @media(max-height:480px){#hint{font-size:14px;padding:7px 14px}#bar{bottom:62px}}
     @media(max-height:480px) and (pointer:coarse){#bar{--w:min(320px,100vw - 460px);width:var(--w);margin-left:calc(var(--w) / -2)}} /* 오른쪽 버튼을 덮지 않게 */
-    @media(max-height:480px) and (pointer:fine){#bar{bottom:148px}} /* 씨앗 칸이 보이는 PC에서는 안내 글을 가리지 않게 위로 */
     /* 큰 모니터(QHD·4K)에서는 글자와 창을 함께 키운다. 이름표·피해 숫자는 자리를 코드가 정하므로 글자만 키운다 */
     @media(min-width:2200px) and (min-height:1100px){:is(#hud,#status,#hp,#skills,#chance,#feed,#dead,#shop,#bar,#cross,#pull){zoom:1.4}.tag{font-size:17px}.tag i{font-size:14px}.tag span{width:78px;height:8px}.tag.go,#lost{font-size:18px}.dmg{font-size:28px}.dmg.crit,.dmg.head{font-size:38px}}
     @media(min-width:3300px) and (min-height:1700px){:is(#hud,#status,#hp,#skills,#chance,#feed,#dead,#shop,#bar,#cross,#pull){zoom:2}.tag{font-size:24px}.tag i{font-size:20px}.tag span{width:112px;height:12px}.tag.go,#lost{font-size:26px}.dmg{font-size:40px}.dmg.crit,.dmg.head{font-size:54px}}
