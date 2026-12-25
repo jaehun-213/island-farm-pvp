@@ -289,7 +289,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       const show = v.z < 1 && Math.hypot(f.x - me.x, f.z - me.z) < 30;
       b.tag.hidden = !show;
       if (show) {
-        b.tag.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px) translate(-50%, -100%)`;
+        b.tag.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${Math.max(scene_.nameTag.top, ((1 - v.y) / 2) * H)}px) translate(-50%, -100%)`; // 붙어 싸울 때 내 체력 막대 뒤로 숨지 않게
         b.bar.style.width = `${(f.hp / items.hp) * 100}%`;
         b.tag.classList.toggle('dead', !f.alive);
       }

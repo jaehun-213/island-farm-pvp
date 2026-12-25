@@ -43,9 +43,9 @@ export const createHands = (camera: THREE.Camera, { armor = 0, weapon = 'none', 
     h.g.quaternion.setFromUnitVectors(down, dir);
     h.g.position.copy(h.at).addScaledVector(dir, -HAND);
   };
-  // 맨손은 결투장(fists)에서만 주먹을 들고, 평소에는 화면 아래로 내린다
-  const pose = ({ act, at, draw, walk, phase }: Pose, fists: boolean) => {
-    const on = act ? Math.min(1, at * 8, (1 - at) * 5) : 0, sword = weapon === 'sword', bow = weapon === 'bow', low = fists ? 0 : 0.16;
+  // 무기는 결투장(duel)에서만 든다. 농사지을 때는 화면을 크게 가리므로 빈손을 화면 아래로 내린다
+  const pose = ({ act, at, draw, walk, phase }: Pose, duel: boolean) => {
+    const on = act ? Math.min(1, at * 8, (1 - at) * 5) : 0, sword = duel && weapon === 'sword', bow = duel && weapon === 'bow', low = duel ? 0 : 0.16;
     root.position.set(Math.sin(phase) * 0.012 * walk, -Math.abs(Math.cos(phase)) * 0.016 * walk, 0);
     let R: V6 = sword ? [-0.24, -0.23, 0.46, 0.45, 0.6, -0.22] : bow ? [-0.24, -0.36, 0.4, 0, 0, 0] : [-0.2, -0.24 - low, 0.44, 0, 0, 0];
     let L: V6 = bow ? [0.24, -0.2, 0.5, 0.1, 0, 0.3] : sword ? [0.26, -0.36, 0.4, 0, 0, 0] : [0.2, -0.26 - low, 0.46, 0, 0, 0];
@@ -78,6 +78,7 @@ export const createHands = (camera: THREE.Camera, { armor = 0, weapon = 'none', 
     if (bow) [R, L] = [mix(R, [0.0, -0.14, 0.37, 0, 0, 0], draw), mix(L, [0.08, -0.15, 0.64, 0, 0, 0.3], draw)];
     reach(right, R);
     reach(left, L);
+    tool.visible = duel;
     const [x, y, z, a, b, c] = bow ? L : R;
     tool.position.set(x, y, z);
     tool.rotation.set(a, b, c);
