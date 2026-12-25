@@ -166,7 +166,8 @@ export const createSound = () => {
     start,
     setVolume: (to: typeof volume) => { volume = to; level(); },
     place: (id: string) => { at = id; if (ctx) { music.place(id); blow(); } },
-    harvest: () => { hiss(2600, 0.14, 0.25); tone([523, 784], 0.07, 0.22); },
+    // 이어서 거두면 한 음씩 올라간다(다섯 음 음계라 겹쳐도 어울린다)
+    harvest: (run = 0) => { const up = 2 ** ([0, 2, 4, 7, 9][run % 5] / 12 + Math.floor(run / 5)); hiss(2600, 0.14, 0.25); tone([523 * up, 784 * up], 0.07, 0.22); },
     plant: () => { hiss(700, 0.16, 0.35); tone([330], 0, 0.14, 'sine', 0.14); },
     step: () => hiss(places[at].step, 0.07, 0.05),
     engine: (go: boolean) => { tone([go ? 74 : 58], 0, 0.09, 'sawtooth', 0.05); hiss(go ? 320 : 220, 0.07, 0.07); },

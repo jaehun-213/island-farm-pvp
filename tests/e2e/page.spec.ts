@@ -145,3 +145,26 @@ test('설정에서 조작 키를 바꾸면 새 키로 움직이고, 안내의 �
   await keyRow('조작 키 모두').click();
   await expect(keyRow('앞으로')).toHaveText('W');
 });
+
+test('타이틀: 누르기 전에는 단추가 안 보이고 움직이지 않으며, 누르면 시작하고, 새로고침하면 건너뛴다', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.addInitScript(() => localStorage.setItem('island-title', 'on'));
+  const ready = () => page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  const z = () => page.evaluate(() => (window as any).game.player.position.z as number);
+  await page.goto('/?q=min');
+  await ready();
+  await expect(page.locator('#title')).toContainText('시작');
+  await expect(page.locator('#set')).toBeHidden();
+  const from = await z();
+  await page.keyboard.down('KeyW'); // 시작하는 키로는 걷지 않는다
+  await expect(page.locator('#set')).toBeVisible();
+  await page.keyboard.up('KeyW');
+  expect(await z()).toBe(from);
+  await page.keyboard.down('KeyW');
+  await expect.poll(z).toBeLessThan(from - 0.3);
+  await page.keyboard.up('KeyW');
+  await page.reload();
+  await ready();
+  await expect(page.locator('#title')).toBeHidden();
+  await expect(page.locator('#set')).toBeVisible();
+});

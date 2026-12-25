@@ -38,6 +38,7 @@
     #shop .row.land svg{width:48px;height:48px;border-radius:10px}
     #shop:has(.land) .cols{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
     @media (max-width:700px){#bag{max-width:164px;padding:5px 8px;font-size:11px;gap:0 6px}#bag svg{width:17px;height:17px}}
+    .up{animation:up .35s ease-out}@keyframes up{35%{transform:scale(1.25)}} /* 방금 늘어난 돈·물건 */
     #bag:empty,#hint:empty{display:none}
     #dock{position:fixed;left:50%;bottom:calc(16px + var(--b));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
     #hint{padding:9px 18px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:700;font-size:16px;white-space:pre;word-break:keep-all;text-align:center;line-height:1.45;box-shadow:0 3px 14px rgba(30,20,10,.28)}
@@ -72,6 +73,12 @@
     #shop button:disabled{background:#e3d6bd;color:#80694a;cursor:default}
     #shop header button{background:var(--red)}
     @media(max-width:560px){html:not(.turn) #shop .cols{display:block;overflow:auto;touch-action:pan-x pan-y}html:not(.turn) #shop section{overflow:visible}}
+    /* 타이틀: 섬을 멀리서 보여 주는 동안 다른 것은 숨기고, 아무 데나 누르면 시작한다 */
+    #title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:7vmin 24px 8vmin;color:#fff;text-align:center;cursor:pointer;touch-action:none;transition:opacity .7s;background:linear-gradient(rgba(10,40,70,.35),transparent 38%,transparent 74%,rgba(6,24,40,.4))}
+    #title[hidden]{display:none}#title.go{opacity:0;pointer-events:none}
+    #title h1{margin:0;font-size:clamp(44px,13vmin,120px);font-weight:900;letter-spacing:-.02em;line-height:1;color:#fff8e6;text-shadow:0 .03em 0 #c98a3c,0 .06em 0 #8a5426,0 .1em .22em rgba(20,30,50,.55)}
+    #title p{margin:0;font-size:clamp(16px,3.6vmin,28px);font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.6);animation:breathe 1.6s infinite alternate ease-in-out}@keyframes breathe{to{opacity:.45}}
+    body.title :is(#touch,#dock,#hud,#money,#bag,#status){visibility:hidden}
     #loading{position:fixed;inset:0;padding:0 24px;word-break:keep-all;display:grid;place-content:center;gap:16px;text-align:center;color:#fff;background:linear-gradient(#3f7fb5,#9cc4d8 62%,#1e7f95 62%,#0f5670);font-size:26px;font-weight:800;pointer-events:none;transition:opacity .9s}
     #loading.done{opacity:0;visibility:hidden;transition:opacity .9s,visibility 0s .9s}
     #loading div{width:220px;height:8px;border-radius:9px;background:rgba(255,255,255,.3);overflow:hidden}
@@ -161,6 +168,7 @@
   </div>
   <div id="bar" hidden><div id="zone"></div><div id="marker"></div></div>
   <div id="fade" hidden></div>
+  <div id="title" hidden><h1>Island Stakes</h1><p></p></div>
   <div id="loading">Island Stakes<div><span id="loadbar"></span></div></div>
   <script type="module" src="./src/main.ts"></script>
 </body>
