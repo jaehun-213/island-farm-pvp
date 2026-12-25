@@ -118,6 +118,7 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   let slow = 0, wait = 0;
   return {
     hold() { [slow, wait] = [0, look.holdSeconds]; },
+    levels: order,
     get level() { return level; },
     apply, resize, render,
     // 1초마다: 3초 내리 느리면 한 단계 낮춘다
@@ -131,9 +132,9 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
         apply();
       }
     },
-    cycle() {
+    change(by: number) {
       fixed = true;
-      level = order[(order.indexOf(level) + 1) % order.length];
+      level = order[THREE.MathUtils.clamp(order.indexOf(level) + by, 0, order.length - 1)];
       try { localStorage.setItem(KEY, level); } catch {}
       apply();
     },

@@ -104,16 +104,22 @@ test.describe('핸드폰', () => {
     expect([farm.rod, farm.land, farm.inventory.wheat, farm.inventory.goldfish]).toEqual([1, 1, 0, 0]);
   });
 
-  test('손가락으로 톡 누르면 전체 화면이 되고, 버튼으로 끄고 켤 수 있다', async ({ page }) => {
-    await page.goto('/');
+  test('손가락으로 톡 누르면 전체 화면이 되고, 설정에서 끄고 켤 수 있다', async ({ page }) => {
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
     const full = () => page.evaluate(() => !!document.fullscreenElement);
     await page.touchscreen.tap(400, 150);
     await expect.poll(full).toBe(true);
-    await page.locator('#full').tap();
+    await expect(page.locator('#full')).toBeHidden();
+    await page.locator('#set').tap();
+    const row = page.locator('#shop .row', { hasText: '전체 화면' });
+    await row.getByRole('button', { name: '끄기' }).tap();
     await expect.poll(full).toBe(false);
-    await page.locator('#full').tap();
+    await row.getByRole('button', { name: '켜기' }).tap();
     await expect.poll(full).toBe(true);
-    await expect(page.locator('#full')).toHaveText('전체 화면 끄기');
+    await expect(row).toContainText('끄기');
+    // 설정의 모든 단추를 눌러 볼 수 있다
+    for (const b of await page.locator('#shop button:enabled').all()) await b.tap({ trial: true });
   });
 
   test('홈 화면에 설치한 앱에서 메뉴바가 나와 화면이 줄어도 게임은 작아지지 않고, 오래 남아 있으면 맞춘다', async ({ page }) => {
@@ -155,7 +161,7 @@ test.describe('핸드폰', () => {
     await expect(page.locator('#shop')).toBeHidden();
   });
 
-  test('입질이 오면 진동하고, 소리를 끄면 진동하지 않는다', async ({ page }) => {
+  test('입질이 오면 진동하고, 설정에서 끄면 진동하지 않는다', async ({ page }) => {
     await page.addInitScript(() => { (window as any).buzzes = 0; navigator.vibrate = () => { (window as any).buzzes++; return true; }; });
     await page.goto('/?q=min');
     await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
@@ -169,9 +175,9 @@ test.describe('핸드폰', () => {
     expect(await bite()).toBe(1);
     await page.reload();
     await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
-    await page.locator('#sound').click();
-    await page.locator('#sound').click();
-    await expect(page.locator('#sound')).toContainText('꺼짐');
+    await page.locator('#set').tap();
+    await page.locator('#shop .row', { hasText: '진동' }).getByRole('button').tap();
+    await page.getByRole('button', { name: '닫기' }).tap();
     expect(await bite()).toBe(0);
   });
 
@@ -239,7 +245,7 @@ test.describe('핸드폰', () => {
 
 test('PC 화면에서는 터치 버튼이 안 보인다', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#title')).toHaveText('Island Stakes');
+  await expect(page.locator('#set')).toBeVisible();
   await expect(page.locator('#pad')).toBeHidden();
   await page.setViewportSize({ width: 500, height: 900 }); // PC에선 창이 세로로 길어도 돌리지 않는다
   await expect(page.locator('html')).not.toHaveClass('turn');
