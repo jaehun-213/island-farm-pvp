@@ -6,7 +6,7 @@ import { canEnter, dropOnDeath, pickUp, receive, mergeLoot } from './drop';
 const rich = () => {
   const f = newFarm(0);
   f.money = 100_000;
-  for (const k of ['sword', 'armor', 'bow'] as const) buyItem(f, k, 2);
+  for (const k of ['rifle', 'armor', 'sniper'] as const) buyItem(f, k, 2);
   equipItem(f, f.items[0].id);
   equipItem(f, f.items[1].id);
   f.inventory = { wheat: 3, goldfish: 1 };
@@ -31,9 +31,9 @@ test('이지는 잃는 것 없음, 노멀은 입은 장비와 가방, 하드는 
   const f = rich();
   expect(dropOnDeath(f, 'easy', { x: 0, z: 0 }, 0, 'd')).toBeNull();
   const n = dropOnDeath(f, 'normal', { x: 0, z: 0 }, 0, 'd')!;
-  expect(n.loot.items.map((i) => i.kind).sort()).toEqual(['armor', 'sword']);
+  expect(n.loot.items.map((i) => i.kind).sort()).toEqual(['armor', 'rifle']);
   expect([n.loot.money, f.money, f.items.length, f.inventory]).toEqual([0, 76_000, 1, {}]);
-  expect(stats(f).weapon).toBe('none');
+  expect(stats(f).arms[0].tier).toBe(0);
   // 되찾으러 가다 빈손으로 또 쓰러져도 빈 짐이 먼저 떨어뜨린 짐을 가리지 않는다. 다 팔아 0개인 것도 짐이 아니다
   f.inventory = { wheat: 0 };
   expect(dropOnDeath(f, 'normal', { x: 0, z: 0 }, 1, 'd2')).toBeNull();
@@ -50,7 +50,7 @@ test('두 사람이 동시에 주워도 한 사람만 갖고 복사되지 않는
   if (got[0]) receive(a, got[0]);
   if (got[1]) receive(b, got[1]);
   expect(total([dead, a, b])).toEqual(before);
-  expect(stats(a).weapon).toBe('sword'); // 빈 자리라 바로 입는다
+  expect(stats(a).arms[0].kind).toBe('rifle'); // 빈 자리라 바로 입는다
   const late = dropOnDeath(rich(), 'normal', { x: 0, z: 0 }, 0, 'e')!;
   expect(pickUp(late, 'a', 60)).toBeNull();
 });

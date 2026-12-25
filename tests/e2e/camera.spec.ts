@@ -66,6 +66,7 @@ test('PvP 섬에서 기둥이 바로 뒤에 있어도 시점 각도와 거리가
   await page.goto('/?q=min');
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
   await page.evaluate(() => (window as any).game.go('normal'));
+  await page.keyboard.press('KeyV'); // 결투장은 1인칭으로 시작한다. 뒤에서 보는 시점으로 바꾼다
   // 기둥에서 gap만큼 앞에 서서 기둥을 등진다(gap이 크면 가리는 것이 없다)
   const stand = (gap: number) => page.evaluate((gap) => {
     const g = (window as any).game, p = g.arena.ruins.find((r: any) => r.kind === 'pillar');
@@ -120,6 +121,7 @@ test('붙어 싸울 때 내 몸이 상대를 가리면 비쳐 보였다가, 옆�
   await page.goto('/?q=min');
   await page.waitForFunction(() => (window as any).game?.ready());
   await page.evaluate(() => (window as any).game.go('easy'));
+  await page.keyboard.press('KeyV'); // 결투장은 1인칭으로 시작한다. 뒤에서 보는 시점으로 바꾼다
   // 상대 하나만 세워 두고 나머지는 멀리 둔다
   const put = (dx: number, dz: number) => page.evaluate(([dx, dz]) => {
     const { fight, turn } = (window as any).game;
@@ -139,7 +141,7 @@ test('붙어 싸울 때 내 몸이 상대를 가리면 비쳐 보였다가, 옆�
   await expect.poll(async () => { await put(2, -0.8); return faded(); }, { timeout: 30_000 }).toBe(false);
 });
 
-test('V로 1인칭과 3인칭을 오가고, 1인칭 활은 십자선이 가리키는 곳에 맞는다', async ({ page }) => {
+test('V로 1인칭과 3인칭을 오가고 기억한다. 결투장은 따로 기억하고 처음에는 1인칭이다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?q=min');
@@ -160,31 +162,18 @@ test('V로 1인칭과 3인칭을 오가고, 1인칭 활은 십자선이 가리�
   await ready();
   await expect.poll(far).toBeLessThan(0.1);
 
-  // 활을 입는다(가방에서 갈아입으면 팔도 활을 든다)
-  await page.evaluate(() => (window as any).game.farm.items.push({ id: 'b', kind: 'bow', tier: 1, slots: [null, null, null] }));
-  await page.keyboard.press('Tab');
-  await page.locator('#shop button', { hasText: '입기' }).click();
-  await page.keyboard.press('Tab');
-  await page.evaluate(() => { const g = (window as any).game; g.go('easy'); g.turn.yaw = 0; });
-  await page.waitForTimeout(200);
-  // 봇을 세워 두고 한 명만 8m 앞에 둔 뒤, 십자선을 그 가슴에 맞춘다
-  const stand = () => page.evaluate(() => {
-    const { fight, turn, camera } = (window as any).game;
-    fight.me.shield = 0;
-    fight.me.hp = 100;
-    [fight.me.x, fight.me.z] = [0, 26];
-    fight.bots().forEach((b: any, i: number) => { b.brain.next = 1e9; Object.assign(b.f, { x: i ? 35 : 0, z: i ? 35 - i : 18, vx: 0, vz: 0, shield: 0 }); Object.assign(b.f.input, { mx: 0, mz: 0, roll: false, guard: false, attack: false }); });
-    turn.yaw = 0;
-    turn.pitch = Math.atan2(camera.position.y - 1.1, 8);
-    return fight.bots()[0].f.hp as number;
-  });
-  const full = await stand();
-  await page.evaluate(() => { const g = (window as any).game; g.player.position.set(0, 0, 26); dispatchEvent(new KeyboardEvent('keydown', { code: 'Attack' })); });
-  await expect(page.locator('#cross')).toBeVisible();
-  await expect.poll(async () => { const hp = await stand(); await page.waitForTimeout(1000); await page.evaluate(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'Attack' }))); await page.waitForTimeout(300); await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'Attack' }))); return Math.min(hp, await stand()); }, { timeout: 30_000 }).toBeLessThan(full);
-  await page.evaluate(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'Attack' })));
+  // 섬에서 3인칭으로 돌려도 결투장은 1인칭으로 시작하고, 거기서 바꾼 것은 섬에 옮지 않는다
   await page.keyboard.press('KeyV');
   await expect.poll(far).toBeGreaterThan(3);
   expect(await arms()).toBe(false);
+  await page.evaluate(() => (window as any).game.go('easy'));
+  await expect.poll(far).toBeLessThan(0.1);
+  expect(await arms()).toBe(true);
+  await page.keyboard.press('KeyV');
+  await expect.poll(far).toBeGreaterThan(1.5);
+  await page.keyboard.press('KeyV');
+  await expect.poll(far).toBeLessThan(0.1);
+  await page.evaluate(() => (window as any).game.go('home'));
+  await expect.poll(far).toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });

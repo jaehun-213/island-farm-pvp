@@ -1,14 +1,13 @@
 {
   "hp": 100,
-  "fist": 13,
   "slots": 3,
   "sellRate": 0.5,
   "foundRate": 0.05,
-  "variance": 0.1,
   "defenseHalf": 100,
+  "free": 88,
   "tiers": [
-    { "price": 1000, "attack": 18, "defense": 25 },
-    { "price": 8000, "attack": 19, "defense": 33 },
-    { "price": 40000, "attack": 21, "defense": 46 }
+    { "price": 1000, "attack": 100, "defense": 25 },
+    { "price": 8000, "attack": 106, "defense": 33 },
+    { "price": 40000, "attack": 117, "defense": 46 }
   ]
 }

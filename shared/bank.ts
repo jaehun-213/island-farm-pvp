@@ -1,4 +1,5 @@
 import type { Farm } from './farm';
+import { wearing } from './items';
 
 // 은행: 소지금 ↔ 은행 돈. 있는 만큼만 옮기고 옮긴 돈을 돌려준다. 합계는 늘 같다
 const move = (amount: number, have: number) => Math.max(0, Math.min(Math.floor(amount), have));
@@ -18,7 +19,7 @@ export function withdraw(f: Farm, amount: number) {
 // 보관함: 입지 않은 장비, 작물·물고기를 맡기고 찾는다. 옮기기만 하므로 개수는 늘 같다
 export function storeItem(f: Farm, id: string) {
   const item = f.items.find((i) => i.id === id);
-  if (!item || f.equip.weapon === id || f.equip.armor === id) return false;
+  if (!item || wearing(f, id)) return false;
   f.items = f.items.filter((i) => i !== item);
   f.storage.items.push(item);
   return true;

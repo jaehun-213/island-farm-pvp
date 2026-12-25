@@ -39,12 +39,18 @@ for (const f of localFish) {
       : f.mark === 'whisker' ? `<path d="M${l + 1} 17q-1 3-3 4M${l + 3} 18q0 3-1 5" stroke="${f.back}" stroke-width="1.1" fill="none"/>` : '');
 }
 
-// 장비 그림: 모양은 종류, 색은 등급(1 나무, 2 철, 3 바다 유물. 캐릭터가 입는 모습과 같은 색)
-for (const [t, [main, edge]] of [['#b98a52', '#7a5230'], ['#c3ced8', '#66727f'], ['#3cc2b0', '#1d6f74']].entries()) {
-  itemIcon[`sword${t + 1}`] = `<path d="M27 3l-3 9L13 22l-3-3L20 7z" fill="${main}" stroke="${edge}" stroke-width="1.2"/><path d="M7 17l8 8M10 22l-5 6" stroke="${edge}" stroke-width="3.2" stroke-linecap="round"/>`;
-  itemIcon[`bow${t + 1}`] = `<path d="M9 3c17 3 18 23 0 26" stroke="${edge}" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M9 3c17 3 18 23 0 26" stroke="${main}" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M9 3v26" stroke="#8a7a66" stroke-width="1"/><path d="M4 16h22m-4-3l5 3-5 3" stroke="#6b4a2a" stroke-width="1.6" fill="none"/>`;
-  itemIcon[`armor${t + 1}`] = `<path d="M10 4l6 3 6-3 7 5-3 6-3-1v14H9V14l-3 1-3-6z" fill="${main}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/><path d="M16 7v21M9 20h14" stroke="${edge}" stroke-width="1.4"/>`;
+// 장비 그림: 총은 옆모습, 색은 등급(0 낡은 것, 1 호두나무, 2 올리브, 3 청록과 금. 실제 모델과 같은 색)
+for (const [t, [steel, grip, trim]] of [['#77706a', '#5a3f2a', '#8d7a5c'], ['#4b5259', '#7a4a2a', '#a9b1b6'], ['#383e43', '#626b52', '#a9b1b6'], ['#3b4549', '#1f7276', '#d2a24a']].entries()) {
+  const gun = (body: string, furniture: string, detail: string) => `<path d="${body}" fill="${steel}"/><path d="${furniture}" fill="${grip}"/><path d="${detail}" stroke="${trim}" stroke-width=".9" fill="none"/>`;
+  itemIcon[`rifle${t}`] = gun('M9 12h12v5H9zM21 13.4h10v1.4H21zM29 12.8h2.4v2.6H29zM14 17h3.6c.4 3 1.4 5 3 7l-3.4 1.4c-2-2.4-3-5-3.2-8.4zM13 9h3.5v3H13zM7 13h2v2.6H7z', 'M.5 12.5L7.5 12v3.4l-3.4 1.4L2.5 20H.5zM10 17h3l-1 5.4H9zM20 12h7v4h-7z', 'M10 14.4h9M22 13.9h3.5');
+  itemIcon[`smg${t}`] = gun('M8 11h12v5.4H8zM20 12h6v3h-6zM26 12.8h4v1.4h-4zM15 16h3.4l.8 11h-3.4zM2 12.6h6v1H2zM1 10.4h1.6v8H1zM10 9.4h1.4V11H10zM18 9.4h1.4V11H18z', 'M9.4 16.4h3l-1 5.4h-3zM20 15h3v6h-2.4z', 'M10 13.6h7M21 13.4h4');
+  itemIcon[`shotgun${t}`] = gun('M9 12h8.5v5.6H9zM17 12.6h14.4v1.8H17zM17 15.2h11v1.7H17zM11 17.6h4v1.6h-4z', 'M.5 14.6L9 12.6v4.8l-2.4 1-6 2.8zM19.5 14.8h6v2.8h-6z', 'M11 14.4h4.6M20.8 15.2v2M22.4 15.2v2M24 15.2v2');
+  itemIcon[`sniper${t}`] = gun('M9 13.6h9v2H9zM18 14h13.6v1.2H18zM28.6 13.4H31v2.4h-2.4zM8 9.4h3v-.7h5v-1h3.6v4.6H16v-1h-5v-.6H8zM10.4 11.4h1.4v2.2h-1.4zM14.6 11.4H16v2.2h-1.4zM12.6 18h3v3h-3z', 'M.5 14.2l6.4-.8h13.6V17l-6 1.2h-4.2L9.4 22H6.8l-.4-4.2L.5 19.8z', 'M2.4 16.4h3M12 15.8h6.4');
+  itemIcon[`pistol${t}`] = gun('M6 9h20v5.4H6zM8 14.4h15.4v2H8zM13 16.4h7c0 3.4-1.4 5-4.4 5v-1.2c2 0 2.8-1 3-2.8H13zM4.6 10h1.4v3H4.6zM7 7.8h1.8V9H7zM23 7.8h1.6V9H23z', 'M7 16.4h6.4L12 27H4.6z', 'M8 11v2.4M9.8 11v2.4M11.6 11v2.4M15 11.6h7');
+  itemIcon[`knife${t}`] = `<g transform="rotate(-28 16 16)"><path d="M12 13.4h14.4q3.4.8 5 3-4 1.8-8 1.8H12z" fill="#d5dce0"/><path d="M12 17h17.6q-2.6 1.2-6.2 1.2H12z" fill="#8f999f"/><path d="M10.4 11.4H12v9h-1.6z" fill="${trim}"/><path d="M1.4 13.6q4.4-1 9 0v5q-4.6 1.2-9 0z" fill="${grip}"/><path d="M3.6 13.4v5.4M6 13.2v5.8M8.4 13.4v5.4" stroke="#0005" stroke-width=".9"/></g>`;
 }
+for (const [t, [main, edge]] of [['#b98a52', '#7a5230'], ['#c3ced8', '#66727f'], ['#3cc2b0', '#1d6f74']].entries())
+  itemIcon[`armor${t + 1}`] = `<path d="M10 4l6 3 6-3 7 5-3 6-3-1v14H9V14l-3 1-3-6z" fill="${main}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/><path d="M16 7v21M9 20h14" stroke="${edge}" stroke-width="1.4"/>`;
 
 // 은행의 돈, 상점의 낚싯대와 땅 확장
 itemIcon.coin = '<circle cx="16" cy="16" r="12" fill="#f5c84c" stroke="#b9862c" stroke-width="2"/><circle cx="16" cy="16" r="8" fill="none" stroke="#d9a035" stroke-width="1.5"/><path d="M10.5 12l2.5 8 3-7 3 7 2.5-8M9.5 15h13" stroke="#8a5f1c" stroke-width="1.7" fill="none" stroke-linejoin="round"/>';

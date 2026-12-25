@@ -1,24 +1,25 @@
-import C from '../data/combat.json';
+import W from '../data/weapons.json';
 import B from '../data/bot.json';
-import { aimAt, arrowSpeed, drawn, lead, stepOf, type Fighter, type World } from './combat';
+import { aimTo, armOf, chestAt, gunOf, headAt, type Fighter, type World } from './combat';
 import { inside, seeThrough } from './move';
 
 // PvP 봇: 상위 상태(대기·이동·전투·도망) + 전투 안에서는 점수로 행동을 고른다.
-// 감지는 초당 5~10번, 처음 본 상대에게는 0.2~0.4초 늦게 반응하고, 벽 너머는 보지 못한다.
-// 솜씨(이지·노멀·하드)는 반응 속도, 쳐내기·구르기·빈틈 노리기를 얼마나 자주 해내는지로 정한다(능력치는 안 올린다)
+// 감지는 초당 5~10번, 처음 본 상대에게는 늦게 반응하고, 첫 발은 일부러 많이 빗나가며, 벽 너머는 보지 못한다.
+// 솜씨(이지·노멀·하드)는 반응 속도와 조준 오차, 엄폐·구르기를 얼마나 자주 해내는지로 정한다(능력치는 안 올린다)
 export type Skill = keyof typeof B.skill;
 export type State = 'idle' | 'move' | 'fight' | 'flee';
 export type Brain = {
-  state: State; since: number; next: number; changes: number[];
-  target?: string; react: number; seen?: { x: number; z: number; t: number };
-  goal?: { x: number; z: number }; wait: number; side: number; sideUntil: number; skill: Skill;
-  reply?: { what: 'guard' | 'roll'; at: number }; seenSwings: number; seenArrow?: object; pokeAt: number; stopChain: boolean; saw: boolean; go: boolean; stunned: number; handAt: number; back: number; lastChain: number; shootAt: number; fledAt: number; headShot: boolean;
-  aimErr: number; check: { x: number; z: number; t: number }; detour: number; detourUntil: number;
+  state: State; since: number; next: number; changes: number[]; skill: Skill;
+  target?: string; react: number; spotted: number; seen?: { x: number; z: number; t: number };
+  goal?: { x: number; z: number }; wait: number; side: number; sideUntil: number; fledAt: number;
+  err: [number, number]; errTo: [number, number]; yaw: number; pitch: number; headShot: boolean; // 손떨림(지금·향하는 곳)과 지금 겨눈 쪽
+  burstUntil: number; restUntil: number; lastHp: number; rollAt: number; hide?: { x: number; z: number };
+  check: { x: number; z: number; t: number }; detour: number; detourUntil: number;
 };
 export const newBrain = (time: number, skill: Skill = 'normal'): Brain => ({
-  skill, seenSwings: 0, pokeAt: time, stopChain: false, saw: false, go: false, stunned: 0, handAt: 0, back: -1, lastChain: 0, shootAt: 0, fledAt: -99, headShot: false,
-  state: 'idle', since: time - B.dwell, next: time, changes: [], react: 0, wait: 0, side: 1, sideUntil: 0,
-  aimErr: 0, check: { x: 0, z: 0, t: time }, detour: 0, detourUntil: 0,
+  skill, state: 'idle', since: time - B.dwell, next: time, changes: [], react: 0, spotted: 0, wait: 0, side: 1, sideUntil: 0, fledAt: -99,
+  err: [0, 0], errTo: [0, 0], yaw: 0, pitch: 0, headShot: false, burstUntil: 0, restUntil: 0, lastHp: 100, rollAt: 0,
+  check: { x: 0, z: 0, t: time }, detour: 0, detourUntil: 0,
 });
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -52,10 +53,24 @@ const steer = (w: World, f: Fighter, b: Brain, dx: number, dz: number) => {
   return [Math.sin(base + Math.PI), Math.cos(base + Math.PI)];
 };
 
-export function botThink(w: World, f: Fighter, b: Brain) {
-  const now = w.time, i = f.input;
-  const S = B.skill[b.skill], drawing = i.attack && f.weapon === 'bow';
-  i.attack = i.roll = i.jump = i.guard = false;
+// 상대에게서 가려지는 가장 가까운 자리(바위·기둥·벽 뒤)
+const coverFrom = (w: World, f: Fighter, t: Fighter) => {
+  let best: { x: number; z: number } | undefined, near = B.coverSight;
+  for (const k of w.blocks) {
+    const d = Math.hypot(k.x - t.x, k.z - t.z) || 1, r = (k.r ?? Math.min(k.w!, k.d!)) + B.coverGap;
+    const p = { x: k.x + ((k.x - t.x) / d) * r, z: k.z + ((k.z - t.z) / d) * r };
+    if (Math.abs(p.x) > w.limit || Math.abs(p.z) > w.limit || dist(f, p) >= near || inside(p, w.blocks) || seeThrough(t, p, w.blocks)) continue;
+    [best, near] = [p, dist(f, p)];
+  }
+  return best;
+};
+const rand = (w: World, [lo, hi]: number[]) => lo + w.rand() * (hi - lo);
+const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
+
+// dt: 지난 생각 뒤 흐른 시간(손이 상대를 따라가는 빠르기)
+export function botThink(w: World, f: Fighter, b: Brain, dt = 0.05) {
+  const now = w.time, i = f.input, S = B.skill[b.skill];
+  i.attack = i.roll = i.jump = i.reload = i.zoom = false;
   if (!f.alive) return;
   // 감지: 초당 5~10번
   if (now >= b.next) {
@@ -66,28 +81,35 @@ export function botThink(w: World, f: Fighter, b: Brain) {
     const near = keep ?? w.fighters.filter((t) => visible(w, f, t)).sort((a, c) => dist(f, a) + crowd(a) - dist(f, c) - crowd(c))[0];
     f.foe = near?.id;
     if (near) {
-      if (near.id !== b.target) b.react = now + B.reactMin + w.rand() * (B.reactMax - B.reactMin);
-      b.aimErr = (w.rand() - 0.5) * 2 * S.aim; // 손이 조금씩 흔들린다
+      if (near.id !== b.target || !b.seen || now - b.seen.t > 1) {
+        b.react = now + B.reactMin + w.rand() * (B.reactMax - B.reactMin) + S.react - B.reactMin;
+        b.spotted = b.react;
+        b.headShot = w.rand() < S.head;
+      }
+      // 손떨림: 막 발견했을 때 크고, 겨눌수록 잦아든다. 상대가 빨리 움직이면 커진다
+      const wild = 1 + B.wild * Math.exp(-Math.max(0, now - b.spotted) / B.settle) + B.moving * (Math.hypot(near.vx, near.vz) / 4);
+      const a = w.rand() * Math.PI * 2, r = Math.sqrt(w.rand()) * S.aim * (Math.PI / 180) * wild;
+      b.errTo = [Math.cos(a) * r, Math.sin(a) * r * 0.7];
       b.target = near.id;
       b.seen = { x: near.x, z: near.z, t: now };
     }
-    const sees = !!near;
     const low = f.hp <= B.fleeHp;
-    // 거리 벌리기는 잠깐만: 끝없이 쫓고 쫓기지 않게 fleeMax초가 지나면 돌아서 싸운다
+    // 물러서기는 잠깐만: 끝없이 쫓고 쫓기지 않게 fleeMax초가 지나면 돌아서 싸운다
     const tired = b.state === 'flee' ? now - b.since > B.fleeMax : now - b.fledAt < B.fleeRest;
     if (b.state === 'flee') b.fledAt = now;
-    if (sees && low && !tired && !(near.weapon === 'bow' && f.weapon !== 'bow') && dist(f, near) < B.fleeRange) go(b, 'flee', now);
-    else if (sees) go(b, 'fight', now);
-    else if (b.state === 'flee' && b.seen && now - b.seen.t < B.fleeForget) { /* 아직 도망 */ }
+    if (near && low && !tired) go(b, 'flee', now);
+    else if (near) go(b, 'fight', now);
+    else if (b.state === 'flee' && b.seen && now - b.seen.t < B.fleeForget) { /* 아직 숨는 중 */ }
     else if (b.seen && now - b.seen.t < B.memory) {
       // 놓친 상대는 마지막 본 자리로 찾으러 간다
       b.goal = { x: b.seen.x, z: b.seen.z };
       go(b, 'move', now);
     } else if (b.state !== 'idle' && (b.state !== 'move' || !b.goal)) go(b, 'idle', now);
+    // 숨을 자리: 갈아 끼우거나 물러설 때만 찾는다
+    b.hide = near && (b.state === 'flee' || f.reload > 0.4) && w.rand() < Math.max(S.cover, b.hide ? 1 : 0) ? coverFrom(w, f, near) : undefined;
     // 2초 넘게 끼지 않게: 1초마다 얼마나 움직였는지 보고, 거의 그대로면 다른 길로
     if (now - b.check.t >= 1) {
-      const wants = b.state === 'move' || b.state === 'flee';
-      if (wants && dist(f, b.check) < B.stuckMove) {
+      if ((b.state === 'move' || b.state === 'flee') && dist(f, b.check) < B.stuckMove && !b.hide) {
         b.goal = randomGoal(w);
         b.side = -b.side;
         b.detourUntil = 0;
@@ -95,111 +117,77 @@ export function botThink(w: World, f: Fighter, b: Brain) {
       b.check = { x: f.x, z: f.z, t: now };
     }
   }
-  const t = w.fighters.find((x) => x.id === b.target);
+  const t = w.fighters.find((x) => x.id === b.target), gun = gunOf(armOf(f).kind), main = gunOf(f.arms[0].kind)!, other = gunOf(f.arms[1].kind);
   let [mx, mz] = [0, 0];
+  const idleLoad = () => { // 싸움이 없을 때 주무기를 들고 빈 탄창을 채운다
+    i.slot = 0;
+    i.reload = f.slot === 0 && f.ammo[0] < main.mag * 0.6;
+  };
   if (b.state === 'idle') {
     // 대기: 잠깐 서 있다가 아무 데로나 걸어간다
+    idleLoad();
     if (now >= b.wait) {
       b.goal = randomGoal(w);
       b.wait = now + B.idleMin + w.rand() * (B.idleMax - B.idleMin);
       go(b, 'move', now);
     }
   } else if (b.state === 'move' && b.goal) {
+    idleLoad();
     if (dist(f, b.goal) < 1.2) {
       b.goal = undefined;
       b.seen = undefined;
       b.wait = now + B.idleMin;
       go(b, 'idle', now);
     } else [mx, mz] = steer(w, f, b, b.goal.x - f.x, b.goal.z - f.z);
-    if (mx || mz) i.face = Math.atan2(mx, mz);
+    if (mx || mz) b.yaw = turnTo(b.yaw, Math.atan2(mx, mz), Math.min(1, 7 * dt));
+    b.pitch *= Math.max(0, 1 - 5 * dt);
   } else if (t && (b.state === 'fight' || b.state === 'flee')) {
     const d = dist(f, t), [ux, uz] = [(t.x - f.x) / (d || 1), (t.z - f.z) / (d || 1)];
-    const bow = f.weapon === 'bow';
-    const range = bow ? 0 : C.weapons[f.weapon as 'sword'].range, seen = visible(w, f, t), ready = seen && now >= b.react;
-    // 빈틈: 비틀거리거나, 헛쳐서 아직 다시 칠 수 없는 상대
-    const open = t.dazed > 0.15 || (t.weapon !== 'bow' && t.swing < 0 && t.cool > 0.35 && t.chain === 0);
-    if (f.chain !== b.lastChain) {
-      b.lastChain = f.chain;
-      if (f.chain === 2) b.stopChain = w.rand() > S.finish; // 세 번째 베기를 아껴 상대의 쳐내기를 헛치게 하기도 한다
-      if (f.chain === 0) [b.stopChain, b.pokeAt] = [false, now + B.pokeMin + w.rand() * (B.pokeMax - B.pokeMin)];
+    const seen = visible(w, f, t), ready = seen && now >= b.react;
+    // 무기 고르기: 코앞이면 칼, 탄창이 비었거나 주무기가 안 맞는 거리면 권총
+    const dry = f.ammo[0] === 0, close = d < B.knifeFrom && !other;
+    if (f.swap <= 0) {
+      if (f.slot === 0) i.slot = +((dry && (close || (!!other && d < B.swapNear && f.ammo[1] > 0))) || (!!other && f.ammo[1] > 0 && (main.near > 20 ? d < 6 : main.near < 5 && d > main.range[1])));
+      else i.slot = +(other ? f.ammo[1] > 0 && (dry || (main.near > 20 ? d < 9 : main.near < 5 && d > main.range[1] * 0.8)) : dry && close);
     }
-    if (open && !b.saw) b.go = w.rand() < S.punish; // 빈틈을 본 순간 한 번만 노릴지 정한다
-    b.saw = open;
-    // 맞고 움찔한 뒤: 마구 휘두르며 맞바꾸지 않고, 솜씨만큼 물러서거나 피하거나 막는다
-    if (f.stun > 0 && b.stunned <= 0 && !bow) {
-      const r = w.rand();
-      if (r < S.calm) {
-        b.pokeAt = now + B.pokeMin + w.rand() * (B.pokeMax - B.pokeMin);
-        if (r < S.guard) b.reply = { what: 'guard', at: now + 0.2 + w.rand() * 0.2 };
-        else if (r < S.guard + S.roll) b.reply = { what: 'roll', at: now + S.react * (0.5 + w.rand()) };
-      } else b.pokeAt = now;
-    }
-    if (f.stun > 0 && b.stunned <= 0 && bow && w.rand() < B.escape) b.reply = { what: 'roll', at: now + S.react * w.rand() }; // 활은 붙잡히면 굴러 벗어난다
-    b.stunned = f.stun;
-    const far = t.weapon === 'bow'; // 활을 든 상대에게는 맴돌지 않고 파고든다
-    const mine = !bow && (f.chain > 0 || (open && b.go) || now >= b.pokeAt || far); // 내가 칠 차례
-    // 거리: 칠 차례가 아니면 칼끝이 닿지 않는 곳에서 맴돈다
-    const want = b.state === 'flee' ? B.fleeRange + 4 : bow ? B.bowRange : mine ? Math.min(B.meleeRange, range * 0.85) : B.hover;
+    // 거리: 총마다 잘 맞는 거리에서 싸우고, 물러설 때는 멀어진다
+    const want = b.state === 'flee' ? main.near + 12 : gun ? gun.near : W.knife.range * 0.7;
     // 좌우 회피: 일정하지 않은 간격으로 방향을 바꾼다
-    if (now >= b.sideUntil) [b.side, b.sideUntil] = [w.rand() < 0.5 ? -1 : 1, now + (B.strafeMin + w.rand() * (B.strafeMax - B.strafeMin)) * (t.weapon === 'bow' ? 0.6 : 1)];
+    if (now >= b.sideUntil) [b.side, b.sideUntil] = [w.rand() < 0.5 ? -1 : 1, now + rand(w, [B.strafeMin, B.strafeMax])];
     // 점수: 다가가기 / 물러서기 / 옆으로 돌기
-    const close = (d - want) / Math.max(1, want);
-    const scores = { in: close * 2, out: -close * 2 + (b.state === 'flee' ? 3 : 0), side: B.strafeWeight };
+    const gap = (d - want) / Math.max(3, want), scores = { in: gap * 1.6, out: -gap * 1.6 + (b.state === 'flee' ? 3 : 0), side: B.strafeWeight };
     const best = (Object.keys(scores) as (keyof typeof scores)[]).reduce((a, c) => (scores[c] > scores[a] ? c : a));
-    const dir = best === 'in' ? [ux, uz] : best === 'out' ? [-ux, -uz] : [uz * b.side, -ux * b.side];
-    const mix = best === 'side' ? 0.35 * Math.sign(close) : 0;
-    [mx, mz] = steer(w, f, b, dir[0] + ux * mix, dir[1] + uz * mix);
-    // 활을 든 상대에게는 지그재그로 다가가 예측 사격을 빗나가게 한다
-    if (far && best === 'in' && d > 3) [mx, mz] = steer(w, f, b, ux + uz * b.side * S.calm, uz - ux * b.side * S.calm);
-    // 도망칠 때 가까운 야자열매가 있으면 그리로 간다
-    const pack = b.state === 'flee' && (w.packs ?? []).filter((k) => now >= k.at && dist(f, k) < B.packSight).sort((a, c) => dist(f, a) - dist(f, c))[0];
-    // 상대가 휘두르는데 끝자락이면 한 걸음 물러서 헛치게 만든다
-    if (t.swing >= 0 && !bow && f.swing < 0 && b.back === t.swings) [mx, mz] = steer(w, f, b, -ux, -uz);
-    if (pack) [mx, mz] = steer(w, f, b, pack.x - f.x, pack.z - f.z);
-    // 조준: 활은 오차가 있고 거리만큼 위로 든다. 가끔 머리를 노린다
-    const speed = arrowSpeed(drawn(f)), p = bow ? lead(f, t, speed) : t;
-    i.face = Math.atan2(p.x - f.x, p.z - f.z) + (bow ? b.aimErr : 0);
-    i.aim = bow ? aimAt(d, t.y - f.y + (b.headShot ? (C.head.from + C.height) / 2 : C.chest) - C.weapons.bow.chest, speed) : 0;
-    if (bow) {
-      // 당겼다가 정한 만큼 차면 놓는다
-      if (!drawing) [b.shootAt, b.headShot] = [S.draw * (0.7 + w.rand() * 0.3) * (d < 5 ? 0.5 : 1), w.rand() < S.head];
-      i.attack = ready && d < C.weapons.bow.range && f.draw < b.shootAt * C.weapons.bow.full;
-    } else {
-      // 닿는 거리에 들어온 뒤 손이 나가기까지 조금씩 다르다
-      const near = d < range + C.radius - 0.2 + stepOf(f).lunge * 0.8; // 내딛는 만큼 멀리서도 친다
-      if (!near || !mine) b.handAt = now + w.rand() * S.react * 0.7;
-      i.attack = ready && mine && near && !b.stopChain && f.guardLock <= 0 && (f.chain > 0 || now >= b.handAt) && !(t.swing >= 0 && f.chain === 0 && w.rand() < S.calm);
-    }
-    // 막을지 피할지는 휘두름·화살을 볼 때마다 한 번 정하고, 반응 시간이 지난 뒤에 한다. 빠른 베기는 보고 막기 어려워 짐작으로 한다
-    const swung = t.swings !== b.seenSwings && t.swing >= 0;
-    b.seenSwings = t.swings;
-    let flight = 0; // 화살이 닿기까지 남은 시간
-    const arrow = w.arrows.find((a) => {
-      if (a.stuck || a.owner === f.id || a.passed === f.id || a === b.seenArrow) return false;
-      const [rx, rz] = [f.x - a.x, f.z - a.z], v2 = a.vx * a.vx + a.vz * a.vz || 1, k = (rx * a.vx + rz * a.vz) / v2;
-      return k > 0 && (flight = k) < B.arrowWarn && Math.hypot(rx - a.vx * k, rz - a.vz * k) < 0.6;
-    });
-    const lands = swung && d < C.weapons[t.weapon as 'sword'].range + C.radius + 0.1 + stepOf(t).lunge ? stepOf(t).windup : arrow ? flight : 0;
-    if (arrow) b.seenArrow = arrow;
-    if (lands && ready && (swung || flight > S.react)) { // 너무 가까이서 쏜 화살은 보고 반응할 수 없다
-      const r = w.rand(), slowK = swung && t.chain < 2 ? B.guess : 1; // 앞의 두 번은 짐작
-      if (w.rand() < S.calm) b.back = t.swings;
-      const guard = bow ? 0 : S.guard;
-      const what = r < guard * slowK ? 'guard' : r < (guard + S.roll) * slowK ? 'roll' : null;
-      // 쳐내기는 맞기 직전에, 반응이 늦으면 늦게(그러면 맞는다)
-      if (what) b.reply = { what, at: now + Math.max(t.chain < 2 && swung ? 0 : S.react, lands - 0.2 - w.rand() * 0.08) };
-    }
-    if (b.reply && now >= b.reply.at) {
-      if (b.reply.what === 'guard') i.guard = true;
-      else {
-        i.roll = true;
-        const k = far && !bow && d > range ? 1 : 0; // 활을 든 상대에게는 앞쪽으로 비켜 구르며 다가간다
-        [mx, mz] = [uz * b.side + ux * k, -ux * b.side + uz * k];
+    const weave = best === 'side' ? 1 : 0.6 * S.strafe, ahead = best === 'in' ? 1 : best === 'out' ? -1 : 0.25 * Math.sign(gap);
+    [mx, mz] = steer(w, f, b, ux * ahead + uz * b.side * weave, uz * ahead - ux * b.side * weave);
+    if (best === 'side') [mx, mz] = [mx * S.strafe, mz * S.strafe];
+    // 숨을 자리나 가까운 구급상자가 있으면 그리로 간다
+    const pack = b.state === 'flee' ? (w.packs ?? []).filter((k) => now >= k.at && dist(f, k) < B.packSight).sort((a, c) => dist(f, a) - dist(f, c))[0] : undefined;
+    const to = pack ?? b.hide;
+    if (to) [mx, mz] = dist(f, to) > 0.3 ? steer(w, f, b, to.x - f.x, to.z - f.z) : [0, 0];
+    // 조준: 손이 상대를 따라가는 데 시간이 걸리고 조금씩 흔들린다
+    const k = Math.min(1, S.turn * dt), at = seen || !b.seen ? (b.headShot ? headAt(t) : chestAt(t)) : { ...b.seen, y: 1.1 };
+    b.err = [b.err[0] + (b.errTo[0] - b.err[0]) * k, b.err[1] + (b.errTo[1] - b.err[1]) * k];
+    const [yaw, pitch] = aimTo(f, at);
+    [b.yaw, b.pitch] = [turnTo(b.yaw, yaw + b.err[0], Math.min(1, k * 2.2)), b.pitch + (pitch + b.err[1] - b.pitch) * Math.min(1, k * 2.2)];
+    if (gun) {
+      i.zoom = seen && d > (gun.zoom < 20 ? 6 : B.zoomFrom);
+      // 끊어 쏘기: 몇 발 쏘고 잠깐 쉰다. 느린 총은 다시 겨눌 틈을 둔다
+      if (now >= b.burstUntil && now >= b.restUntil) {
+        const pause = rand(w, B.pause) * S.rest * (gun.rate < 2 ? 2 : 1);
+        [b.burstUntil, b.restUntil] = [now + rand(w, B.burst), 0];
+        b.restUntil = b.burstUntil + pause;
       }
-      b.reply = undefined;
-      i.attack = false;
-    }
+      const onIt = Math.abs(Math.atan2(Math.sin(yaw - b.yaw), Math.cos(yaw - b.yaw))) < 0.25;
+      i.attack = ready && onIt && now < b.burstUntil && d < gun.range[1] * 1.15 && (gun.zoom >= 20 || d < 8 || f.ads > 0.9);
+      if (!seen && f.ammo[f.slot] < gun.mag * 0.5) i.reload = true;
+    } else i.attack = ready && d < W.knife.range + 0.6;
   }
-  i.mx = mx;
-  i.mz = mz;
+  // 맞으면 솜씨만큼 옆으로 구른다
+  if (f.hp < b.lastHp && t && w.rand() < S.roll) b.rollAt = now + S.react * (0.4 + w.rand() * 0.5);
+  b.lastHp = f.hp;
+  if (b.rollAt && now >= b.rollAt) {
+    b.rollAt = 0;
+    i.roll = f.rollCool <= 0;
+  }
+  [i.face, i.aim, i.mx, i.mz] = [b.yaw, b.pitch, mx, mz];
 }

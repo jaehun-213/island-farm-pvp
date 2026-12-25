@@ -102,7 +102,7 @@
     #fade{position:fixed;inset:0;z-index:4;display:grid;place-content:center;background:radial-gradient(circle at 50% 40%,#2f7f9a,#0d3b52 75%);color:#fff;font-size:34px;font-weight:800;letter-spacing:.04em;text-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:none}
     /* 내 섬 밖에서는 밭 조작(씨앗·갈아엎기)을 숨긴다 */
     body.fishing :is(#seed,#slots){display:none}body.fishing #buttons button:not([data-code=KeyF]){visibility:hidden} /* 낚시하는 동안은 쓰지 않는 것을 치워 찌와 물고기 그림자가 보이게 한다 */
-    body.away :is(#seed,#slots,#buttons [data-code^=Digit],#buttons [data-code=KeyR]){display:none}
+    body.away :is(#seed,#slots,#buttons [data-code^=Digit]:not(.arm),#buttons [data-code=KeyR]){display:none}
     /* PvP: 머리 위 이름표·피해 숫자, 내 체력, 처치 소식, 조준 십자선, 맞았을 때 붉은 테두리, 쓰러졌을 때 */
     #tags{position:fixed;inset:0;overflow:hidden;pointer-events:none}
     .tag{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:800;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.75)}
@@ -118,53 +118,75 @@
     #hp{position:fixed;left:50%;top:calc(16px + var(--t));width:240px;height:16px;margin-left:-120px;border:2px solid var(--paper);border-radius:99px;background:rgba(30,40,50,.6);overflow:hidden;pointer-events:none}
     #hp::before{content:'';position:absolute;inset:0;width:var(--hp,100%);background:linear-gradient(#ff9b7a,#d9503c);transition:width .15s}
     #hpnum{position:relative;display:block;color:#fff;font-size:11px;font-weight:800;line-height:16px;text-align:center;text-shadow:0 1px 2px #000}
-    /* 구르기·막기가 다시 될 때까지, 반격 기회 */
+    /* 구르기가 다시 될 때까지 */
     #skills{position:fixed;left:50%;top:calc(40px + var(--t));transform:translateX(-50%);display:flex;gap:6px;color:#fff;font-size:11px;font-weight:800;pointer-events:none}
     #skills span{padding:3px 10px;border-radius:99px;background:linear-gradient(90deg,rgba(79,154,58,.85) var(--k,100%),rgba(24,32,38,.6) var(--k,100%));text-shadow:0 1px 2px #000}
     #skills span.wait{opacity:.75}
     #from{position:fixed;left:50%;top:50%;width:230px;height:230px;margin:-115px;box-sizing:border-box;border:12px solid transparent;border-top-color:#ff4632;border-radius:50%;filter:drop-shadow(0 0 5px rgba(120,0,0,.8));pointer-events:none} /* 맞은 쪽을 가리키는 붉은 활 모양 */
-    #chance{position:fixed;left:50%;top:62%;transform:translateX(-50%);color:#ffe27a;font-size:20px;font-weight:900;text-shadow:0 2px 6px #000,0 0 14px rgba(255,170,40,.9);pointer-events:none;animation:beat .3s infinite alternate}@keyframes beat{to{transform:translateX(-50%) scale(1.12)}}
-    .dmg.crit{color:#ffc23c;font-size:28px}.dmg.head{color:#ff8a3c;font-size:28px}.dmg.word{color:#9ff0ff;font-size:19px}.dmg.heal{color:#8df07a}
-    /* 활을 당긴 만큼 차는 고리 */
-    #pull{position:fixed;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:conic-gradient(#ffd76a var(--k,0%),rgba(24,32,38,.35) 0);-webkit-mask:radial-gradient(circle,transparent 17px,#000 18px);mask:radial-gradient(circle,transparent 17px,#000 18px);pointer-events:none}
-    #pull.full{background:#fff3b0;filter:drop-shadow(0 0 6px #ffb52c)}
-    #cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-13px 0 0 -13px;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 3px rgba(0,0,0,.6);pointer-events:none}
+
+    .dmg.head{color:#ff6a3c;font-size:26px}.dmg.heal{color:#8df07a}
+    /* 갈아 끼우는 동안 조준점 둘레에 차는 고리 */
+    #pull{position:fixed;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:conic-gradient(#fff var(--k,0%),rgba(24,32,38,.35) 0);-webkit-mask:radial-gradient(circle,transparent 23px,#000 24px);mask:radial-gradient(circle,transparent 23px,#000 24px);pointer-events:none}
+
+    /* 조준점: 가운데 점과 벌어지는 네 줄. 상대가 걸리면 붉어진다 */
+    #cross{position:fixed;left:50%;top:50%;width:0;height:0;color:#fff;pointer-events:none;--w:9px}#cross.foe{color:#ff5540}
+    #cross i{position:absolute;background:currentColor;box-shadow:0 0 0 1px rgba(0,0,0,.45);opacity:var(--line,1)}
+    #cross i:nth-child(1),#cross i:nth-child(2){left:-1px;width:2px;height:var(--w)}#cross i:nth-child(3),#cross i:nth-child(4){top:-1px;width:var(--w);height:2px}
+    #cross i:nth-child(1){bottom:var(--gap,8px)}#cross i:nth-child(2){top:var(--gap,8px)}#cross i:nth-child(3){right:var(--gap,8px)}#cross i:nth-child(4){left:var(--gap,8px)}
+    #cross b{position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;border-radius:50%;background:currentColor;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+    /* 맞힌 표시 × */
+    #mark{position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:none;--c:#fff;background:linear-gradient(45deg,transparent calc(50% - 1.2px),var(--c) calc(50% - 1.2px) calc(50% + 1.2px),transparent calc(50% + 1.2px)),linear-gradient(-45deg,transparent calc(50% - 1.2px),var(--c) calc(50% - 1.2px) calc(50% + 1.2px),transparent calc(50% + 1.2px));-webkit-mask:radial-gradient(circle,transparent 6px,#000 6.5px);mask:radial-gradient(circle,transparent 6px,#000 6.5px)}
+    #mark.head{--c:#ffb02e}#mark.kill{--c:#ff4632;transform:scale(1.5)}
+    /* 저격총 망원경 */
+    #scope{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#000,#000) 50% 50%/1.5px 100% no-repeat,linear-gradient(#000,#000) 50% 50%/100% 1.5px no-repeat,radial-gradient(circle closest-side,transparent 84%,rgba(0,0,0,.55) 90%,#000 95%)}
+    #scope::before{content:'';position:absolute;inset:0;background:linear-gradient(#000,#000) 50% calc(50% + 24vmin)/4px 20vmin no-repeat,linear-gradient(#000,#000) calc(50% - 24vmin) 50%/20vmin 4px no-repeat,linear-gradient(#000,#000) calc(50% + 24vmin) 50%/20vmin 4px no-repeat}#scope::after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#ff3a26}
+    #ammo{position:fixed;left:calc(50% + 34px);top:calc(50% + 20px);color:#fff;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000;opacity:.9;pointer-events:none}#ammo.low{color:#ff6a50}
     #lost.foe{background:var(--glass);color:#fff}#lost{position:fixed;left:0;top:0;padding:4px 10px;border-radius:99px;background:rgba(255,196,60,.92);color:#3a2408;font-size:13px;font-weight:800;white-space:nowrap;pointer-events:none}
-    #lock{position:fixed;left:0;top:0;width:44px;height:44px;pointer-events:none;background:linear-gradient(#ff6b5a,#ff6b5a) 0 0/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 0 0/3px 12px,linear-gradient(#ff6b5a,#ff6b5a) 100% 0/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 100% 0/3px 12px,linear-gradient(#ff6b5a,#ff6b5a) 0 100%/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 0 100%/3px 12px,linear-gradient(#ff6b5a,#ff6b5a) 100% 100%/12px 3px,linear-gradient(#ff6b5a,#ff6b5a) 100% 100%/3px 12px;background-repeat:no-repeat;filter:drop-shadow(0 0 2px rgba(0,0,0,.7))}
-    #cross::after{content:'';position:absolute;left:9px;top:9px;width:4px;height:4px;border-radius:50%;background:#fff}
+    /* 무기 칸 */
+    #arms{display:none;gap:6px;pointer-events:auto}body.arena #arms{display:flex}body:has(#dead:not([hidden])) #arms{display:none}
+    #arms button,#buttons .arm{color:#fff;background:rgba(14,17,20,.62);border:1px solid rgba(255,255,255,.22);border-radius:6px}
+    #arms button{position:relative;width:104px;height:50px;padding:0;opacity:.7}#arms svg{width:74px;height:46px;filter:drop-shadow(0 0 .6px #fff) drop-shadow(0 1px 1px #000)}#arms i{position:absolute;left:6px;top:3px;font-style:normal;font-size:11px;opacity:.8}#arms b{position:absolute;right:7px;bottom:2px;font-size:15px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+    #arms .on{opacity:1;background:rgba(14,17,20,.8);box-shadow:inset 0 -3px #ff8a3c}
     #hurt{position:fixed;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(200,30,20,.6));pointer-events:none}
     #dead{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;box-sizing:border-box;padding:0 16px calc(76px + var(--b));text-align:center;word-break:keep-all;background:radial-gradient(ellipse at center,rgba(60,10,10,0) 40%,rgba(60,10,10,.6));color:#fff;font-size:24px;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.8);pointer-events:none}#dead span{font-size:15px;font-weight:600}#dead #tip{padding:7px 14px;border-radius:99px;background:var(--glass);text-shadow:none}#dead[hidden]{display:none}body:has(#dead:not([hidden])) :is(#pad,#buttons,#skills){opacity:0} /* 쓰러져 있는 동안은 조작을 숨긴다 */
     @media (max-height:480px) and (orientation:landscape),(max-width:480px) and (orientation:portrait) and (pointer:coarse){#dead{padding-bottom:calc(60px + var(--b));gap:4px;font-size:20px}#dead span{font-size:14px}}
     /* 핸드폰 PvP 버튼: E·점프·막기 / 구르기·공격 */
-    #buttons .fight{display:none;font-size:14px}
-    body.arena #buttons{grid-template-columns:repeat(3,60px)}
-    body.arena #buttons .fight{display:block}
-    body.arena #buttons [data-code=KeyF]{display:none}
-    body.arena #buttons [data-code=KeyE]{grid-area:1/1}body.arena #buttons [data-code=Space]{grid-area:1/2}body.arena #buttons [data-code=KeyQ]{grid-area:1/3}body.arena #buttons [data-code^=Shift]{grid-area:2/2}body.bow #buttons [data-code=KeyQ]{visibility:hidden}body.bow #cdGuard{display:none}
-    body.arena #buttons [data-code=Attack]{grid-area:2/3;width:72px;height:72px;margin:-8px 0 0 -8px;background:#e8803a}
-    @media(pointer:coarse){#help,#slots{display:none}#set,#log,#pack,#hud #full{padding:9px 15px;font-size:13px}}
+    #buttons .fight{display:none;font-size:13px}
+    body.arena #buttons{grid-template-columns:repeat(4,54px);grid-template-rows:repeat(3,54px);gap:8px}
+    body.arena #buttons button{height:54px;background:rgba(14,17,20,.5);border:1.5px solid rgba(255,255,255,.4)}
+    body.arena #buttons .fight{display:block}body.arena #buttons :is([data-code=KeyF],[data-code=KeyE].dim){display:none}
+    body.arena #buttons [data-code=KeyE]{grid-area:1/1;background:var(--red)}body.arena #buttons [data-code=Digit1].arm{grid-area:1/3}body.arena #buttons [data-code=Digit2].arm{grid-area:1/4}
+    body.arena #buttons [data-code=Aim]{grid-area:2/2}body.arena #buttons [data-code=Reload]{grid-area:1/2;font-size:12px}body.arena #buttons [data-code=Space]{grid-area:3/2}body.arena #buttons [data-code^=Shift]{grid-area:3/1}
+    body.arena #buttons [data-code=Attack]{grid-area:2/3/4/5;place-self:end;width:104px;height:104px;font-size:18px;touch-action:none;background:radial-gradient(circle,rgba(200,70,36,.75),rgba(120,34,18,.7))}
+    body.arena #buttons .arm{border-radius:8px}#buttons .arm svg{width:46px;height:40px;filter:drop-shadow(0 0 .6px #fff)}body.arena #buttons :is(.arm.on,.on){border-color:#ff8a3c;background:rgba(14,17,20,.82)}
+    .arena :is(#feed div,.tag p,#goal){border-radius:4px;background:rgba(14,17,20,.6)}.arena #hp{height:12px;border:0;border-radius:3px;background:rgba(14,17,20,.65)}.arena #hp::before{background:#e9ecea}.arena #hp.low::before{background:#ff5540}.arena #hpnum{line-height:12px;text-shadow:none;color:#11151a}.arena #hp.half #hpnum{color:#fff}
+    .arena #skills{top:calc(33px + var(--t))}.arena #skills span{border-radius:3px;background:linear-gradient(90deg,rgba(255,138,60,.8) var(--k,100%),rgba(14,17,20,.6) var(--k,100%))}.arena #hint,.arena #money{border-radius:6px;background:rgba(14,17,20,.72);color:#fff}.arena .tag{font-size:11px}.arena .tag span{width:46px;height:4px;border:0;border-radius:1px}.arena .tag em{background:#ff5540}.arena .dmg{font-size:17px;color:#fff}.arena .dmg.head{font-size:22px;color:#ffb02e}
+    #feed div{display:flex;align-items:center;gap:7px}#feed svg{display:block;width:34px;height:20px;filter:drop-shadow(0 0 .6px #fff)}#feed span{display:flex;align-items:center;gap:3px}#feed u{width:7px;height:7px;border-radius:50%;background:#ffb02e}#feed .mine{box-shadow:inset 3px 0 #ff8a3c}
+    @media(pointer:coarse){#help,#slots,body.arena #arms{display:none}#set,#log,#pack,#hud #full{padding:9px 15px;font-size:13px}}
     @media (max-height:350px) and (orientation:landscape),(max-width:350px) and (orientation:portrait) and (pointer:coarse){#shop .page{font-size:15px;line-height:1.5}#shop .page p{margin:0 0 7px}#shop .page .next{font-size:14px;padding-top:7px}}
     @media (max-height:480px) and (orientation:landscape),(max-width:480px) and (orientation:portrait) and (pointer:coarse){#hint{font-size:14px;padding:7px 14px}#bar{bottom:62px}}
     @media (max-height:480px) and (pointer:coarse),(max-width:480px) and (pointer:coarse){#bar{--w:min(320px,max(100vw,100vh) - 460px);width:var(--w);margin-left:calc(var(--w) / -2)}} /* 오른쪽 버튼을 덮지 않게 */
     /* 큰 모니터(QHD·4K)에서는 글자와 창을 함께 키운다. 이름표·피해 숫자는 자리를 코드가 정하므로 글자만 키운다 */
-    @media(min-width:2200px) and (min-height:1100px){:is(#hud,#status,#hp,#skills,#chance,#feed,#dead,#shop,#bar,#cross,#pull){zoom:1.4}.tag{font-size:17px}.tag i{font-size:14px}.tag span{width:78px;height:8px}.tag.go,#lost{font-size:18px}.dmg{font-size:28px}.dmg.crit,.dmg.head{font-size:38px}}
-    @media(min-width:3300px) and (min-height:1700px){:is(#hud,#status,#hp,#skills,#chance,#feed,#dead,#shop,#bar,#cross,#pull){zoom:2}.tag{font-size:24px}.tag i{font-size:20px}.tag span{width:112px;height:12px}.tag.go,#lost{font-size:26px}.dmg{font-size:40px}.dmg.crit,.dmg.head{font-size:54px}}
+    @media(min-width:2200px) and (min-height:1100px){:is(#hud,#status,#hp,#skills,#feed,#dead,#shop,#bar,#cross,#pull,#mark,#ammo){zoom:1.4}.tag{font-size:17px}.tag i{font-size:14px}.tag span{width:78px;height:8px}.tag.go,#lost{font-size:18px}.dmg{font-size:28px}.dmg.crit,.dmg.head{font-size:38px}}
+    @media(min-width:3300px) and (min-height:1700px){:is(#hud,#status,#hp,#skills,#feed,#dead,#shop,#bar,#cross,#pull,#mark,#ammo){zoom:2}.tag{font-size:24px}.tag i{font-size:20px}.tag span{width:112px;height:12px}.tag.go,#lost{font-size:26px}.dmg{font-size:40px}.dmg.crit,.dmg.head{font-size:54px}}
     @media (max-width:1000px) and (orientation:landscape),(max-width:1000px) and (pointer:fine),(max-height:1000px) and (orientation:portrait){.arena #log,.arena #pack,.arena #hud #full,.arena #help{display:none}}
-    @media (max-width:620px) and (orientation:landscape),(max-width:620px) and (pointer:fine),(max-height:620px) and (orientation:portrait){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #hint{max-width:236px}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 체력·구르기·막기 표시와 겹치지 않게 */
+    @media (max-width:620px) and (orientation:landscape),(max-width:620px) and (pointer:fine),(max-height:620px) and (orientation:portrait){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #dock{left:41%}.arena #hint{max-width:146px;font-size:12px}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 조이스틱·단추와 겹치지 않게 */
   </style>
 </head>
 <body>
   <div id="tags"></div>
   <div id="hurt"></div>
   <div id="hud"><button id="set"></button><button id="log"></button><button id="pack"></button><button id="full" data-full="1"></button><span id="fps" hidden></span><div id="notes"><div id="goal"></div><div id="ripe"></div></div><span id="help"></span></div>
-  <div id="status"><span id="money"></span><span id="bag"></span><div id="dock"><span id="hint"></span><span id="seed"></span><div id="slots"></div></div></div>
+  <div id="status"><span id="money"></span><span id="bag"></span><div id="dock"><span id="hint"></span><span id="seed"></span><div id="slots"></div><div id="arms"><button data-code="Digit1"><i>1</i><svg viewBox="0 0 32 32" aria-hidden="true"></svg><b></b></button><button data-code="Digit2"><i>2</i><svg viewBox="0 0 32 32" aria-hidden="true"></svg><b></b></button></div></div></div>
   <div id="hp" hidden><span id="hpnum"></span></div>
-  <div id="skills" hidden><span id="shield" hidden></span><span id="cdRoll"></span><span id="cdGuard"></span></div>
-  <div id="from" hidden></div><div id="chance" hidden></div>
+  <div id="skills" hidden><span id="shield" hidden></span><span id="cdRoll"></span></div>
+  <div id="from" hidden></div>
   <div id="pull" hidden></div>
   <div id="feed"></div>
-  <div id="cross" hidden></div>
-  <div id="lock" hidden></div>
+  <div id="scope" hidden></div>
+  <div id="cross" hidden><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="mark" hidden></div>
+  <div id="ammo" hidden></div>
   <div id="lost" hidden></div>
   <div id="dead" hidden><b id="rise"></b><span id="downBy"></span><span id="tip"></span></div>
   <div id="shop" hidden></div>
@@ -173,7 +195,7 @@
     <div id="buttons">
       <button data-code="Digit1"></button><button data-code="Digit2"></button><button data-code="Digit3"></button>
       <button data-code="KeyR">R<small></small></button><button data-code="KeyF">F<small></small></button><button data-code="KeyE">E<small></small></button>
-      <button class="fight" data-code="Space"></button><button class="fight" data-code="ShiftLeft"></button><button class="fight" data-code="KeyQ"></button><button class="fight" data-code="Attack"></button>
+      <button class="fight" data-code="Space"></button><button class="fight" data-code="ShiftLeft"></button><button class="fight arm" data-code="Digit1"><svg viewBox="0 0 32 32" aria-hidden="true"></svg><b></b></button><button class="fight arm" data-code="Digit2"><svg viewBox="0 0 32 32" aria-hidden="true"></svg><b></b></button><button class="fight" data-code="Aim"></button><button class="fight" data-code="Reload"></button><button class="fight" data-code="Attack"></button>
     </div>
   </div>
   <div id="bar" hidden><div id="zone"></div><div id="marker"></div></div>
