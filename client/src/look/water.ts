@@ -172,7 +172,9 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
   const cam = new THREE.PerspectiveCamera();
   cam.layers.set(1);
   const look3 = new THREE.Vector3(), clear = new THREE.Color();
+  let skipped = true, last = 0;
   const setMirror = (w: number, h: number) => {
+    skipped = true;
     mirror?.dispose();
     mirror = w > 1 ? new THREE.WebGLRenderTarget(Math.round(w), Math.round(h), { type: THREE.HalfFloatType }) : null;
     uniforms.uMirror.value = mirror?.texture ?? null;
@@ -180,6 +182,10 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
   };
   const drawMirror = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera) => {
     if (!mirror) return;
+    // 충분히 빠를 때는 두 장면에 한 번만 찍는다. 찍은 자리(uMirrorMat)에 맞춰 비추므로 시점이 움직여도 어긋나지 않는다
+    const now = performance.now(), quick = now - last < look.halfGap;
+    last = now;
+    if ((skipped = quick && !skipped)) return;
     eye.updateMatrixWorld();
     eye.getWorldDirection(look3);
     cam.projectionMatrix.copy(eye.projectionMatrix);
