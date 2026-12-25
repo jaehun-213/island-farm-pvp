@@ -22,21 +22,24 @@ test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아
   await expect(page.locator('#slots')).toBeHidden(); // 낚시하는 동안 씨앗 칸이 찌를 가리지 않는다
   await expect(page.locator('#bar')).toBeVisible();
 
-  // 막대가 초록 칸 가운데 들어왔을 때 페이지 안에서 바로 F를 누른다
-  await page.evaluate(() => new Promise<void>((done) => {
-    const check = () => {
-      const f = (window as any).game.fishing();
-      if (f.pos > f.zone + 0.05 && f.pos < f.zone + 0.15) {
-        dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
-        return done();
-      }
-      requestAnimationFrame(check);
-    };
-    check();
-  }));
-  await expect(page.locator('#status')).toContainText(/새 물고기/);
+  // 막대를 초록 칸 안의 정한 자리에 두고 바로 F를 누른다. 한가운데 금빛 줄이면 두 마리, 그 밖은 한 마리
+  const hit = (at: number) => page.evaluate((at) => {
+    const f = (window as any).game.fishing();
+    f.pos = f.zone + at;
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+  }, at);
+  const count = () => page.evaluate(() => Object.values((window as any).game.farm.inventory as Record<string, number>).reduce((a, b) => a + b, 0));
+  await hit(0.1);
+  await expect(page.locator('#status')).toContainText(/새 물고기.*2마리/);
   await expect(page.locator('#bar')).toBeHidden();
-  expect(Object.keys(await page.evaluate(() => (window as any).game.farm.inventory))).toHaveLength(1);
+  expect(await count()).toBe(2);
+  await page.keyboard.press('KeyF');
+  await page.waitForFunction(() => (window as any).game.fishing()?.wait > 0);
+  await page.evaluate(() => ((window as any).game.fishing().wait = 0));
+  await expect(page.locator('#bar')).toBeVisible();
+  await hit(0.03);
+  await expect(page.locator('#bar')).toBeHidden();
+  expect(await count()).toBe(3);
   expect(errors).toEqual([]);
 });
 

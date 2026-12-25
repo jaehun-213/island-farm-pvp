@@ -124,6 +124,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     const look = withDetail(look_.botDetail, () => createPlayer(scene, { color, armor: tier as Armor, weapon, weaponTier: tier as Armor }));
     const tag = document.createElement('div');
     tag.className = 'tag';
+    tag.hidden = true; // 일지가 먼저 펼쳐지면 자리를 잡기 전이라 구석에 보인다
     tag.innerHTML = '<p><b></b><i></i></p><span><em></em></span>';
     tag.querySelector('b')!.textContent = name;
     (tag.querySelector('b') as HTMLElement).style.color = color;

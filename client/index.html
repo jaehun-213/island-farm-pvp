@@ -51,6 +51,7 @@
     #seed{color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6)}
     #bar{position:fixed;bottom:78px;left:50%;width:320px;height:22px;margin-left:-160px;border:3px solid var(--paper);border-radius:99px;background:rgba(30,40,50,.7);box-shadow:0 4px 16px rgba(0,0,0,.3)}
     #zone{position:absolute;top:0;bottom:0;background:#74c756;border-radius:99px}
+    #zone::after{content:'';position:absolute;top:0;bottom:0;left:50%;width:var(--gold);transform:translateX(-50%);background:linear-gradient(#fff3b0,#ffc93d);box-shadow:0 0 8px #ffd75e} /* 한가운데 맞히면 두 마리 */
     #marker{position:absolute;top:-8px;bottom:-8px;width:8px;margin-left:-4px;border-radius:4px;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.5)}
     #shop{position:fixed;z-index:5;top:calc(50% + (var(--t) - var(--b))/2);left:calc(50% + (var(--l) - var(--r))/2);transform:translate(-50%,-50%);box-sizing:border-box;display:flex;flex-direction:column;width:min(800px,calc(100% - 24px - var(--l) - var(--r)));max-height:calc(100% - 20px - var(--t) - var(--b));padding:12px 18px 14px;border-radius:20px;background:var(--paper);color:var(--ink);font-size:15px;box-shadow:0 18px 60px rgba(20,12,4,.45)}
     #shop header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:8px}
