@@ -65,7 +65,13 @@ test('설정에서 고른 화질·시점 빠르기·소리 크기는 다시 열�
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
   await page.keyboard.press('Escape');
   await expect(row('그래픽')).toContainText('그래픽 낮음');
-  await expect(row('시점 빠르기')).toContainText('125%');
+  await expect(row('시점 빠르기')).toContainText('101%'); // 단추는 1%씩
+  const slide = row('시점 빠르기').getByRole('slider');
+  await slide.fill('0');
+  await expect(row('시점 빠르기')).toContainText('5%');
+  await slide.fill('1');
+  await expect(row('시점 빠르기')).toContainText('500%');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('island-options')!).look)).toBe(5);
   await expect(row('음악')).toContainText('음악 0%');
   await page.keyboard.press('Escape');
   await expect(shop).toBeHidden();

@@ -321,3 +321,29 @@ test('쓰러진 동안 H를 누르면 내 섬으로 돌아온다', async ({ page
   await expect(page.locator('body')).not.toHaveClass(/sailing/, { timeout: 60_000 });
   expect(await page.evaluate(() => (window as any).game.fight.me.alive)).toBe(true);
 });
+
+test('PC: 결투장에서도 P로 전체 화면을 켜고 끄고, Esc는 게임이 받아 설정을 열고, Tab으로 가방을 연다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    (window as any).locked = [];
+    (navigator as any).keyboard.lock = async (k: string[]) => void (window as any).locked.push(...k);
+  });
+  await start(page);
+  await page.evaluate(() => (window as any).game.go('easy'));
+  const full = () => page.evaluate(() => !!document.fullscreenElement);
+  await expect(page.locator('#pack')).toHaveText('가방 Tab');
+  await expect(page.locator('#full')).toHaveText('전체 화면 P');
+  await page.keyboard.press('p');
+  await expect.poll(full).toBe(true);
+  await expect.poll(() => page.evaluate(() => (window as any).locked)).toEqual(['Escape']); // Esc 한 번에 풀리지 않게
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#shop')).toContainText('설정');
+  expect(await full()).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#shop')).toContainText('내 장비');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('p');
+  await expect.poll(full).toBe(false);
+  await expect(page.locator('#full')).toBeVisible(); // 풀려도 단추로 다시 켤 수 있다
+});

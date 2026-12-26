@@ -936,7 +936,6 @@ const renderBag = () => {
       ...(seeds.length ? [el('h4', ko.seed), cards(seeds.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}`]))] : [])]]);
 };
 const packEl = document.getElementById('pack')!;
-packEl.textContent = ko.bag;
 packEl.onclick = () => { packEl.blur(); if (!voyage && !growing) openShop(true, 'bag'); };
 const renderSmith = () => {
   const mine = farm.items.map((it) => gearRow(it, true));
@@ -1076,7 +1075,8 @@ try {
 const useOptions = () => {
   sound.setVolume(options);
   fpsEl.hidden = !options.fps;
-  // PC는 구르기·막기 표시에 키 이름도 함께
+  // PC는 단추에도 키 이름을 적는다. 마우스가 고정된 동안에는 단추를 누를 수 없다
+  for (const [id, text, key] of [['set', ko.options, 'Esc'], ['log', ko.storyShort, 'J'], ['pack', ko.bag, 'Tab'], ['full', ko.full, 'P']]) setText(id, text + (isTouch ? '' : ` ${keyText(key)}`));
   setText('cdRoll', ko.roll + (isTouch ? '' : keyText(` Shift${options.keys.ShiftLeft || actionOf(options.keys, 'KeyC') !== 'KeyC' ? '' : '·C'}`)));
 };
 useOptions();
@@ -1109,9 +1109,19 @@ const carry = async () => {
   if (win === 'set' && !shopEl.hidden) renderShop();
 };
 const renderSet = () => {
-  const { step, lookMax } = cfg.options, { levels } = view;
-  const ruler = (name: string, key: 'look' | 'music' | 'effects', min: number, max: number) =>
-    row(`${name} ${Math.round(options[key] * 100)}%`, '−', options[key] > min, () => changeOption({ [key]: options[key] - step }), ['+', options[key] < max, () => changeOption({ [key]: options[key] + step })]);
+  const { step, look } = cfg.options, { levels } = view, tidy = (v: number) => Math.round(v * 100) / 100;
+  const ruler = (name: string, key: 'look' | 'music' | 'effects', min: number, max: number, by = step) =>
+    row(`${name} ${Math.round(options[key] * 100)}%`, '−', options[key] > min, () => changeOption({ [key]: tidy(options[key] - by) }), ['+', options[key] < max, () => changeOption({ [key]: tidy(options[key] + by) })]);
+  // 시점 빠르기: 막대로 크게, 단추로 1%씩. 느린 쪽을 더 잘게 고르게 막대는 비율로 움직인다
+  const lookRow = ruler(ko.lookSpeed, 'look', look.min, look.max, look.step), slide = el('input'), wide = Math.log(look.max / look.min);
+  Object.assign(slide, { type: 'range', min: '0', max: '1', step: 'any', value: String(Math.log(options.look / look.min) / wide) });
+  slide.setAttribute('aria-label', ko.lookSpeed);
+  slide.oninput = () => {
+    changeOption({ look: tidy(look.min * Math.exp(+slide.value * wide)) });
+    lookRow.firstElementChild!.textContent = `${ko.lookSpeed} ${Math.round(options.look * 100)}%`;
+  };
+  slide.onchange = () => renderShop(); // 끝까지 밀면 − +도 맞춘다
+  lookRow.firstElementChild!.after(slide);
   const toggle = (name: string, key: 'buzz' | 'fps') => row(name, options[key] ? ko.turnOff : ko.turnOn, true, () => changeOption({ [key]: !options[key] }));
   const full = row(ko.full, reallyFull() ? ko.turnOff : ko.turnOn, true, toggleFull);
   full.querySelector('button')!.dataset.full = '1'; // 첫 터치 때 저절로 켜는 것과 겹치지 않게
@@ -1126,7 +1136,7 @@ const renderSet = () => {
   const screen = [
     row(`${ko.graphics} ${ko.quality[view.level]}`, '−', levels.indexOf(view.level) > 0, () => view.change(-1), ['+', levels.indexOf(view.level) < levels.length - 1, () => view.change(1)]),
     row(`${ko.view} ${ko.views[+options[viewKey()]]}`, ko.change, true, () => changeOption({ [viewKey()]: !options[viewKey()] })),
-    ruler(ko.lookSpeed, 'look', step, lookMax),
+    lookRow,
     ...(installed ? [] : [full]),
     toggle(ko.showFps, 'fps'),
   ], hearing = [ruler(ko.music, 'music', 0, 1), ruler(ko.effects, 'effects', 0, 1)];
@@ -1140,7 +1150,6 @@ document.querySelectorAll<HTMLButtonElement>('#dead button').forEach((b) => {
   b.onclick = () => press(b.dataset.code!);
 });
 loseEl.textContent = ko.leaveLoot;
-setEl.textContent = ko.options;
 setEl.onclick = () => { setEl.blur(); openSet(); };
 // 물고기 도감: 낚아 본 것은 그림과 마릿수를, 아직인 것은 윤곽만 보여 준다
 const dexTitle = () => `${ko.dex} ${dexIds.filter((id) => farm.caught[id]).length}/${dexIds.length}`;
@@ -1170,7 +1179,6 @@ const renderLog = () => {
     [ko.pagesLeft, [auto, ...todo]]);
 };
 const logEl = document.getElementById('log')!;
-logEl.textContent = ko.storyShort;
 logEl.onclick = () => { logEl.blur(); logEl.classList.remove('new'); if (!voyage && !growing) openShop(true, 'log'); };
 // 새 쪽이 열릴 때가 됐는지 본다. 다른 일을 하는 중에는 기다린다
 const storyStep = (real: number) => {
@@ -1323,6 +1331,7 @@ let mySlot = 0, zoomOn = false; // 고른 무기(0 주무기, 1 보조무기), �
 const press = (code: string) => {
   if (code === 'KeyE') worked = tileUnder();
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
+  if (code === 'KeyP') return void toggleFull();
   if (code === 'Escape') return void (shopEl.hidden ? openSet() : openShop(false)); // 창이 있으면 닫고, 없으면 설정을 연다
   if (voyage && code === 'KeyE') voyage.fast = true;
   if (code === 'KeyH' || code === 'KeyL') return leave(code === 'KeyH' ? here : 'lobby');
@@ -1455,9 +1464,9 @@ const installed = inApp || matchMedia('(display-mode: fullscreen), (display-mode
 // 앱 안에서 연 화면(카카오톡·Claude 앱 등)은 전체 화면 요청이 '성공'해도 실제로는 주소창이 남는다. 화면 크기로 진짜인지 본다
 const reallyFull = () => {
   const r = cfg.touch.fullRatio;
-  return !!document.fullscreenElement
-    && Math.min(innerWidth, innerHeight) >= Math.min(screen.width, screen.height) * r
-    && Math.max(innerWidth, innerHeight) >= Math.max(screen.width, screen.height) * r;
+  return !!document.fullscreenElement && (!isTouch // PC는 브라우저 확대 비율에 따라 크기가 달라 재지 않는다
+    || (Math.min(innerWidth, innerHeight) >= Math.min(screen.width, screen.height) * r
+    && Math.max(innerWidth, innerHeight) >= Math.max(screen.width, screen.height) * r));
 };
 const goFull = async (): Promise<'ok' | 'fail' | 'fake' | 'none'> => {
   if (!page.requestFullscreen && !page.webkitRequestFullscreen) return 'none'; // 아이폰: 홈 화면에 추가해야만 전체 화면이 된다
@@ -1466,6 +1475,8 @@ const goFull = async (): Promise<'ok' | 'fail' | 'fake' | 'none'> => {
   } catch {
     return 'fail';
   }
+  // PC 크롬·엣지는 Esc 한 번에 전체 화면을 풀어 버린다. Esc를 게임이 받아 설정을 열게 한다(길게 누르면 풀린다)
+  if (!isTouch) (navigator as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.(['Escape']).catch(() => {});
   await new Promise((done) => setTimeout(done, cfg.touch.fullCheckMs)); // 화면 크기가 바뀔 때까지 기다린다
   if (!reallyFull()) {
     document.exitFullscreen().catch(() => {});
@@ -1477,7 +1488,6 @@ const goFull = async (): Promise<'ok' | 'fail' | 'fake' | 'none'> => {
   return 'ok';
 };
 const fullEl = document.getElementById('full')!;
-fullEl.textContent = ko.full;
 if (installed) navigator.storage?.persist?.().catch(() => {}); // 핸드폰 저장 공간이 모자라도 진행을 지우지 않게 부탁한다
 const firstTouch = async (e: Event) => {
   if ((e.target as HTMLElement).dataset?.full || document.fullscreenElement) return removeEventListener('pointerup', firstTouch);

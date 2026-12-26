@@ -1,6 +1,6 @@
 // 조작 키 바꾸기: 바꾼 것만 { 원래 키: 새 키 }로 적는다. 게임은 늘 원래 키로 움직이고, 들어올 때(키 → 동작)와 보여 줄 때(동작 → 키)만 옮긴다
 export type Keys = Record<string, string>;
-export const actions = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyE', 'KeyF', 'KeyR', 'Space', 'ShiftLeft', 'KeyQ', 'KeyV', 'Tab', 'KeyJ'];
+export const actions = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyE', 'KeyF', 'KeyR', 'Space', 'ShiftLeft', 'KeyQ', 'KeyV', 'Tab', 'KeyJ', 'KeyP'];
 
 export const keyOf = (keys: Keys, action: string) => keys[action] ?? action;
 // 누른 키가 하는 일. 다른 키로 옮겨 간 일의 옛 키는 아무 일도 하지 않는다. Shift는 왼쪽·오른쪽이 같다
@@ -22,6 +22,6 @@ export const rebind = (keys: Keys, action: string, code: string): Keys => {
 };
 export const keyName = (code: string) => ({ Space: 'Space', ShiftLeft: 'Shift', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\' } as Keys)[code] ?? code.replace(/^(Key|Digit)/, '').replace('Numpad', 'Num ');
 // 안내 글 속의 키 이름을 바꾼 키로 고쳐 보여 준다
-const short: Keys = { W: 'KeyW', A: 'KeyA', S: 'KeyS', D: 'KeyD', E: 'KeyE', F: 'KeyF', R: 'KeyR', Q: 'KeyQ', V: 'KeyV', J: 'KeyJ', Space: 'Space', Shift: 'ShiftLeft', Tab: 'Tab' };
-export const keyed = (keys: Keys, text: string) => !Object.keys(keys).length ? text : text.replace(/\b(WASD|Space|Shift|Tab|[EFRQVJ])\b/g, (k) =>
+const short: Keys = { W: 'KeyW', A: 'KeyA', S: 'KeyS', D: 'KeyD', E: 'KeyE', F: 'KeyF', R: 'KeyR', Q: 'KeyQ', V: 'KeyV', J: 'KeyJ', P: 'KeyP', Space: 'Space', Shift: 'ShiftLeft', Tab: 'Tab' };
+export const keyed = (keys: Keys, text: string) => !Object.keys(keys).length ? text : text.replace(/\b(WASD|Space|Shift|Tab|[EFRQVJP])\b/g, (k) =>
   k !== 'WASD' ? keyName(keyOf(keys, short[k])) : ['W', 'A', 'S', 'D'].some((c) => keys[short[c]]) ? ['W', 'A', 'S', 'D'].map((c) => keyName(keyOf(keys, short[c]))).join('·') : k);
