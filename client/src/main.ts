@@ -22,6 +22,7 @@ import landCfg from '../../data/lands.json';
 import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/story';
 import { dex, dexFrom, dexIds, fishTable, rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
+import { type EnchantId, bonus, costOf, cropCount, enchant, enchantOf, enchantsFor, openSlots, readSlot, refusal, strip } from '../../shared/enchant';
 import { type Kind, armOfTier, buyItem, equipItem, priceOf, renew, sellItem, sellPriceOf, slotOf, stats, tierOf, unequip, wearing, worn } from '../../shared/items';
 import weapons from '../../data/weapons.json';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
@@ -707,12 +708,12 @@ const pressFish = () => {
     const id = fishing.id, n = Math.abs(fishing.pos - fishing.zone - fishCfg.zoneWidth / 2) <= fishCfg.goldWidth / 2 ? 2 : 1; // 초록 칸 한가운데 금빛 줄이면 두 마리
     shadeK = 0;
     farm.inventory[id] = (farm.inventory[id] ?? 0) + n;
-    const first = !farm.caught[id];
-    farm.caught[id] = (farm.caught[id] ?? 0) + n;
+    const first = !farm.caught[id], shard = id === 'shard';
+    if (!shard) farm.caught[id] = (farm.caught[id] ?? 0) + n; // 도감은 물고기만
     did('fish');
     save();
-    const { price, rare } = fishTable(place).find((t) => t.id === id)!;
-    message = `${first ? ko.fishNew : rare ? ko.fishRare : ko.fishCaught} ${names[id]}${n > 1 ? ` ${n}${ko.fishes}` : ''} (${won(price * n)})`;
+    const { price, rare: scarce } = fishTable(place).find((t) => t.id === id)!, rare = scarce || shard;
+    message = shard ? `${ko.shardCaught}${n > 1 ? ` (${n}${ko.count})` : ''}` : `${first ? ko.fishNew : rare ? ko.fishRare : ko.fishCaught} ${names[id]}${n > 1 ? ` ${n}${ko.fishes}` : ''} (${won(price * n)})`;
     proud = cfg.camera.proud.seconds;
     sound.splash();
     sound.caught(rare || n > 1);
@@ -831,7 +832,7 @@ shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
 // 창 하나를 상점·대장간·은행이 같이 쓴다
-type Win = 'shop' | 'smith' | 'bank' | 'lands' | 'story' | 'log' | 'dex' | 'set' | 'bag' | 'skin';
+type Win = 'shop' | 'smith' | 'enchant' | 'bank' | 'lands' | 'story' | 'log' | 'dex' | 'set' | 'bag' | 'skin';
 let win: Win = 'shop';
 let relock = false; // 창을 열 때 마우스가 고정돼 있었으면 닫을 때 다시 고정한다
 const openShop = (open: boolean, kind: Win = win) => {
@@ -862,11 +863,23 @@ const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTM
 // 대장간: 장비 사기(사면 비어 있는 자리에 바로 입는다), 입기·벗기
 function armName(a: { kind: Kind; tier: number }) { return (a.tier ? itemName(a.kind, a.tier) : `${ko.oldArm} ${ko.items[a.kind]}`); }
 function itemName(kind: Kind, tier: number, found?: true) { return `${found ? `${ko.found} ` : ''}${ko.items[kind]} ${tier}${ko.tier}`; }
-const power = (k: Kind, t: number) => {
-  if (k === 'armor') return `${ko.defense} ${tierOf(t).defense}`;
-  const g = gunOf(k), hit = (n: number) => Math.round((n * tierOf(t).attack) / 100);
-  return g ? `${ko.attack} ${hit(g.damage)}${g.pellets ? `×${g.pellets}` : ''} · ${ko.rate} ${g.rate} · ${g.mag}${ko.rounds}` : `${ko.attack} ${hit(weapons.knife.damage)}`;
+const power = (k: Kind, t: number, slots: Item['slots'] = []) => {
+  if (k === 'armor') return `${ko.defense} ${tierOf(t).defense + bonus(slots, 'solid')}`;
+  const { gun: g, attack, boost } = armOfTier(k, t, slots), hit = (n: number) => Math.round((n * attack * boost) / 100);
+  return g ? `${ko.attack} ${hit(g.damage)}${g.pellets ? `×${g.pellets}` : ''} · ${ko.rate} ${Math.round(g.rate * 10) / 10} · ${g.mag}${ko.rounds}` : `${ko.attack} ${hit(weapons.knife.damage)}`;
 };
+// 인챈트: 칸 세 개의 그림과 효과 글
+const charmText = (id: EnchantId, levels: number[]) => { const by = levels.map((l) => enchantOf(id).by[l - 1]); return ko.enchants[id][1].replace('#', by[0] < 1 ? `${by.map((v) => Math.round(v * 100)).join('·')}%` : by.join('·')); };
+const charmPic = (it: Item, k: number) => {
+  const e = readSlot(it.slots[k]), i = el('i');
+  i.innerHTML = e ? icon(`e_${e.id}`) : k < openSlots(it) ? '' : icon('e_lock');
+  if (e) i.append(el('b', ko.levels[e.level - 1]));
+  i.className = e ? (enchantOf(e.id).power ? 'power' : '') : k < openSlots(it) ? '' : 'lock';
+  i.title = e ? `${ko.enchants[e.id][0]} ${ko.levels[e.level - 1]}` : k < openSlots(it) ? ko.slotEmpty : ko.slotLocked;
+  return i;
+};
+const charmLine = (it: Item) => it.slots.map(readSlot).flatMap((e) => (e ? [charmText(e.id, [e.level])] : [])).join(' · ');
+const gearName = (it: Item) => { const n = it.slots.filter(readSlot).length; return itemName(it.kind, it.tier, it.found) + (n ? ` ✦${n}` : ''); };
 // 무기는 게임 속 모습 그대로의 그림, 갑옷은 아이콘
 const gunPic = (k: Kind, t: number) => Object.assign(el('img'), { src: `./guns/${k}${t}.webp`, alt: '', draggable: false, className: 'gun' });
 const armPic = (k: Kind, t: number, div: HTMLElement) => (k === 'armor' ? pic(k + t, div) : (div.prepend(gunPic(k, t)), div));
@@ -880,18 +893,23 @@ const drawArm = (it: Item) => {
   equipItem(farm, it.id);
   dress();
   ammo[k] = mags.get(it.id) ?? me.ammo[k];
-  Object.assign(me, { ammo, slot: k, swap: weapons.swap, ads: 0, bloom: 0, shots: 0, swing: -1, cool: 0 });
+  Object.assign(me, { ammo, slot: k, swap: me.arms[k].swap, ads: 0, bloom: 0, shots: 0, swing: -1, cool: 0 });
   [mySlot, zoomOn] = [k, false];
   openShop(false);
 };
 // 장비 한 줄: 입기·벗기. 결투 중에는 무기만 바꿔 들 수 있다(쓰러지기 전에 벗어 잃지 않는 꾀를 막는다)
 const gearRow = (it: Item, sell: boolean) => {
   const on = farm.equip[slotOf(it.kind)] === it.id;
-  return armPic(it.kind, it.tier, row(`${itemName(it.kind, it.tier, it.found)} ${'○'.repeat(it.slots.length)}\n${power(it.kind, it.tier)}${on ? ` · ${ko.wearing}` : ''}`, isArena(place) ? (on ? ko.wearing : ko.draw) : on ? ko.takeOff : ko.wear, !isArena(place) || (!on && it.kind !== 'armor'), () => {
+  const div = armPic(it.kind, it.tier, row(`${itemName(it.kind, it.tier, it.found)}\n${power(it.kind, it.tier, it.slots)}${on ? ` · ${ko.wearing}` : ''}`, isArena(place) ? (on ? ko.wearing : ko.draw) : on ? ko.takeOff : ko.wear, !isArena(place) || (!on && it.kind !== 'armor'), () => {
     if (isArena(place)) return drawArm(it);
     if (on) unequip(farm, slotOf(it.kind)); else equipItem(farm, it.id);
     dress();
-  }, ...(sell ? [[on ? ko.sellOne : `${ko.sellOne} ${won(sellPriceOf(it))}`, !on, () => sellItem(farm, it.id)] as Act] : []))); // 입은 것은 벗어야 판다
+  }, ...(sell ? [[on ? ko.sellOne : `${ko.sellOne} ${won(sellPriceOf(it))}`, !on, () => sellItem(farm, it.id)] as Act, // 입은 것은 벗어야 판다
+    [ko.enchant, true, () => { charm = { id: it.id, slot: 0, pick: null }; shownCharm = ''; win = 'enchant'; }] as Act] : [])));
+  const charms = el('div', ...it.slots.map((_, k) => charmPic(it, k)));
+  charms.className = 'charms';
+  div.querySelector('span')!.append(charms, el('small', charmLine(it)));
+  return div;
 };
 // 스킨: 모습과 농사·낚시 이득만 바뀐다(전투 능력은 그대로)
 const skinPic = (id: SkinId | 'none') => Object.assign(el('img'), { src: `./skins/${id}.webp`, alt: '', draggable: false });
@@ -932,7 +950,7 @@ const renderBag = () => {
   const gear = duel ? [...farm.items].sort((a, b) => +(a.kind === 'armor' || wearing(farm, a.id)) - +(b.kind === 'armor' || wearing(farm, b.id))) : farm.items;
   frame(`${ko.bag} · ${ko.money} ${won(farm.money)}`, [ko.myGear, [...(risky ? [note(ko.drawnFall)] : []), ...gear.map((it) => gearRow(it, false)), ...(duel && farm.items.length ? [note(ko.noChange)] : []),
       ...farm.skins.map((id) => { const r = row(`${ko.skins[id]}\n${perkText(id)}`, farm.skin === id ? ko.takeOff : ko.wear, !isArena(place), () => wear(farm.skin === id ? null : id)); r.prepend(skinPic(id)); return r; })]],
-    [ko.goodsAll, [...(goods.length ? [cards(goods.map(([id, n]) => [id, names[id], `×${n.toLocaleString()} · ${won(sellPrice(id))}`]))] : []),
+    [ko.goodsAll, [...(goods.length ? [cards(goods.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}${sellPrice(id) ? ` · ${won(sellPrice(id))}` : ''}`]))] : []),
       ...(seeds.length ? [el('h4', ko.seed), cards(seeds.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}`]))] : [])]]);
 };
 const packEl = document.getElementById('pack')!;
@@ -967,6 +985,47 @@ const renderSmith = () => {
   shelf.className = 'arms';
   frame(`${ko.buildings.smith} · ${ko.money} ${won(farm.money)}`, [ko.myGear, mine], [ko.buy, [shelf]], `smith${mine.length ? '' : ' solo'}`); // 가진 것이 없으면 빈 칸 대신 진열대를 넓게
 };
+// 인챈트: 왼쪽에서 장비의 칸을 고르고, 오른쪽에서 효과 → 단계를 골라 값을 내면 바로 붙는다
+let charm: { id: string; slot: number; pick: EnchantId | null; sure?: boolean } = { id: '', slot: 0, pick: null }, shownCharm = '';
+const renderEnchant = () => {
+  const it = farm.items.find((i) => i.id === charm.id), now = it && readSlot(it.slots[charm.slot]), pick = now?.id ?? charm.pick;
+  const mine = farm.items.map((i) => {
+    const slots = el('div', ...i.slots.map((_, k) => {
+      const b = el('button', charmPic(i, k));
+      b.disabled = k >= openSlots(i);
+      b.className = i.id === charm.id && k === charm.slot ? 'on' : '';
+      b.setAttribute('aria-label', `${itemName(i.kind, i.tier)} ${k + 1}${ko.slotOf}`);
+      b.onclick = () => { charm = { id: i.id, slot: k, pick: null }; sound.coin(); renderShop(); };
+      return b;
+    }));
+    slots.className = 'charms';
+    const div = armPic(i.kind, i.tier, el('div', el('span', itemName(i.kind, i.tier, i.found), slots)));
+    div.className = 'row';
+    return div;
+  });
+  const have = (ok: boolean, text: string) => `${ok ? '✓' : '✕'} ${text}`.replaceAll(' ', '\u00a0'); // 조건 하나가 두 줄로 갈라지지 않게
+  const levels = (id: EnchantId) => ko.levels.map((name, k) => {
+    const c = costOf(id, k + 1), no = refusal(farm, it!, charm.slot, id, k + 1), shards = farm.inventory.shard ?? 0;
+    const need = no === 'level' ? '' : `\n${[have(farm.money >= c.money, won(c.money)), have(shards >= c.shards, `${ko.fish.shard} ${shards}/${c.shards}`), ...c.crops.map(([l, n]) => have(cropCount(farm, l) >= n, `${ko.places[l]} ${ko.cropAny} ${cropCount(farm, l)}/${n}`))].join('\u2003 ')}`;
+    return row(`${name} ${charmText(id, [k + 1])}${need}`, no === 'level' ? ko.attached : now ? ko.raise : ko.attach, !no, () => { if (enchant(farm, it!.id, charm.slot, id, k + 1)) fight.setGear(stats(farm)), sound.caught(true), (charm.sure = false); });
+  });
+  const choices = () => enchantsFor(it!.kind).map((id) => {
+    const no = refusal(farm, it!, charm.slot, id, 1), why = no === 'power' ? ko.onlyPower : no === 'twice' ? ko.onlyOnce : '';
+    return pic(`e_${id}`, row(`${ko.enchants[id][0]}\n${why || charmText(id, [1, 2, 3])}`, ko.choose, !why, () => (charm.pick = id)));
+  });
+  const right = !it ? [] : !pick ? choices() : [...levels(pick), now
+    ? row(ko.stripLost, charm.sure ? ko.stripSure : ko.strip, true, () => { // 되돌릴 수 없어 한 번 더 묻는다
+      if (charm.sure && strip(farm, it.id, charm.slot)) fight.setGear(stats(farm)), (charm = { id: it.id, slot: charm.slot, pick: null }); else charm.sure = true;
+    }) : row(ko.otherPick, ko.back, true, () => (charm.pick = null))];
+  frame(`${ko.enchant} · ${ko.money} ${won(farm.money)}`, [ko.myGear, mine], [it ? `${itemName(it.kind, it.tier)} · ${charm.slot + 1}${ko.slotOf}${pick ? ` · ${ko.enchants[pick][0]}` : ''}` : ko.enchant, right], 'enchant');
+  const back = el('button', ko.toSmith);
+  back.className = 'to';
+  back.onclick = () => openShop(true, 'smith');
+  shopEl.querySelector('header')!.insertBefore(back, shopEl.querySelector('header button'));
+  const show = [charm.id, charm.slot, pick].join(); // 다른 것을 고르면 오른쪽은 맨 위부터, 왼쪽은 고른 장비가 보이게
+  if (show !== shownCharm) (shopEl.querySelectorAll('section')[1].scrollTop = 0), shopEl.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  shownCharm = show;
+};
 // 은행: 왼쪽은 가진 것(돈·입지 않은 장비·작물·물고기)을 맡기고, 오른쪽은 맡긴 것을 찾는다
 const renderBank = () => {
   // 돈은 한 줄에 버튼 여러 개로 두어, 아래 보관함이 바로 보인다. 가진 것보다 큰 금액은 못 누른다
@@ -982,10 +1041,10 @@ const renderBank = () => {
   const bag = farm.items.filter((i) => !wearing(farm, i.id));
   frame(`${ko.buildings.bank} · ${ko.money} ${won(farm.money)} · ${ko.banked} ${won(farm.bank)}`,
     [ko.bagSide, [cash(farm.money, (a) => deposit(farm, a)),
-      ...bag.map((i) => pic(i.kind + i.tier, row(itemName(i.kind, i.tier, i.found), ko.deposit, true, () => storeItem(farm, i.id)))),
+      ...bag.map((i) => pic(i.kind + i.tier, row(gearName(i), ko.deposit, true, () => storeItem(farm, i.id)))),
       ...goods(farm.inventory, ko.deposit, (k) => storeGoods(farm, k))]],
     [ko.storeSide, [cash(farm.bank, (a) => withdraw(farm, a)),
-      ...farm.storage.items.map((i) => pic(i.kind + i.tier, row(itemName(i.kind, i.tier, i.found), ko.withdraw, true, () => takeItem(farm, i.id)))),
+      ...farm.storage.items.map((i) => pic(i.kind + i.tier, row(gearName(i), ko.withdraw, true, () => takeItem(farm, i.id)))),
       ...goods(farm.storage.goods, ko.withdraw, (k) => takeGoods(farm, k))]]);
 };
 // 땅 목록(탐험선): 왼쪽은 열어 둔 땅으로 가기, 오른쪽은 아직 안 연 땅과 들어가는 조건
@@ -1253,15 +1312,16 @@ const renderShop = () => {
   if (win === 'set') return renderSet();
   if (win === 'bag') return renderBag();
   if (win === 'skin') return renderSkin();
+  if (win === 'enchant') return renderEnchant();
   if (win === 'story') return renderPage();
   const close = el('button', keyText(ko.close));
   close.onclick = () => openShop(false);
   const next = fishCfg.rods[farm.rod + 1];
   const fd = field(), landCost = expandCost(here, fd.land);
-  const goods = Object.entries(farm.inventory).filter(([, c]) => c > 0).map(([id, c]) =>
+  const goods = Object.entries(farm.inventory).filter(([id, c]) => c > 0 && sellPrice(id)).map(([id, c]) =>
     pic(id, row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}\n= ${won(c * sellPrice(id))}${keepFor(id)}`, ko.sellAll, true, () => sellAll(farm, id))));
   // 두 가지가 넘으면 한 번에 판다. 뱃길에 낼 물건은 남긴다
-  const free = Object.keys(farm.inventory).filter((id) => farm.inventory[id] > 0 && !keepFor(id));
+  const free = Object.keys(farm.inventory).filter((id) => farm.inventory[id] > 0 && sellPrice(id) && !keepFor(id));
   if (free.length > 1) goods.unshift(pic('coin', row(`${ko.sellRest}\n= ${won(free.reduce((n, id) => n + farm.inventory[id] * sellPrice(id), 0))}`, ko.allMoney, true, () => free.forEach((id) => sellAll(farm, id)))));
   // 주문: 다 모은 것은 맨 위에 두어 그냥 팔아 버리지 않게 하고, 나머지는 아래에 둔다
   const orders = ordersOf(farm, Date.now()).map((o) => ({ ok: !o.done && (farm.inventory[o.id] ?? 0) >= o.n, div: pic(o.id, row(`${ko.order} ${names[o.id]} ${Math.min(o.n, o.done ? o.n : farm.inventory[o.id] ?? 0)}/${o.n}${ko.count}\n${won(o.pay)} (${ko.orderPlain} ${won(o.n * sellPrice(o.id))})`,
@@ -1616,7 +1676,7 @@ function fillArms() {
   });
 }
 const showArms = () => armKeys.forEach((b) => {
-  const k = +b.dataset.code!.slice(5) - 1, g = gunOf(fight.me.arms[k].kind), text = g ? String(fight.me.ammo[k]) : '';
+  const k = +b.dataset.code!.slice(5) - 1, g = fight.me.arms[k].gun, text = g ? String(fight.me.ammo[k]) : '';
   b.classList.toggle('on', k === fight.me.slot);
   if (b.lastElementChild!.textContent !== text) b.lastElementChild!.textContent = text;
 });
@@ -1763,7 +1823,7 @@ const angleBy = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 // 핸드폰만: 쏘는 동안 조준점 가까이 보이는 상대가 있으면 시점을 그쪽 몸통으로 살짝 끌고, 총알도 조금 휘어 준다. PC에는 없다
 const helpAim = (face: number, aim: number, firing: boolean, dt: number): [number, number] => {
   sticky = false;
-  const me = fight.me, A = cfg.assist, g = gunOf(armOf(me).kind), eye = eyeOf(me);
+  const me = fight.me, A = cfg.assist, g = armOf(me).gun, eye = eyeOf(me);
   if (!isTouch) return [face, aim];
   let best: { yaw: number; pitch: number; off: number } | null = null;
   for (const { f } of fight.bots()) {
@@ -1847,7 +1907,7 @@ const showLost = (on: boolean) => {
   lostEl.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
 };
 // 꾸러미 줍기: 장비는 빈 자리면 바로 입는다
-const lootText = (l: Loot) => [...l.items.map((i) => itemName(i.kind, i.tier, i.found)), ...Object.entries(l.goods).map(([k, n]) => `${names[k]} ${n}`), ...(l.money ? [won(l.money)] : [])].join(' · ');
+const lootText = (l: Loot) => [...l.items.map(gearName), ...Object.entries(l.goods).map(([k, n]) => `${names[k]} ${n}`), ...(l.money ? [won(l.money)] : [])].join(' · ');
 const takeDrop = (d: Parameters<typeof pickUp>[0]) => {
   const loot = pickUp(d, 'me', Date.now() / 1000);
   if (!loot) return;
@@ -1870,7 +1930,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if ((e.type === 'shoot' || e.type === 'swing') && e.who === 'me') fireLeft = 0; // 한 번 누르면 한 발
   if (e.type === 'roll' && e.who === 'me') play('roll');
   if (e.type === 'shoot' && e.who === 'me') {
-    const [up, side] = kickOf(e.kind, e.nth), calm = 1 - cfg.recoil.ads * fight.me.ads;
+    const [up, side] = kickOf(armOf(fight.me).gun!, e.nth), calm = 1 - cfg.recoil.ads * fight.me.ads;
     recoil.up += up * RAD * calm;
     recoil.side += side * RAD * calm;
     trauma = Math.min(1, trauma + up * cfg.recoil.shake);
@@ -2021,7 +2081,7 @@ renderer.setAnimationLoop((t) => {
   if (move && keys.has('KeyE') && !riding && tileUnder() !== worked && (worked = tileUnder()) >= 0) work(worked);
   // 움직임·점프·구르기·공격은 전투 규칙(shared/combat.ts) 하나로 계산한다. 공격은 PvP 섬에서만
   const me = fight.me, fighting = isArena(place) && move > 0 && me.alive;
-  const gun = gunOf(armOf(me).kind), zoom = fighting && !!gun && (keys.has('Mouse2') || zoomOn);
+  const gun = armOf(me).gun, zoom = fighting && !!gun && (keys.has('Mouse2') || zoomOn);
   // 1인칭: 낚시·자랑·배·쓰러짐·땅 넓히기는 몸이 보여야 해서 잠깐 뒤에서 본다
   const [wasInside, wasPeek] = [inside, peek];
   peek = zoom && !options[viewKey()];
@@ -2095,11 +2155,12 @@ renderer.setAnimationLoop((t) => {
   hpEl.hidden = skillsEl.hidden = !isArena(place);
   shieldEl.hidden = !(fighting && me.shield > 0);
   setText('shield', `${ko.safe} ${Math.ceil(me.shield)}${ko.sec}`);
-  cooldown(rollEl, 1 - me.rollCool / C.roll.cooldown);
-  hpEl.style.setProperty('--hp', `${me.hp}%`);
-  hpEl.classList.toggle('half', me.hp < 56);
-  hpEl.classList.toggle('low', me.hp <= 30);
-  setText('hpnum', `${ko.hp} ${me.hp}`);
+  cooldown(rollEl, 1 - me.rollCool / me.body.roll);
+  const hp = (me.hp / me.body.hp) * 100;
+  hpEl.style.setProperty('--hp', `${hp}%`);
+  hpEl.classList.toggle('half', hp < 56);
+  hpEl.classList.toggle('low', hp <= 30);
+  setText('hpnum', `${ko.hp} ${Math.ceil(me.hp)}`);
   showHitFrom(dt);
   hurtEl.style.opacity = String(Math.max(0, hurtLeft -= dt) * 2);
 

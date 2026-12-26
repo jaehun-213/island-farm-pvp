@@ -81,6 +81,69 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     expect(farm.items.map((i: any) => i.id)).toEqual(['i2']);
   });
 
+  test('인챈트: 칸 → 효과 → 단계를 골라 붙이고, 올리고, 떼고, 모든 버튼이 화면 안에서 눌린다', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
+      money: 1e7, rod: 0, land: 0, seeds: {}, inventory: { shard: 500, date: 600, pepper: 600, berry: 600 }, tiles: Array.from({ length: 9 }, () => null),
+      items: [{ id: 'i1', kind: 'rifle', tier: 3, slots: [null, null, null] }, { id: 'i2', kind: 'knife', tier: 1, slots: [null, null, null] }, { id: 'i3', kind: 'armor', tier: 3, slots: [null, null, null] }], equip: { main: 'i1', sub: 'i2', armor: 'i3' },
+    } })));
+    await page.goto('/?q=min');
+    await openAt(page, 'smith', '대장간');
+    const shop = page.locator('#shop'), [mine, side] = [shop.locator('section').first(), shop.locator('section').last()];
+    const item = (i: number) => page.evaluate((i) => (window as any).game.farm.items[i].slots, i);
+    // 지금 보이는 모든 버튼이 (목록을 굴리면) 화면 안에 다 들어오고 다른 것에 가려지지 않는다
+    const reachable = () => expect.poll(() => shop.locator('button').evaluateAll((all) => all.filter((b) => {
+      b.scrollIntoView({ block: 'nearest' });
+      const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return r.top < 0 || r.left < 0 || r.bottom > 320 || r.right > 740 || r.width < 36 || r.height < 36 || !(b.contains(hit) || hit === b);
+    }).map((b) => b.textContent || b.getAttribute('aria-label')))).toEqual([]);
+    await reachable();
+    await mine.locator('.row', { hasText: '돌격소총' }).getByRole('button', { name: '인챈트' }).tap();
+    await reachable();
+    // 갖가지 효과를 하나씩 끝까지: 세 장비의 모든 효과를 고르고 세 단계로 올린 뒤 뗀다
+    for (const [i, name, n] of [[0, '돌격소총 3등급', 8], [1, '칼 1등급', 3], [2, '갑옷 3등급', 6]] as const) {
+      await mine.getByRole('button', { name: `${name} 1번째 칸` }).tap();
+      await expect(side.locator('.row')).toHaveCount(n);
+      for (let k = 0; k < n; k++) {
+        await side.locator('.row').nth(k).getByRole('button', { name: '고르기' }).tap();
+        if (k === 0) {
+          await reachable();
+          await side.getByRole('button', { name: '뒤로' }).tap();
+          await side.locator('.row').nth(k).getByRole('button', { name: '고르기' }).tap();
+        }
+        await side.getByRole('button', { name: '붙이기' }).first().tap();
+        await side.getByRole('button', { name: '올리기' }).last().tap();
+        expect((await item(i))[0]).toMatch(/:3$/);
+        if (k === 0) await reachable();
+        await side.getByRole('button', { name: '떼기' }).tap();
+        expect((await item(i))[0]).not.toBeNull(); // 한 번 더 묻는다
+        await side.getByRole('button', { name: '정말 떼기' }).tap();
+        expect(await item(i)).toEqual([null, null, null]);
+      }
+    }
+    // 잠긴 칸은 못 누르고, 능력치 효과는 하나만, 값은 딱 그만큼
+    await expect(mine.getByRole('button', { name: '칼 1등급 2번째 칸' })).toBeDisabled();
+    const had = await page.evaluate(() => { const f = (window as any).game.farm; return [f.money, f.inventory.shard]; });
+    await mine.getByRole('button', { name: '돌격소총 3등급 1번째 칸' }).tap();
+    await side.locator('.row', { hasText: '위력' }).getByRole('button').tap();
+    await side.getByRole('button', { name: '붙이기' }).first().tap();
+    expect(await page.evaluate(() => { const f = (window as any).game.farm; return [f.money, f.inventory.shard]; })).toEqual([had[0] - 10_000, had[1] - 3]);
+    await mine.getByRole('button', { name: '돌격소총 3등급 3번째 칸' }).tap();
+    for (const id of ['위력', '급소', '속사']) await expect(side.locator('.row', { hasText: id }).getByRole('button')).toBeDisabled();
+    await side.locator('.row', { hasText: '큰 탄창' }).getByRole('button').tap();
+    await side.getByRole('button', { name: '붙이기' }).last().tap();
+    // 대장간으로 돌아가면 칸과 효과가 보이고, 결투장에서는 그 효과대로이며 붙이는 창을 열 수 없다
+    await shop.getByRole('button', { name: '대장간으로' }).tap();
+    await expect(mine.locator('.row', { hasText: '돌격소총' })).toContainText('피해 2% 세게 · 탄창 12% 크게');
+    await expect(mine.locator('.power')).toHaveCount(1);
+    await page.getByRole('button', { name: '닫기' }).tap();
+    await page.evaluate(() => (window as any).game.go('easy'));
+    expect(await page.evaluate(() => { const g = (window as any).game, a = g.fight.me.arms[0]; return [a.boost, a.gun.mag, g.fight.bots().every((b: any) => b.f.arms.every((x: any) => x.boost === 1))]; })).toEqual([1.02, 34, true]);
+    await page.keyboard.press('Tab');
+    await expect(shop.locator('.row', { hasText: '돌격소총 3등급' })).toContainText('탄창 12% 크게');
+    await expect(shop.getByRole('button', { name: '인챈트' })).toHaveCount(0);
+  });
+
   test('대장간에서 팔아도 보던 자리가 튀지 않는다', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
       money: 0, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array.from({ length: 9 }, () => null),

@@ -6,11 +6,9 @@ import { aimTo, chestAt, falloff, gunOf, headAt, idle, kickOf, newFighter, reviv
 import { armOfTier, damage, type Arm } from './items';
 import { botThink, newBrain, type Brain, type Skill } from './bot';
 import { arenaLayout, rand } from './place';
+import { gear, winRate, world, type Kind } from './duel';
 
-type Kind = Arm['kind'];
 const guns = Object.keys(W.guns) as GunKind[];
-const gear = (tier: number, main: Kind = 'rifle', sub: Kind = 'knife') => ({ arms: [armOfTier(main, tier), armOfTier(sub, tier)], defense: tier ? items.tiers[tier - 1].defense : 0 });
-const world = (fighters: Fighter[], seed = 1, peace = false): World => ({ fighters, blocks: [], limit: 40, time: 0, peace, rand: rand(seed) });
 // 앞에 가만히 선 상대를 두고 원하는 입력만 넣어 본다
 const scene = (main: Kind, gap: number, tier = 1) => {
   const a = newFighter('a', 'A', gear(tier, main), { x: 0, z: 0 }, 0), b = newFighter('b', 'B', gear(tier), { x: 0, z: gap }, 0);
@@ -100,7 +98,7 @@ test('머리를 겨누면 머리에 맞고 더 아프다. 조준하면 덜 퍼�
   expect(rate({ zoom: true })).toBeGreaterThan(rate({}) + 0.15);
   expect(rate({ mx: 1 })).toBeLessThan(rate({}) + 0.02);
   // 튀는 모양은 늘 같다
-  expect(kickOf('rifle', 5)).toEqual(kickOf('rifle', 5));
+  expect(kickOf(W.guns.rifle, 5)).toEqual(kickOf(W.guns.rifle, 5));
 });
 
 test('칼은 세 번, 등 뒤에서는 한 번에 쓰러뜨린다. 구르는 상대는 몸이 낮아 머리 쪽 총알이 빗나간다', () => {
@@ -199,23 +197,6 @@ test('봇: 상태가 1초에 2번 넘게 바뀌지 않고, 2초 넘게 끼지 �
   }
 });
 
-// 봇끼리 1대1로 여러 판 붙여 왼쪽이 이긴 비율을 잰다. 바위가 있는 진짜 섬에서 싸운다
-type Side = [tier: number, main: Kind, skill: Skill, sub?: Kind];
-const map = arenaLayout(0.3);
-const winRate = (a: Side, b: Side, n = 100, gap = 0) => {
-  let [wins, games] = [0, 0];
-  for (let i = 0; i < n; i++) {
-    const r = rand(i + 91), from = map.spawns[i % 10], to = gap ? { x: from.x * 0.6, z: from.z * 0.6 } : map.spawns[(i + 1 + Math.floor(r() * 3)) % 10];
-    const make = (id: string, [tier, main, , sub]: Side, at: { x: number; z: number }) => newFighter(id, id, gear(tier, main, sub), at, 0, true);
-    const x = make('x', a, i % 2 ? from : to), y = make('y', b, i % 2 ? to : from), w = world(i % 2 ? [x, y] : [y, x], i + 5), p = newBrain(0, a[2]), q = newBrain(0, b[2]);
-    w.blocks = map.blocks;
-    for (let t = 0; t < 120 && x.alive && y.alive; t += 1 / 20) botThink(w, x, p, 1 / 20), botThink(w, y, q, 1 / 20), stepWorld(w, 1 / 20);
-    if (x.alive !== y.alive) [games, wins] = [games + 1, wins + +x.alive];
-  }
-  expect(games).toBeGreaterThan(n * 0.8);
-  return wins / games;
-};
-
 test('장비보다 실력: 1등급 고수가 3등급 초보를 이기고, 실력이 같으면 두 등급 차이도 이길 수 있다', () => {
   for (const main of ['rifle', 'smg', 'shotgun', 'sniper'] as const) {
     const [skill, under] = [winRate([1, main, 'hard'], [3, main, 'easy']), winRate([1, main, 'normal'], [3, main, 'normal'])];
@@ -307,5 +288,8 @@ test('봇은 등 뒤에서 걸어오는 상대를 모르고, 앞에 있거나 �
   expect(notices(8)).toBe(true);
   expect(notices(-8)).toBe(false);
   expect(notices(-8, (_, foe) => (foe.rest = 0))).toBe(true);
+  // 뛰는 발소리는 4m까지 들린다. 그림자 걸음을 붙인 칼을 들면 더 가까이 간다
+  const run = (hush: string[]) => (_: Fighter, foe: Fighter) => Object.assign(foe, { vz: 4, slot: 1, arms: [foe.arms[0], armOfTier('knife', 1, hush)] });
+  expect([notices(-5, run([])), notices(-3, run([])), notices(-3, run(['hush:3'])), notices(-3)]).toEqual([false, true, false, false]);
   expect(notices(-8, (bot) => (bot.hp -= 20))).toBe(true);
 });

@@ -1,6 +1,8 @@
 {
   "sight": 45,
   "cone": 3.5,
+  "stepHear": 4,
+  "stepSpeed": 2.5,
   "hear": 25,
   "recall": 1.5,
   "dwell": 0.5,

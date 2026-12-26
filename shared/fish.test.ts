@@ -4,8 +4,8 @@ import ko from '../lang/ko.json';
 import { chances, dexFrom, dexIds, fishTable, localFish, rollFish, waitSeconds } from './fish';
 import { sellPrice } from './shop';
 
-test('확률표: 5종 50/30/13/6/1%, 장비 0%', () => {
-  expect(fish.table.map((f) => f.chance)).toEqual([50, 30, 13, 6, 1, 0]);
+test('확률표: 5종 48/30/13/6/1%, 인챈트 조각 2%', () => {
+  expect(fish.table.map((f) => f.chance)).toEqual([48, 30, 13, 6, 1, 2]);
   expect(fish.table.map((f) => f.price)).toEqual([5, 12, 30, 90, 400, 0]);
 });
 
@@ -18,9 +18,9 @@ test('2단계 낚싯대 표: 희귀 이상 ×1.3, 합계 100%', () => {
   expect(c.bass).toBeCloseTo(16.9);
   expect(c.salmon).toBeCloseTo(7.8);
   expect(c.goldfish).toBeCloseTo(1.3);
-  expect(c.minnow).toBeCloseTo(46.25);
-  expect(c.carp).toBeCloseTo(27.75);
-  expect(c.equipment).toBe(0);
+  expect(c.minnow).toBeCloseTo(44.31);
+  expect(c.carp).toBeCloseTo(27.69);
+  expect(c.shard).toBe(2);
 });
 
 // 고정 씨앗 난수(mulberry32): 매번 같은 결과라 테스트가 운에 따라 깨지지 않는다
@@ -42,7 +42,14 @@ test.each([0, 1, 2])('낚싯대 %i단계: 10,000번 모의 실행이 표와 ±1�
   const table = chances(rod);
   expect(table.reduce((s, f) => s + f.chance, 0)).toBeCloseTo(100);
   for (const f of table) expect(Math.abs(((count[f.id] ?? 0) / N) * 100 - f.chance)).toBeLessThanOrEqual(1);
-  expect(count.equipment ?? 0).toBe(0);
+  // 인챈트 조각은 낚싯대가 좋아도, 스킨 덕이 상한이어도, 어느 땅에서나 2%
+  for (const land of ['home', 'polar']) for (const luck of [0, 0.3]) {
+    let shards = 0;
+    for (let i = 0; i < N; i++) shards += +(rollFish(random(), rod, land, luck) === 'shard');
+    expect(chances(rod, land, luck).at(-1)).toEqual({ id: 'shard', chance: 2 });
+    expect(chances(rod, land, luck).reduce((s, f) => s + f.chance, 0)).toBeCloseTo(100);
+    expect(Math.abs((shards / N) * 100 - 2)).toBeLessThanOrEqual(1);
+  }
 });
 
 test('대기 시간: 기본 5~15초, 2단계 −20%, 3단계 −40%', () => {
