@@ -41,6 +41,13 @@ test('이지는 잃는 것 없음, 노멀은 입은 장비와 가방, 하드는 
   expect([hd.loot.money, h.money, h.bank]).toEqual([76_000, 0, 5000]);
 });
 
+test('결투 중에 꺼내 쓴 무기는 다시 넣어도 쓰러지면 떨어뜨리고, 꺼내지 않은 것은 남는다', () => {
+  const f = rich(), used = buyItem(f, 'sniper', 1)!, kept = buyItem(f, 'smg', 1)!;
+  const d = dropOnDeath(f, 'normal', { x: 0, z: 0 }, 0, 'd', new Set([used.id]))!;
+  expect(d.loot.items.map((i) => i.kind).sort()).toEqual(['armor', 'rifle', 'sniper']);
+  expect(f.items.map((i) => i.id)).toContain(kept.id);
+});
+
 test('두 사람이 동시에 주워도 한 사람만 갖고 복사되지 않는다. 60초가 지나면 사라진다', () => {
   const dead = rich(), a = newFarm(0), b = newFarm(0);
   const before = total([dead, a, b]);

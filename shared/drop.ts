@@ -1,6 +1,6 @@
 import P from '../data/pvp.json';
 import type { Farm, Item } from './farm';
-import { equipItem, newId, slotOf, worn } from './items';
+import { equipItem, newId, slotOf, wearing, worn } from './items';
 
 // 노멀·하드에서 쓰러지면 떨어뜨리는 것. 떨어진 꾸러미는 60초 동안 남고, 먼저 주운 한 사람만 갖는다
 export type Loot = { items: Item[]; goods: Record<string, number>; money: number };
@@ -9,9 +9,10 @@ export type Drop = { id: string; x: number; z: number; at: number; loot: Loot; t
 export const canEnter = (f: Farm, mode: string) => mode !== 'hard' || f.money >= P.hardEntry;
 
 // 노멀: 입은 장비 + 가방의 작물·물고기. 하드: 거기에 들고 있는 돈 전부. 은행 돈과 입지 않은 장비는 안전
-export function dropOnDeath(f: Farm, mode: string, at: { x: number; z: number }, now: number, id: string): Drop | null {
+// drawn: 이번 결투에서 꺼내 쓴 무기. 쓰러지기 전에 싼 총으로 바꿔 잃지 않는 꾀를 막으려고 함께 떨어뜨린다
+export function dropOnDeath(f: Farm, mode: string, at: { x: number; z: number }, now: number, id: string, drawn?: Set<string>): Drop | null {
   if (mode !== 'normal' && mode !== 'hard') return null;
-  const items = (['main', 'sub', 'armor'] as const).map((s) => worn(f, s)).filter((i): i is Item => !!i);
+  const items = f.items.filter((i) => wearing(f, i.id) || drawn?.has(i.id));
   const loot: Loot = { items, goods: Object.fromEntries(Object.entries(f.inventory).filter(([, n]) => n > 0)), money: mode === 'hard' ? f.money : 0 };
   if (!items.length && !loot.money && !Object.keys(loot.goods).length) return null; // 잃을 것이 없으면 짐도 없다
   f.items = f.items.filter((i) => !items.includes(i));
