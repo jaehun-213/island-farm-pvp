@@ -177,3 +177,41 @@ test('V로 1인칭과 3인칭을 오가고 기억한다. 결투장은 따로 기
   await expect.poll(far).toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });
+
+test('3인칭으로 싸우다 조준하면 1인칭 조준 화면(저격총은 망원경)이 되고, 놓으면 돌아온다. 겨누던 곳은 그대로다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    g.farm.items.push({ id: 's', kind: 'sniper', tier: 1, slots: [null, null, null] });
+    g.farm.equip.main = 's';
+    g.go('easy');
+  });
+  await page.keyboard.press('KeyV'); // 뒤에서 보는 시점
+  await page.evaluate(() => { for (const b of (window as any).game.fight.bots()) Object.assign(b.f, { x: 35, z: -35 }), (b.brain.next = 1e9); });
+  const state = () => page.evaluate(() => {
+    const { camera, player, fight } = (window as any).game;
+    return { far: Math.hypot(camera.position.x - player.position.x, camera.position.z - player.position.z), fov: camera.fov, yaw: fight.me.face, up: fight.me.aim };
+  });
+  const aim = () => page.dispatchEvent('#buttons [data-code=Aim]', 'pointerdown');
+  await expect.poll(async () => (await state()).far, { timeout: 30_000 }).toBeGreaterThan(3);
+  await page.waitForTimeout(1500);
+  const before = await state();
+  for (let k = 0; k < 2; k++) {
+    await aim();
+    await expect(page.locator('#scope')).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await state()).far, { timeout: 30_000 }).toBeLessThan(0.1);
+    const on = await state();
+    expect(on.fov).toBeLessThan(before.fov / 2);
+    await aim();
+    await expect(page.locator('#scope')).toBeHidden({ timeout: 30_000 });
+    await expect.poll(async () => (await state()).far, { timeout: 30_000 }).toBeGreaterThan(3);
+    await page.waitForTimeout(1500);
+    const off = await state();
+    for (const s of [on, off]) {
+      expect(Math.abs(Math.sin(s.yaw - before.yaw))).toBeLessThan(0.03);
+      expect(Math.abs(s.up - before.up)).toBeLessThan(0.03);
+    }
+  }
+});

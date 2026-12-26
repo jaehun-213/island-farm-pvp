@@ -55,6 +55,7 @@ export function fixClock(f: Farm, now: number) {
   if (f.harvester !== null) f.harvester = Math.min(f.harvester, now);
   f.pvp.kills = f.pvp.kills.filter((k) => k.at <= now / 1000);
   f.pvp.deaths = f.pvp.deaths.filter((t) => t <= now / 1000);
+  if (!f.pvp.deaths.length) delete f.pvp.until;
   return f;
 }
 
