@@ -1,19 +1,18 @@
 import C from '../data/combat.json';
 import W from '../data/weapons.json';
 import items from '../data/items.json';
-import { damage, type Arm } from './items';
+import { bodyOf, damage, gunOf, type Arm, type Body, type Gun, type GunKind } from './items';
 import { seeThrough, step } from './move';
 import type { Block } from './place';
 
 // 전투 한 판의 상태와 규칙. 사람도 봇도 같은 입력(Input)으로 움직이고, 맞았는지는 여기서만 판정한다(나중에 서버가 그대로 쓴다)
-export type GunKind = keyof typeof W.guns;
-export type Gun = { damage: number; pellets?: number; rate: number; mag: number; reload: number; range: number[]; head: number; run: number; spread: { hip: number; ads: number; move: number; shot: number; max: number; calm: number }; kick: number[]; zoom: number; near: number };
+export { gunOf, type Gun, type GunKind };
 // face·aim: 눈에서 쏘는 쪽(좌우·위아래). slot: 바꿔 들 무기(0 주무기, 1 보조무기)
 export type Input = { mx: number; mz: number; face: number; aim: number; attack: boolean; zoom: boolean; reload: boolean; slot: number; roll: boolean; jump: boolean };
 export type Fighter = {
   id: string; name: string; bot: boolean; color: string;
   x: number; z: number; y: number; vy: number; vx: number; vz: number; face: number; aim: number;
-  hp: number; defense: number; armor: number; arms: Arm[]; slot: number; ammo: number[];
+  hp: number; defense: number; armor: number; body: Body; arms: Arm[]; slot: number; ammo: number[];
   cool: number; reload: number; swap: number; bloom: number; ads: number; shots: number; rest: number; // 다시 쏠 때까지, 갈아 끼우는 중, 바꿔 드는 중, 벌어진 탄퍼짐(도), 조준한 정도(0~1), 이어 쏜 수, 마지막으로 쏜 뒤
   swing: number; swings: number; rolling: number; rollX: number; rollZ: number; rollCool: number; shield: number;
   alive: boolean; spawnedAt: number; diedAt: number; input: Input; foe?: string; // foe: 봇이 노리는 상대
@@ -29,18 +28,17 @@ export type Event =
 export type World = { fighters: Fighter[]; blocks: Block[]; limit: number; time: number; peace: boolean; rand: () => number; packs?: Pack[] };
 
 export const idle = (): Input => ({ mx: 0, mz: 0, face: 0, aim: 0, attack: false, zoom: false, reload: false, slot: 0, roll: false, jump: false });
-export const gunOf = (kind: string): Gun | undefined => W.guns[kind as GunKind];
 export const armOf = (f: Fighter) => f.arms[f.slot];
-const magOf = (a: Arm) => gunOf(a.kind)?.mag ?? 0;
+export const magOf = (a: Arm) => a.gun?.mag ?? 0;
 const calm = (arms: Arm[]) => ({
   y: 0, vy: 0, cool: 0, reload: 0, swap: 0, bloom: 0, ads: 0, shots: 0, rest: 9, swing: -1, rolling: 0, rollCool: 0, shield: 0, slot: 0, ammo: arms.map(magOf), alive: true, input: idle(),
 });
-export const newFighter = (id: string, name: string, gear: { arms: Arm[]; defense: number; armor?: number }, at: { x: number; z: number }, time: number, bot = false, color = '#f0614c'): Fighter => ({
+export const newFighter = (id: string, name: string, gear: { arms: Arm[]; defense: number; armor?: number; body?: Body }, at: { x: number; z: number }, time: number, bot = false, color = '#f0614c', body = gear.body ?? bodyOf()): Fighter => ({
   id, name, bot, color, x: at.x, z: at.z, vx: 0, vz: 0, face: Math.atan2(-at.x, -at.z), aim: 0,
-  hp: items.hp, defense: gear.defense, armor: gear.armor ?? 0, arms: gear.arms,
+  hp: body.hp, body, defense: gear.defense, armor: gear.armor ?? 0, arms: gear.arms,
   rollX: 0, rollZ: 0, swings: 0, spawnedAt: time, diedAt: 0, ...calm(gear.arms),
 });
-export const revive = (f: Fighter, at: { x: number; z: number }, time: number) => Object.assign(f, calm(f.arms), { x: at.x, z: at.z, hp: items.hp, spawnedAt: time, shield: f.bot ? 0 : C.shield });
+export const revive = (f: Fighter, at: { x: number; z: number }, time: number) => Object.assign(f, calm(f.arms), { x: at.x, z: at.z, hp: f.body.hp, spawnedAt: time, shield: f.bot ? 0 : C.shield });
 
 const rad = Math.PI / 180;
 const angleTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -48,14 +46,14 @@ const angleTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b
 export const falloff = (g: Gun, d: number) => 1 - (1 - g.range[2]) * Math.max(0, Math.min(1, (d - g.range[0]) / (g.range[1] - g.range[0])));
 // 지금 쏘면 벌어지는 각도(도). 조준하면 좁고, 움직이거나 뛰거나 이어 쏘면 넓다
 export const spreadOf = (f: Fighter) => {
-  const g = gunOf(armOf(f).kind);
+  const g = armOf(f).gun;
   if (!g) return 0;
   const run = Math.min(1, Math.hypot(f.vx, f.vz) / C.move) + (f.y > 0 ? 1.5 : 0);
   return g.spread.hip + (g.spread.ads - g.spread.hip) * f.ads + g.spread.move * run * (1 - 0.6 * f.ads) + f.bloom * (1 - 0.45 * f.ads);
 };
 // 이어 쏠 때 총구가 튀는 모양(도, 위·옆). 늘 같아서 손에 익히면 눌러 잡을 수 있다
-export const kickOf = (kind: GunKind, nth: number): [number, number] => {
-  const [up, side] = W.guns[kind].kick;
+export const kickOf = (g: Gun, nth: number): [number, number] => {
+  const [up, side] = g.kick;
   return [up * (nth < 8 ? 1 : 0.45), side * Math.sin(nth * 0.85) * Math.min(1, nth / 4)];
 };
 
@@ -125,22 +123,23 @@ export const trace = (w: World, from: Fighter, r: Ray, most = 90) => {
 };
 
 const heal = (f: Fighter, hp: number, pack: boolean, out: Event[]) => {
-  const got = Math.min(hp, items.hp - f.hp);
+  const got = Math.min(hp, f.body.hp - f.hp);
   if (got <= 0) return;
   f.hp += got;
   out.push({ type: 'heal', who: f.id, hp: got, pack });
 };
-type Blow = { from: Fighter; to: Fighter; kind: Arm['kind']; amount: number; head: boolean; back: boolean; at: End };
-const strike = (w: World, { from, to, kind, amount, head, back, at }: Blow, out: Event[]) => {
+type Blow = { from: Fighter; to: Fighter; kind: Arm['kind']; amount: number; boost: number; head: boolean; back: boolean; at: End };
+const strike = (w: World, { from, to, kind, amount, boost, head, back, at }: Blow, out: Event[]) => {
   if (!to.alive || to.shield > 0) return;
-  const dmg = Math.max(1, Math.round(amount));
+  // 인챈트 몫은 반올림한 뒤에 곱해 소수로 남긴다. 함께 반올림하면 4%가 사라지거나 9%로 부푼다
+  const dmg = Math.max(1, Math.round(amount)) * boost;
   to.hp = Math.max(0, to.hp - dmg);
-  out.push({ type: 'hit', from: from.id, to: to.id, kind, dmg, head, back, at });
+  out.push({ type: 'hit', from: from.id, to: to.id, kind, dmg: Math.round(dmg), head, back, at });
   if (to.hp > 0) return;
   to.alive = false;
   to.diedAt = w.time;
   out.push({ type: 'kill', from: from.id, to: to.id, kind, head });
-  if (from.alive) heal(from, C.killHeal, false, out);
+  if (from.alive) heal(from, from.body.kill, false, out);
 };
 
 export function stepWorld(w: World, dt: number) {
@@ -154,26 +153,26 @@ export function stepWorld(w: World, dt: number) {
     if (attack) f.shield = 0; // 먼저 공격하면 보호가 풀린다
     // 바꿔 들기: 갈아 끼우던 것은 멈춘다
     if (i.slot !== f.slot && f.arms[i.slot]) {
-      Object.assign(f, { slot: i.slot, swap: W.swap, reload: 0, ads: 0, bloom: 0, shots: 0, swing: -1, cool: 0 });
+      Object.assign(f, { slot: i.slot, swap: f.arms[i.slot].swap, reload: 0, ads: 0, bloom: 0, shots: 0, swing: -1, cool: 0 });
       out.push({ type: 'swap', who: f.id });
     }
     if (i.roll && f.rollCool <= 0 && f.rolling <= 0) {
       const len = Math.hypot(i.mx, i.mz);
       [f.rollX, f.rollZ] = len > 0.1 ? [i.mx / len, i.mz / len] : [Math.sin(f.face), Math.cos(f.face)];
-      Object.assign(f, { rolling: C.roll.seconds, rollCool: C.roll.cooldown, swing: -1, ads: 0 });
+      Object.assign(f, { rolling: C.roll.seconds, rollCool: f.body.roll, swing: -1, ads: 0 });
       out.push({ type: 'roll', who: f.id });
     }
     if (i.jump && f.y === 0 && f.rolling <= 0) {
       f.vy = C.jump.speed;
       out.push({ type: 'jump', who: f.id });
     }
-    const rolling = f.rolling > 0, arm = armOf(f), g = gunOf(arm.kind);
+    const rolling = f.rolling > 0, arm = armOf(f), g = arm.gun;
     f.rolling = Math.max(0, f.rolling - dt);
     const zooming = !!g && i.zoom && !rolling && f.reload <= 0 && f.swap <= 0 && !w.peace;
-    f.ads = Math.max(0, Math.min(1, f.ads + ((zooming ? 1 : -1) * dt) / W.adsSeconds));
+    f.ads = Math.max(0, Math.min(1, f.ads + ((zooming ? 1 : -1) * dt) / arm.ads));
     const slow = Math.min(f.swing >= 0 ? C.slow.swing : 1, 1 - (1 - C.slow.ads) * f.ads);
     const back = Math.max(0, -(i.mx * Math.sin(f.face) + i.mz * Math.cos(f.face)) / (Math.hypot(i.mx, i.mz) || 1));
-    const run = w.peace ? C.stroll : g?.run ?? W.knife.run;
+    const run = w.peace ? C.stroll : arm.run;
     let p = rolling
       ? step(f, { x: f.rollX, z: f.rollZ }, dt, C.roll.distance / C.roll.seconds, w.limit, w.blocks, C.radius)
       : step(f, { x: i.mx, z: i.mz }, dt, C.move * run * slow * (1 - (1 - C.slow.back) * back * +!w.peace) * Math.min(1, Math.hypot(i.mx, i.mz)), w.limit, w.blocks, C.radius);
@@ -209,7 +208,7 @@ export function stepWorld(w: World, dt: number) {
           const at: End = { x: ray.x + ray.dx * h.d, y: ray.y + ray.dy * h.d, z: ray.z + ray.dz * h.d, on: h.to ? 'body' : h.d < 90 ? 'wall' : 'air' };
           ends.push(at);
           if (!h.to) continue;
-          const b = sum.get(h.to) ?? { from: f, to: h.to, kind: arm.kind, amount: 0, head: false, back: false, at };
+          const b = sum.get(h.to) ?? { from: f, to: h.to, kind: arm.kind, amount: 0, boost: arm.boost * h.to.body.guard, head: false, back: false, at };
           b.amount += damage(g.damage * falloff(g, h.d) * (h.head ? g.head : 1), arm.attack, h.to.defense);
           b.head ||= h.head;
           sum.set(h.to, b);
@@ -233,7 +232,7 @@ export function stepWorld(w: World, dt: number) {
         if (d > W.knife.range + C.radius || Math.abs(t.y - f.y) > 1.2) continue;
         if (Math.abs(angleTo(f.face, Math.atan2(dx, dz))) > W.knife.arc / 2 || !seeThrough(f, t, w.blocks)) continue;
         const behind = Math.abs(angleTo(t.face, Math.atan2(dx, dz))) < 1.05; // 등 뒤에서 찌르면 훨씬 아프다
-        blows.push({ from: f, to: t, kind: arm.kind, amount: damage(W.knife.damage * (behind ? W.knife.back : 1), arm.attack, t.defense), head: false, back: behind, at: { x: t.x - (dx / d) * 0.3, y: t.y + 1.1, z: t.z - (dz / d) * 0.3, on: 'body' } });
+        blows.push({ from: f, to: t, kind: arm.kind, amount: damage(W.knife.damage * (behind ? W.knife.back : 1), arm.attack, t.defense), boost: arm.boost * t.body.guard, head: false, back: behind, at: { x: t.x - (dx / d) * 0.3, y: t.y + 1.1, z: t.z - (dz / d) * 0.3, on: 'body' } });
       }
     }
     f.cool = Math.max(0, f.cool);
@@ -251,10 +250,10 @@ export function stepWorld(w: World, dt: number) {
   // 구급상자: 밟으면 체력이 차고, 잠시 뒤 다시 생긴다
   for (const k of w.packs ?? []) {
     if (w.time < k.at) continue;
-    const f = w.fighters.find((f) => f.alive && f.hp < items.hp && Math.hypot(f.x - k.x, f.z - k.z) < C.packs.range);
+    const f = w.fighters.find((f) => f.alive && f.hp < f.body.hp && Math.hypot(f.x - k.x, f.z - k.z) < C.packs.range);
     if (!f) continue;
     k.at = w.time + C.packs.seconds;
-    heal(f, C.packs.heal, true, out);
+    heal(f, f.body.pack, true, out);
   }
   return out;
 }

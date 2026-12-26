@@ -3,14 +3,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import W from '../../data/weapons.json';
 import P from '../../data/pvp.json';
-import items from '../../data/items.json';
 import places from '../../data/places.json';
 import scene_ from '../../data/scene.json';
 import ko from '../../lang/ko.json';
-import { type End, type Event, type Fighter, type GunKind, type Pack, type World, armOf, eyeOf, gunOf, newFighter, revive, sees, stepWorld } from '../../shared/combat';
+import { type End, type Event, type Fighter, type GunKind, type Pack, type World, armOf, eyeOf, magOf, newFighter, revive, sees, stepWorld } from '../../shared/combat';
 import { type Brain, botThink, newBrain } from '../../shared/bot';
 import { type Record, botCount, deathWait } from '../../shared/pvp';
-import { type Arm, armOfTier, tierOf } from '../../shared/items';
+import { type Arm, type Body, armOfTier, tierOf } from '../../shared/items';
 import { type Drop, alive, pickUp } from '../../shared/drop';
 import look_ from '../../data/look.json';
 import { std, withDetail } from './look/lite';
@@ -170,8 +169,9 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     if (mode) for (let k = 0; k < botCount(1); k++) addBot(mode, k);
     if (mode && !warmed) warmUp();
   };
-  const setGear = (g: { arms: Arm[]; defense: number; armor: number }) =>
-    Object.assign(me, { arms: g.arms, defense: g.defense, armor: g.armor, ammo: g.arms.map((a) => gunOf(a.kind)?.mag ?? 0), reload: 0 });
+  // 최대 체력이 바뀌면 그만큼만 더하고 뺀다(갈아입기로 체력을 채우지 못한다)
+  const setGear = (g: { arms: Arm[]; defense: number; armor: number; body: Body }) =>
+    Object.assign(me, { ...g, hp: me.alive ? Math.max(1, me.hp + g.body.hp - me.body.hp) : me.hp, ammo: g.arms.map(magOf), reload: 0 });
 
   const float = (text: string, at: THREE.Vector3, cls: string, to?: string, sum = 0) => {
     const el = document.createElement('div');
@@ -271,8 +271,8 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
   // 무기를 다루는 모습(1인칭 손과 3인칭 몸이 같이 쓴다)
   const slashed = new Map<string, number>(); // 칼을 휘두른 시각
   const duel = (f: Fighter): Duel => {
-    const g = gunOf(armOf(f).kind), cut = (w.time - (slashed.get(f.id) ?? -9)) / W.knife.cooldown;
-    return { slot: f.slot, ads: f.ads, reload: g && f.reload > 0 ? 1 - f.reload / g.reload : -1, swap: f.swap / W.swap, shot: f.rest, swing: !g && cut < 1 ? cut : -1, pitch: f.aim };
+    const g = armOf(f).gun, cut = (w.time - (slashed.get(f.id) ?? -9)) / W.knife.cooldown;
+    return { slot: f.slot, ads: f.ads, reload: g && f.reload > 0 ? 1 - f.reload / g.reload : -1, swap: f.swap / armOf(f).swap, shot: f.rest, swing: !g && cut < 1 ? cut : -1, pitch: f.aim };
   };
   // 맞은 몸: 때린 쪽 반대로 휘청였다가 찌그러짐과 함께 돌아온다(겉모습만)
   const jolts = new Map<string, { k: number; dx: number; dz: number }>();
@@ -380,7 +380,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
       tag.style.opacity = me.alive && Math.hypot(x - W / 2, y - 10 - H / 2) < T.clear ? String(T.faint) : ''; // 조준점 둘레는 비운다
       bar.parentElement!.hidden = me.alive && w.time - hurtAt > T.bar;
-      bar.style.width = `${(f.hp / items.hp) * 100}%`;
+      bar.style.width = `${(f.hp / f.body.hp) * 100}%`;
     }
     // 피해 숫자는 위로 떠오르며 사라진다
     for (const f of floats) {

@@ -1,7 +1,7 @@
 import W from '../data/weapons.json';
 import B from '../data/bot.json';
 import C from '../data/combat.json';
-import { aimTo, armOf, chestAt, gunOf, headAt, neckAt, openTo, sees, type Fighter, type World } from './combat';
+import { aimTo, armOf, chestAt, headAt, neckAt, openTo, sees, type Fighter, type World } from './combat';
 import { inside, seeThrough } from './move';
 
 // PvP 봇: 상위 상태(대기·이동·전투·도망) + 전투 안에서는 점수로 행동을 고른다.
@@ -28,7 +28,7 @@ const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.s
 const visible = (w: World, f: Fighter, t: Fighter) => t.alive && t.shield <= 0 && t !== f && dist(f, t) < B.sight && sees(w, f, t);
 // 처음 알아채는 것은 앞쪽에 보일 때, 가까이서 총을 쏠 때, 방금 맞아 둘러볼 때뿐이다(등 뒤로는 몰래 다가갈 수 있다)
 const aware = (w: World, f: Fighter, b: Brain, t: Fighter) => visible(w, f, t) && (w.time - b.hurtAt < 1 || (t.id === b.target && !!b.seen && w.time - b.seen.t < B.recall)
-  || (t.rest < 0.5 && dist(f, t) < B.hear) || Math.abs(turnTo(0, Math.atan2(t.x - f.x, t.z - f.z) - f.face, 1)) < B.cone / 2);
+  || (t.rest < 0.5 && dist(f, t) < B.hear) || (t.y === 0 && Math.hypot(t.vx, t.vz) > B.stepSpeed && dist(f, t) < B.stepHear * armOf(t).hush) || Math.abs(turnTo(0, Math.atan2(t.x - f.x, t.z - f.z) - f.face, 1)) < B.cone / 2);
 const randomGoal = (w: World) => ({ x: (w.rand() * 2 - 1) * w.limit * 0.85, z: (w.rand() * 2 - 1) * w.limit * 0.85 });
 
 // 상태는 최소 dwell초 머문 뒤에만 바꾼다(1초에 2번 넘게 바뀌지 않게)
@@ -111,17 +111,18 @@ export function botThink(w: World, f: Fighter, b: Brain, dt = 0.05) {
     } else if (b.state !== 'idle' && (b.state !== 'move' || !b.goal)) go(b, 'idle', now);
     // 숨을 자리: 갈아 끼우거나 물러설 때만 찾는다
     b.hide = near && (b.state === 'flee' || f.reload > 0.4) && w.rand() < Math.max(S.cover, b.hide ? 1 : 0) ? coverFrom(w, f, near) : undefined;
-    // 2초 넘게 끼지 않게: 1초마다 얼마나 움직였는지 보고, 거의 그대로면 다른 길로
-    if (now - b.check.t >= 1) {
+    // 2초 넘게 끼지 않게: 0.8초마다 얼마나 움직였는지 보고, 거의 그대로면 다른 길로
+    if (now - b.check.t >= 0.8) {
       if ((b.state === 'move' || b.state === 'flee') && dist(f, b.check) < B.stuckMove && !b.hide) {
         b.goal = randomGoal(w);
+        b.seen = undefined; // 막힌 길 너머의 마지막 본 자리로 되돌아가지 않게
         b.side = -b.side;
         b.detourUntil = 0;
       }
       b.check = { x: f.x, z: f.z, t: now };
     }
   }
-  const t = w.fighters.find((x) => x.id === b.target), gun = gunOf(armOf(f).kind), main = gunOf(f.arms[0].kind)!, other = gunOf(f.arms[1].kind);
+  const t = w.fighters.find((x) => x.id === b.target), gun = armOf(f).gun, main = f.arms[0].gun!, other = f.arms[1].gun;
   let [mx, mz] = [0, 0];
   const idleLoad = () => { // 싸움이 없을 때 주무기를 들고 빈 탄창을 채운다
     i.slot = 0;

@@ -1,0 +1,29 @@
+{
+  "shard": "shard",
+  "levels": 3,
+  "costs": [
+    { "money": 2000, "shards": 1, "crops": {} },
+    { "money": 15000, "shards": 3, "crops": { "desert": 20 } },
+    { "money": 80000, "shards": 8, "crops": { "volcano": 20, "polar": 10 } }
+  ],
+  "power": { "money": 5, "goods": 3 },
+  "list": {
+    "reload": { "on": "gun", "by": [0.06, 0.09, 0.12] },
+    "mag": { "on": "gun", "by": [0.06, 0.09, 0.12] },
+    "kick": { "on": "gun", "by": [0.1, 0.15, 0.2] },
+    "barrel": { "on": "gun", "by": [0.1, 0.15, 0.2] },
+    "quick": { "on": "gun", "by": [0.2, 0.3, 0.4] },
+    "might": { "on": "gun", "by": [0.02, 0.03, 0.04], "power": true },
+    "vital": { "on": "gun", "by": [0.03, 0.05, 0.08], "power": true },
+    "rapid": { "on": "gun", "by": [0.02, 0.03, 0.04], "power": true },
+    "light": { "on": "knife", "by": [0.03, 0.05, 0.07] },
+    "hush": { "on": "knife", "by": [0.3, 0.45, 0.6] },
+    "sharp": { "on": "knife", "by": [0.04, 0.07, 0.1], "power": true },
+    "nimble": { "on": "armor", "by": [0.1, 0.15, 0.2] },
+    "aid": { "on": "armor", "by": [0.2, 0.3, 0.4] },
+    "breath": { "on": "armor", "by": [5, 10, 15] },
+    "sea": { "on": "armor", "by": [0.1, 0.15, 0.2] },
+    "tough": { "on": "armor", "by": [2, 3, 5], "power": true },
+    "solid": { "on": "armor", "by": [3, 5, 7], "power": true }
+  }
+}

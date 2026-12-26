@@ -347,3 +347,45 @@ test('PC: 결투장에서도 P로 전체 화면을 켜고 끄고, Esc는 게임�
   await expect.poll(full).toBe(false);
   await expect(page.locator('#full')).toBeVisible(); // 풀려도 단추로 다시 켤 수 있다
 });
+
+test('PC: 가방을 연 채로 걷고, 시점과 공격은 멈추고, 싸움은 이어지고, 바깥을 누르면 닫힌다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await start(page);
+  await page.evaluate(() => (window as any).game.go('easy'));
+  await page.evaluate(() => {
+    const g = (window as any).game, f = g.fight;
+    for (const o of f.bots()) { o.f.x = 30; o.f.z = -30; o.brain.next = 1e9; }
+    Object.assign(f.me, { shield: 60 });
+    g.player.position.set(0, 0, 25);
+  });
+  const now = () => page.evaluate(() => { const g = (window as any).game; return { z: g.player.position.z, yaw: g.turn.yaw, time: g.fight.me.shield, ammo: [...g.fight.me.ammo] }; });
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#shop')).toContainText('내 장비');
+  const was = await now();
+  await page.keyboard.down('w');
+  await page.keyboard.down('ArrowRight');
+  await expect.poll(async () => (await now()).z).toBeLessThan(was.z - 1);
+  await page.keyboard.up('w');
+  await page.keyboard.up('ArrowRight');
+  const is = await now();
+  expect([is.yaw, is.ammo]).toEqual([was.yaw, was.ammo]);
+  expect(is.time).toBeLessThan(was.time);
+  // 가운데 조준점 쪽을 가리지 않는다
+  expect((await page.locator('#shop').boundingBox())!.x).toBeGreaterThan(page.viewportSize()!.width / 2 + 40);
+  await page.mouse.click(100, 300);
+  await expect(page.locator('#shop')).toBeHidden();
+  // 설정은 예전처럼 싸움을 멈춘다
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#shop')).toContainText('설정');
+  const stop = await now();
+  await page.keyboard.down('w');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('w');
+  expect(await now()).toEqual(stop);
+  await page.keyboard.press('Escape');
+  // 쓰러지면 떠나기 단추가 보이게 가방이 닫힌다
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#shop')).toContainText('내 장비');
+  await page.evaluate(() => ((window as any).game.fight.me.alive = false));
+  await expect(page.locator('#shop')).toBeHidden();
+});

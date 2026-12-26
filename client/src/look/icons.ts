@@ -52,6 +52,31 @@ for (const [t, [steel, grip, trim]] of [['#77706a', '#5a3f2a', '#8d7a5c'], ['#4b
 for (const [t, [main, edge]] of [['#b98a52', '#7a5230'], ['#c3ced8', '#66727f'], ['#3cc2b0', '#1d6f74']].entries())
   itemIcon[`armor${t + 1}`] = `<path d="M10 4l6 3 6-3 7 5-3 6-3-1v14H9V14l-3 1-3-6z" fill="${main}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/><path d="M16 7v21M9 20h14" stroke="${edge}" stroke-width="1.4"/>`;
 
+// 인챈트: 조각과 효과 그림(e_ 뒤가 효과 이름), 잠긴 칸
+const ink = (d: string, more = '') => `<path d="${d}" stroke="#5a3f86" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${more}`;
+const red = (d: string, more = '') => `<path d="${d}" stroke="#c23a24" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${more}`;
+Object.assign(itemIcon, {
+  shard: '<path d="M16 2l7 9-3 17-6 2-5-8 1-12z" fill="#8f6be0"/><path d="M16 2l1 12-3 16-5-8 1-12z" fill="#b79bf5"/><path d="M16 2l7 9-6 3z" fill="#e4d8ff"/><path d="M25 17l4 4-3 7-4-3z" fill="#6f4cc4"/><path d="M27 4l.9 2.1L30 7l-2.1.9L27 10l-.9-2.1L24 7l2.1-.9z" fill="#ffe9a0"/>',
+  e_lock: '<rect x="8" y="14" width="16" height="12" rx="3" fill="#a08c6a"/><path d="M11.5 14v-3.5a4.5 4.5 0 0 1 9 0V14" stroke="#a08c6a" stroke-width="2.6" fill="none"/>',
+  e_reload: ink('M25 16a9 9 0 1 1-3-6.7M23 4v6h-6'),
+  e_mag: ink('M10 5h10l3 22H12z', '<path d="M13 11h7M13.6 16h7M14.2 21h7" stroke="#d2a24a" stroke-width="2.4"/>'),
+  e_kick: ink('M16 27V8M10 14l6-6 6 6', '<path d="M7 27h18" stroke="#d2a24a" stroke-width="3" stroke-linecap="round"/>'),
+  e_barrel: ink('M3 16h20M18 11l5 5-5 5', '<circle cx="28" cy="16" r="2" fill="#d2a24a"/>'),
+  e_quick: ink('M5 12h17l-4-5M27 20H10l4 5'),
+  e_might: red('M16 4v7M16 21v7M4 16h7M21 16h7M8 8l4 4M24 24l-4-4M24 8l-4 4M8 24l4-4', '<circle cx="16" cy="16" r="3" fill="#ffb02e"/>'),
+  e_vital: red('M16 3v6M16 23v6M3 16h6M23 16h6', '<circle cx="16" cy="16" r="8" stroke="#c23a24" stroke-width="2.4" fill="none"/><circle cx="16" cy="16" r="2.6" fill="#ffb02e"/>'),
+  e_rapid: red('M5 7l8 9-8 9M12 7l8 9-8 9M19 7l8 9-8 9'),
+  e_light: ink('M9 25C9 13 15 6 27 5c0 11-6 17-15 17M9 25L18 14'),
+  e_hush: ink('M10 5c5 0 6 5 5 10 0 4 0 5-3 5s-4-3-4-7c0-4 0-8 2-8zM10 24h4M4 28L28 5'),
+  e_sharp: red('M6 26l4-4M8 19l5 5M12 20L26 5l-1 6-9 12z'),
+  e_nimble: ink('M7 20a9 9 0 1 1 9 7M7 20l-3-4M7 20l4-3'),
+  e_aid: '<rect x="4" y="9" width="24" height="17" rx="3" fill="#e9ecea" stroke="#5a3f86" stroke-width="2.2"/><path d="M16 12.5v10M11 17.5h10" stroke="#2f9e5b" stroke-width="3.4"/><path d="M12 9V6h8v3" stroke="#5a3f86" stroke-width="2.2" fill="none"/>',
+  e_breath: ink('M16 27C4 18 5 8 11 7c3 0 4 2 5 4 1-2 2-4 5-4 6 1 7 11-5 20z', '<path d="M16 13v7M12.5 16.5h7" stroke="#2f9e5b" stroke-width="2.6"/>'),
+  e_sea: ink('M3 22c4-4 7-4 10 0s7 4 10 0 5-3 6-2M7 13c5-6 11-6 15 0-4 5-10 5-15 0zM22 13l5-4v8z'),
+  e_tough: red('M16 27C4 18 5 8 11 7c3 0 4 2 5 4 1-2 2-4 5-4 6 1 7 11-5 20z'),
+  e_solid: red('M16 4l10 4c0 9-3 16-10 20C9 24 6 17 6 8z'),
+});
+
 // 은행의 돈, 상점의 낚싯대와 땅 확장
 itemIcon.coin = '<circle cx="16" cy="16" r="12" fill="#f5c84c" stroke="#b9862c" stroke-width="2"/><circle cx="16" cy="16" r="8" fill="none" stroke="#d9a035" stroke-width="1.5"/><path d="M10.5 12l2.5 8 3-7 3 7 2.5-8M9.5 15h13" stroke="#8a5f1c" stroke-width="1.7" fill="none" stroke-linejoin="round"/>';
 itemIcon.rod = '<path d="M5 29L23 5" stroke="#8a5a2c" stroke-width="2.8" stroke-linecap="round"/><path d="M5 29l5-6.7" stroke="#4a2e1a" stroke-width="4.4" stroke-linecap="round"/><circle cx="12.5" cy="22.5" r="2.6" fill="#c3ced8" stroke="#66727f"/><path d="M23 5c5 1 5 9 4 15" stroke="#66727f" stroke-width="1" fill="none"/><circle cx="27" cy="22" r="3" fill="#f5f1e8"/><path d="M24 22a3 3 0 0 1 6 0z" fill="#e8301c"/>';

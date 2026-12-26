@@ -319,7 +319,13 @@ const fishShape = (id: string) => {
   return own ? [own.body, own.back, own.len, own.fat] as const : ({ minnow: ['#9fc3cf', '#5f8fa3', 0.15, 0.30], carp: ['#c9a25a', '#7d5a2c', 0.24, 0.46], bass: ['#7fa35a', '#3f6b43', 0.27, 0.44], salmon: ['#ff9a7a', '#7d8fa0', 0.33, 0.36], goldfish: ['#ffd24a', '#ff8a1f', 0.27, 0.56] } as Record<string, [string, string, number, number]>)[id] ?? ['#9fc3cf', '#5f8fa3', 0.2, 0.4] as const;
 };
 export const fishLength = (id: string) => fishShape(id)[2];
+// 인챈트 조각: 보랏빛 결정 세 개
+const shardModel = () => solid(join([[0, 0, 0, 1], [0.05, -0.05, 0.4, 0.62], [-0.05, -0.06, -0.5, 0.5]].flatMap(([x, y, tilt, k]): Bit[] => [
+  { g: new THREE.CylinderGeometry(0, 0.05 * k, 0.09 * k, 6).toNonIndexed().translate(0, 0.115 * k, 0), c: '#d9c8ff', p: [x, y, 0], r: [0, 0, -tilt] },
+  { g: new THREE.CylinderGeometry(0.05 * k, 0.034 * k, 0.14 * k, 6).toNonIndexed(), c: '#9a74ee', p: [x, y, 0], r: [0, 0, -tilt] },
+])).scale(1.5, 1.5, 1.5).translate(0, 0.05, 0), std({ vertexColors: true, roughness: 0.12, metalness: 0.1, emissive: '#5a2fc0', emissiveIntensity: 0.55, flatShading: true }));
 export const fishModel = (id: string) => {
+  if (id === 'shard') return shardModel();
   const k = fishShape(id), mark = localFish.find((f) => f.id === id)?.mark;
   const [belly, back, len, fat] = [C(k[0]), C(k[1]), k[2], k[3]];
   const g = new THREE.SphereGeometry(1, 28, 18);

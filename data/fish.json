@@ -9,7 +9,7 @@
   "table": [
     {
       "id": "minnow",
-      "chance": 50,
+      "chance": 48,
       "price": 5,
       "rare": false
     },
@@ -38,10 +38,11 @@
       "rare": true
     },
     {
-      "id": "equipment",
-      "chance": 0,
+      "id": "shard",
+      "chance": 2,
       "price": 0,
-      "rare": false
+      "rare": false,
+      "fixed": true
     }
   ],
   "lands": {
