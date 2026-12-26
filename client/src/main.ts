@@ -12,7 +12,7 @@ import shopCfg from '../../data/shop.json';
 import places from '../../data/places.json';
 import { seeThrough } from '../../shared/move';
 import { aimTo, armOf, eyeOf, gunOf, kickOf, sees, spreadOf, trace } from '../../shared/combat';
-import { dayOf, isFriend, killReward, newRecord, noPay } from '../../shared/pvp';
+import { dayOf, isFriend, killReward, newRecord, noPay, waitLeft } from '../../shared/pvp';
 import { type Drop, type Loot, alive as dropAlive, canEnter, dropOnDeath, mergeLoot, pickUp, receive } from '../../shared/drop';
 import pvpCfg from '../../data/pvp.json';
 import C from '../../data/combat.json';
@@ -434,7 +434,7 @@ ferry.add(ferryMast);
 ferry.visible = false;
 scene.add(ferry);
 const fadeEl = document.getElementById('fade')!;
-const deadEl = document.getElementById('dead')!, hpEl = document.getElementById('hp')!, feedEl = document.getElementById('feed')!, crossEl = document.getElementById('cross')!, hurtEl = document.getElementById('hurt')!;
+const deadEl = document.getElementById('dead')!, loseEl = document.getElementById('lose')!, hpEl = document.getElementById('hp')!, feedEl = document.getElementById('feed')!, crossEl = document.getElementById('cross')!, hurtEl = document.getElementById('hurt')!;
 type Leg = 'walkOut' | 'sailOut' | 'sailIn' | 'walkIn';
 let voyage: { to: PlaceId; from: PlaceId; leg: Leg; t: number; len: number; dock: Dock; boat?: THREE.Object3D; at: THREE.Vector3; q: THREE.Quaternion; fast?: true } | null = null;
 const boatOf = (d: Dock) => boats[docks.indexOf(d)] ?? boats[0];
@@ -445,6 +445,7 @@ const legFor = (leg: Leg, d: Dock, boat?: THREE.Object3D) => {
   const len = leg.startsWith('walk') ? Math.hypot(at.x - d.x, at.z - d.z) / cfg.player.speed + 0.15 : S.seconds;
   return { leg, t: 0, len, dock: d, boat, at, q };
 };
+const restLeft = (d: Dock) => (isArena(d.to) ? waitLeft(farm.pvp, Date.now() / 1000) : 0); // 쓰러진 채 떠나왔으면 결투장에 들어갈 때까지 남은 초
 const sail = (d: Dock) => {
   fishing = null;
   openShop(false);
@@ -452,6 +453,22 @@ const sail = (d: Dock) => {
   voyage = { to, from: place, ...legFor('walkOut', d, boatOf(d)) };
   fadeEl.textContent = ko.places[to];
   document.body.classList.add('sailing');
+};
+// 새 섬 앞바다에 나타나 부두로 들어온다
+const arrive = (v: NonNullable<typeof voyage>) => {
+  const next = enter(v.to, v.from);
+  Object.assign(v, legFor('sailIn', next, boatOf(next)));
+  if (v.boat) v.boat.visible = false;
+  pivot.copy(player.position).setY(cfg.camera.lookHeight);
+  turn.yaw = place === 'lobby' ? Math.atan2(next.x, next.z) : Math.atan2(next.ox, next.oz); // 로비는 분수 광장 쪽을 봐야 건물이 다 보인다
+};
+// 쓰러져 있는 동안 결투장을 떠난다. 부두까지 걸어갈 수 없으니 도착하는 장면부터 보여 준다
+const leave = (to: PlaceId) => {
+  if (voyage || fight.me.alive || !shopEl.hidden) return;
+  voyage = { to, from: place, ...legFor('sailIn', docks[0], boatOf(docks[0])) };
+  fadeEl.textContent = ko.places[to];
+  document.body.classList.add('sailing');
+  arrive(voyage);
 };
 const sailStep = (dt: number) => {
   if (!voyage) return false;
@@ -495,11 +512,7 @@ const sailStep = (dt: number) => {
   if (v.leg === 'walkOut') sound.splash(), Object.assign(v, legFor('sailOut', d, v.boat));
   else if (v.leg === 'sailOut') {
     if (v.boat) v.boat.visible = true;
-    const next = enter(v.to, v.from);
-    Object.assign(v, legFor('sailIn', next, boatOf(next)));
-    if (v.boat) v.boat.visible = false;
-    pivot.copy(player.position).setY(cfg.camera.lookHeight);
-    turn.yaw = place === 'lobby' ? Math.atan2(next.x, next.z) : Math.atan2(next.ox, next.oz); // 로비는 분수 광장 쪽을 봐야 건물이 다 보인다
+    arrive(v);
   } else if (v.leg === 'sailIn') Object.assign(v, legFor('walkIn', d, v.boat));
   else {
     if (v.boat) v.boat.visible = true;
@@ -1121,6 +1134,12 @@ const renderSet = () => {
   else frame(ko.options, [ko.screen, [...screen, el('h4', ko.sound), ...hearing, move, version]], [ko.keys, keyRows()]);
 };
 const setEl = document.getElementById('set')!;
+document.querySelectorAll<HTMLButtonElement>('#dead button').forEach((b) => {
+  const home = b.dataset.code === 'KeyH';
+  b.textContent = (isTouch ? '' : home ? 'H ' : 'L ') + (home ? ko.leaveHome : ko.leaveLobby); // PC는 마우스가 고정돼 있어 키로 누른다
+  b.onclick = () => press(b.dataset.code!);
+});
+loseEl.textContent = ko.leaveLoot;
 setEl.textContent = ko.options;
 setEl.onclick = () => { setEl.blur(); openSet(); };
 // 물고기 도감: 낚아 본 것은 그림과 마릿수를, 아직인 것은 윤곽만 보여 준다
@@ -1306,6 +1325,7 @@ const press = (code: string) => {
   if (growing && !shopEl.hidden) return; // 섬이 커지는 동안에는 상점을 닫지 않는다
   if (code === 'Escape') return void (shopEl.hidden ? openSet() : openShop(false)); // 창이 있으면 닫고, 없으면 설정을 연다
   if (voyage && code === 'KeyE') voyage.fast = true;
+  if (code === 'KeyH' || code === 'KeyL') return leave(code === 'KeyH' ? here : 'lobby');
   if (voyage || !fight.me.alive) return;
   // C로도 구른다: 윈도우는 Shift를 다섯 번 이어 누르면 '고정 키' 창을 띄워 결투를 끊는다
   if (code === 'KeyV' && shopEl.hidden) return changeOption({ [viewKey()]: !options[viewKey()] });
@@ -1329,6 +1349,7 @@ const press = (code: string) => {
   if (code === 'KeyE' && drop) return takeDrop(drop);
   if (code === 'KeyE' && dock === explorer) return openShop(true, 'lands');
   if (code === 'KeyE' && dock && !canEnter(farm, dock.to)) return void ([message, messageLeft] = [ko.needHard, 3]);
+  if (code === 'KeyE' && dock && restLeft(dock)) return void ([message, messageLeft] = [`${restLeft(dock)}${ko.needRest}`, 3]);
   if (code === 'KeyE' && dock) return void (inFight() || sail(dock));
   if (code === 'KeyE' && door) return useDoor(door.id);
   if (code === 'KeyE' && nearSite()) return pressSite();
@@ -1640,7 +1661,7 @@ const rotateView = (dx: number, dy: number) => {
   // 튀어 오른 총구를 끌어내리면 반동부터 지운다. 그래야 다 쏜 뒤 시점이 아래로 처지지 않는다
   if (dy > 0) { const back = Math.min(dy, recoil.up); recoil.up -= back; dy -= back; }
   const { pitchMin, pitchMax, eye } = cfg.camera;
-  turn.pitch = THREE.MathUtils.clamp(turn.pitch + dy, options[viewKey()] ? -eye.pitch : pitchMin, options[viewKey()] ? eye.pitch : pitchMax);
+  turn.pitch = THREE.MathUtils.clamp(turn.pitch + dy, options[viewKey()] || peek ? -eye.pitch : pitchMin, options[viewKey()] || peek ? eye.pitch : pitchMax);
 };
 const canvas = renderer.domElement;
 type Finger = { id: number; x: number; y: number };
@@ -1718,6 +1739,8 @@ const caster = new THREE.Raycaster();
 const camSide = new THREE.Vector3(), camUp = new THREE.Vector3(), zero = new THREE.Vector3(), from = new THREE.Vector3();
 const pivot = new THREE.Vector3(0, cfg.camera.lookHeight, 0), pivotTo = new THREE.Vector3(), back = new THREE.Vector3();
 let eyeK = 0; // 0 = 3인칭, 1 = 1인칭
+let inside = false, peek = false; // 1인칭인지, 3인칭으로 싸우다 조준하는 동안만 1인칭으로 보는지
+const turned = { yaw: 0, pitch: 0 }; // 드나들며 돌린 각도. 3인칭 각도 = 1인칭 각도 + turned
 let aimK = 0, hurtLeft = 0, fightTip = 0, stopLeft = 0, trauma = 0;
 const toMe = new THREE.Vector3(), ahead = new THREE.Vector3();
 const angleBy = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -1748,12 +1771,30 @@ const helpAim = (face: number, aim: number, firing: boolean, dt: number): [numbe
   return [face + best.yaw * bend, aim + best.pitch * bend];
 };
 // 겨눈 쪽: 1인칭은 보는 쪽 그대로, 3인칭은 조준점이 가리키는 곳을 눈에서 다시 겨눈다
-const aimFor = (inside: boolean, viewPitch: number): [number, number] => {
-  if (inside) return [turn.yaw + recoil.side + Math.PI, -viewPitch];
+const aimFor = (viewPitch?: number): [number, number] => {
+  if (viewPitch !== undefined) return [turn.yaw + recoil.side + Math.PI, -viewPitch];
   camera.getWorldDirection(ahead);
   const skip = Math.max(0, ahead.dot(toMe.copy(player.position).setY(pivot.y).sub(camera.position))); // 카메라와 나 사이에 있는 것은 넘긴다
   const at = toMe.copy(camera.position).addScaledVector(ahead, skip);
   return aimTo(fight.me, at.addScaledVector(ahead, trace(fight.w, fight.me, { x: at.x, y: at.y, z: at.z, dx: ahead.x, dy: ahead.y, dz: ahead.z }).d));
+};
+// 3인칭에서 조준하거나 놓을 때, 조준점이 가리키던 곳을 그대로 가리키게 시점을 돌린다(눈과 어깨 뒤는 자리가 달라 같은 각도로는 빗나간다)
+const peekTo = (on: boolean) => {
+  const was = { yaw: turn.yaw, pitch: turn.pitch };
+  if (on) {
+    const [face, aim] = aimFor();
+    turn.yaw = face - Math.PI - recoil.side;
+    turn.pitch = recoil.up - aim;
+  } else {
+    const me = fight.me, e = eyeOf(me), [yaw, up] = [turn.yaw + recoil.side, recoil.up - turn.pitch];
+    const ray = { ...e, dx: -Math.sin(yaw) * Math.cos(up), dy: Math.sin(up), dz: -Math.cos(yaw) * Math.cos(up) };
+    const at = toMe.set(e.x, e.y, e.z).addScaledVector(ahead.set(ray.dx, ray.dy, ray.dz), trace(fight.w, me, ray).d).sub(pivot);
+    turn.yaw = Math.atan2(-at.x, -at.z) - recoil.side;
+    turn.pitch = THREE.MathUtils.clamp(recoil.up - Math.atan2(at.y, Math.hypot(at.x, at.z)), cfg.camera.pitchMin, cfg.camera.pitchMax);
+  }
+  const by = { yaw: angleBy(turn.yaw - was.yaw), pitch: turn.pitch - was.pitch };
+  [turned.yaw, turned.pitch] = on ? [-by.yaw, -by.pitch] : [by.yaw, by.pitch];
+  [lookedAt.yaw, lookedAt.pitch] = [lookedAt.yaw + by.yaw, lookedAt.pitch + by.pitch]; // 총이 휘청이지 않게
 };
 // 내가 떨어뜨린 짐: 화면 안이면 그 위에, 밖이면 그쪽 가장자리에 거리와 남은 시간을 보여 준다. 봇이 주워 갔으면 그 봇을 가리킨다
 const lostEl = document.getElementById('lost')!, lostAt = new THREE.Vector3();
@@ -1966,16 +2007,21 @@ renderer.setAnimationLoop((t) => {
   const me = fight.me, fighting = isArena(place) && move > 0 && me.alive;
   const gun = gunOf(armOf(me).kind), zoom = fighting && !!gun && (keys.has('Mouse2') || zoomOn);
   // 1인칭: 낚시·자랑·배·쓰러짐·땅 넓히기는 몸이 보여야 해서 잠깐 뒤에서 본다
-  const inside = options[viewKey()] && !titleK && !fishing && proud <= 0 && !voyage && !growing && !riding && me.alive;
+  const [wasInside, wasPeek] = [inside, peek];
+  peek = zoom && !options[viewKey()];
+  inside = (options[viewKey()] || peek) && !titleK && !fishing && proud <= 0 && !voyage && !growing && !riding && me.alive;
   const attack = fighting && (keys.has('Mouse0') || keys.has('Attack') || fireLeft > 0);
   fireLeft -= real;
   if (input.x || input.z) fishing = null, proud = 0;
   let face = player.rotation.y, aim = me.aim;
   // 반동은 쏘기를 멈추면 되돌아온다
   if (me.rest > cfg.recoil.wait) for (const k of ['up', 'side'] as const) recoil[k] *= Math.exp(-cfg.recoil.back * dt);
+  if (peek && !wasPeek && eyeK < 1) peekTo(true);
+  else if (wasPeek && !inside && isArena(place) && me.alive) peekTo(false);
+  else if (inside !== wasInside) turned.yaw = turned.pitch = 0;
   const viewPitch = turn.pitch - recoil.up;
   if (!fighting) sticky = false;
-  if (fighting) [face, aim] = helpAim(...aimFor(inside, viewPitch), attack, dt); // 결투장에서는 늘 조준점 쪽을 본다
+  if (fighting) [face, aim] = helpAim(...aimFor(inside ? viewPitch : undefined), attack, dt); // 결투장에서는 늘 조준점 쪽을 본다
   else if (inside) face = Math.atan2(-sinY, -cosY);
   else if (input.x || input.z) face += Math.atan2(Math.sin(Math.atan2(input.x, input.z) - face), Math.cos(Math.atan2(input.x, input.z) - face)) * Math.min(1, cfg.player.turnSpeed * dt);
   if (!voyage) [me.x, me.z] = [player.position.x, player.position.z];
@@ -1997,6 +2043,7 @@ renderer.setAnimationLoop((t) => {
   }
   if (!me.alive) {
     deadEl.hidden = false;
+    loseEl.hidden = !mine || !!mine.taken;
     setText('rise', `${fight.left()}${ko.rise}`);
     if (fight.rise()) {
       [mySlot, zoomOn] = [0, false];
@@ -2016,7 +2063,7 @@ renderer.setAnimationLoop((t) => {
   if (fighting) {
     const half = document.body.clientHeight / 2 / Math.tan((camera.fov * RAD) / 2), ray = { ...eyeOf(me), dx: Math.sin(face) * Math.cos(aim), dy: Math.sin(aim), dz: Math.cos(face) * Math.cos(aim) };
     crossEl.style.setProperty('--gap', `${(gun ? 3 + Math.tan(spreadOf(me) * RAD) * half : 0).toFixed(1)}px`);
-    crossEl.style.setProperty('--line', String(gun ? 1 - aimK * +inside : 0));
+    crossEl.style.setProperty('--line', String(gun ? 1 - aimK : 0));
     crossEl.classList.toggle('foe', !!trace(fight.w, me, ray, gun ? gun.range[1] * 1.5 : weapons.knife.range + 0.4).to);
     showArms();
     document.querySelector('#buttons [data-code=Aim]')!.classList.toggle('on', zoomOn);
@@ -2082,16 +2129,18 @@ renderer.setAnimationLoop((t) => {
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
   proudK += (+((proud -= dt) > 0 && !fishing) - proudK) * Math.min(1, cfg.camera.proud.speed * dt);
   castK += (+!!fishing - castK) * Math.min(1, cfg.camera.seaSpeed * dt);
-  const shoulder = cfg.camera.shoulder * (1 + aimK * 0.8) * (1 - proudK);
+  const shoulder = cfg.camera.shoulder * (1 - proudK);
   const seen = watched();
   pivotTo.set(seen.x + cosY * shoulder, cfg.camera.lookHeight + seen.y * 0.5 - cfg.camera.proud.down * proudK, seen.z - sinY * shoulder);
   if (castK > 0.01) pivotTo.lerp(bobber.position, cfg.camera.seaLook * castK);
   pivot.lerp(pivotTo, Math.min(1, (seen === player.position ? cfg.camera.follow : cfg.camera.watchFollow) * dt));
-  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (riding ? autoCfg.tractor.zoom : 1) * (1 - 0.5 * aimK) * (1 - cfg.camera.proud.near * proudK) * (1 - cfg.camera.seaNear * castK);
+  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (riding ? autoCfg.tractor.zoom : 1) * (1 - cfg.camera.proud.near * proudK) * (1 - cfg.camera.seaNear * castK);
   const E = cfg.camera.eye;
   eyeK = THREE.MathUtils.clamp(eyeK + (inside ? dt : -dt) / E.seconds, 0, 1);
   const eye = THREE.MathUtils.smoothstep(eyeK, 0, 1);
-  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.clamp(viewPitch, cfg.camera.pitchMin, cfg.camera.pitchMax), viewPitch, eye), [sinV, cosV] = [Math.sin(turn.yaw + recoil.side), Math.cos(turn.yaw + recoil.side)];
+  // 3인칭 각도에서 1인칭 각도로 이어 돌린다. 각도를 돌리지 않았으면(turned가 0) 둘은 같다
+  const from3 = +inside, viewYaw = turn.yaw + recoil.side + turned.yaw * (from3 - eye);
+  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.clamp(viewPitch + turned.pitch * from3, cfg.camera.pitchMin, cfg.camera.pitchMax), viewPitch + turned.pitch * (from3 - 1), eye), [sinV, cosV] = [Math.sin(viewYaw), Math.cos(viewYaw)];
   back.set(sinV * Math.cos(pitch), Math.sin(pitch), cosV * Math.cos(pitch));
   camera.position.copy(pivot).addScaledVector(back, far);
   if (ruinList.length) {
@@ -2144,7 +2193,7 @@ renderer.setAnimationLoop((t) => {
     camera.position.lerp(toMe, eye);
     camera.lookAt(from.copy(camera.position).sub(hitAt.set(sinV * Math.cos(pitch), Math.sin(pitch), cosV * Math.cos(pitch))));
   }
-  const wideFov = THREE.MathUtils.lerp(cfg.camera.fov, E.fov, eye), fov = isArena(place) && gun ? THREE.MathUtils.lerp(wideFov, Math.min(wideFov, inside ? gun.zoom : Math.max(gun.zoom, E.zoomOut)), aimK) : wideFov;
+  const wideFov = THREE.MathUtils.lerp(cfg.camera.fov, E.fov, eye), fov = isArena(place) && gun ? THREE.MathUtils.lerp(wideFov, Math.min(wideFov, gun.zoom), aimK) : wideFov;
   if (Math.abs(fov - camera.fov) > 0.01) (camera.fov = fov), camera.updateProjectionMatrix();
   veil(eye > 0.5);
   if (eye > 0.5) (hands ??= createHands(camera, gearLook)).pose(pose(), simDt, isArena(place) ? fight.duel(me) : undefined, { x: angleBy(turn.yaw - lookedAt.yaw) / (dt * 60), y: (turn.pitch - lookedAt.pitch) / (dt * 60) }); // 화면이 느려도 총이 밀리는 정도가 같게
@@ -2232,7 +2281,7 @@ renderer.setAnimationLoop((t) => {
     : riding ? ko.hintOff
     : nearStall() ? ko.hintShop
     : nearDock() === explorer ? ko.hintLands
-    : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${canEnter(farm, nearDock()!.to) ? '' : ` (${won(pvpCfg.hardEntry)}↑)`}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : mine ? `\n${ko.leaveLoot}` : ''}`
+    : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${!canEnter(farm, nearDock()!.to) ? ` (${won(pvpCfg.hardEntry)}↑)` : restLeft(nearDock()!) ? ` (${restLeft(nearDock()!)}${ko.restLeft})` : ''}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : mine ? `\n${ko.leaveLoot}` : ''}`
     : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
     : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
     : nearMachine(tractor.root, autoCfg.tractor.range) ? ko.hintRide

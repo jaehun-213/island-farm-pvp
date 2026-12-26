@@ -1,7 +1,7 @@
 import P from '../data/pvp.json';
 
 // PvP 이지 규칙. 시각은 초 단위(서버 시각). 같은 계산을 나중에 서버가 그대로 쓴다
-export type Record = { day: string; earned: number; kills: { victim: string; at: number }[]; deaths: number[]; best?: number };
+export type Record = { day: string; earned: number; kills: { victim: string; at: number }[]; deaths: number[]; best?: number; until?: number }; // until: 쓰러져 기다리는 시간이 끝나는 때
 export const newRecord = (): Record => ({ day: '', earned: 0, kills: [], deaths: [] });
 
 // 서버 자정 기준 날짜(한국 시각)
@@ -29,8 +29,12 @@ export function deathWait(r: Record, now: number) {
   let streak = 0;
   for (let i = r.deaths.length - 1, last = now; i >= 0 && last - r.deaths[i] < P.waitChain; last = r.deaths[i--]) streak++;
   r.deaths = [...r.deaths.filter((t) => now - t < P.waitChain * P.waits.length), now];
-  return P.waits[Math.min(streak, P.waits.length - 1)];
+  const wait = P.waits[Math.min(streak, P.waits.length - 1)];
+  r.until = now + wait;
+  return wait;
 }
+// 쓰러진 채 결투장을 떠나면 남은 시간만큼은 어느 결투장에도 못 들어간다
+export const waitLeft = (r: Record, now: number) => Math.max(0, Math.ceil((r.until ?? 0) - now));
 
 export const isFriend = (name: string) => P.friends.includes(name);
 // 사람이 6명보다 적으면 모자란 만큼 봇이 들어온다

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { botCount, dayOf, deathWait, killReward, newRecord, noPay } from './pvp';
+import { botCount, dayOf, deathWait, killReward, newRecord, noPay, waitLeft } from './pvp';
 
 const T = 1_800_000_000; // 아무 날 오후
 const kill = (r = newRecord(), victim = 'a', at = T, o = {}) => killReward(r, victim, at, { victimSpawnedAt: 0, ...o });
@@ -46,6 +46,15 @@ test('사망 대기: 10초, 4분 안에 또 죽으면 늘 30초, 4분 동안 안
   const r = newRecord();
   expect([0, 100, 200, 300, 400].map((s) => deathWait(r, T + s))).toEqual([10, 30, 30, 30, 30]);
   expect(deathWait(r, T + 400 + 240)).toBe(10);
+});
+
+test('쓰러진 채 떠나면 남은 대기 시간만큼 결투장에 못 들어가고, 지나면 들어간다', () => {
+  const r = newRecord();
+  expect(waitLeft(r, T)).toBe(0);
+  deathWait(r, T);
+  expect([0, 4, 9.5, 10, 60].map((s) => waitLeft(r, T + s))).toEqual([10, 6, 1, 0, 0]);
+  deathWait(r, T + 60);
+  expect(waitLeft(r, T + 65)).toBe(25);
 });
 
 test('사람이 6명보다 적으면 모자란 만큼 봇', () => {

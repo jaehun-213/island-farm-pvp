@@ -287,3 +287,37 @@ test('PvP: 둘레에 아무도 없으면 가까운 상대 쪽을 알려 주고, 
     await expect.poll(() => page.evaluate(() => (window as any).game.fight.bots()[0].f.alive)).toBe(true);
   }
 });
+
+test('쓰러진 화면에서 로비나 내 섬으로 떠날 수 있고, 남은 대기 시간 동안은 결투장 배를 탈 수 없다', async ({ page }) => {
+  test.setTimeout(200_000);
+  await start(page);
+  await page.evaluate(() => { const g = (window as any).game; g.farm.equip = {}; g.go('easy'); });
+  await shoot(page, 'me', { dz: -1.5 });
+  await expect(page.locator('#dead')).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => ((window as any).game.farm.pvp.until += 600)); // 느린 컴퓨터에서도 시간이 남아 있게
+  await page.locator('#dead button', { hasText: '로비로' }).click();
+  await expect(page.locator('#dead')).toBeHidden();
+  const at = () => page.evaluate(() => { const g = (window as any).game, d = g.docks().find((d: any) => d.to === 'easy'); return d ? Math.hypot(g.player.position.x - d.x, g.player.position.z - d.z) : 99; });
+  await expect.poll(at, { timeout: 60_000 }).toBeLessThan(0.1); // 로비의 이지 부두에 내린다
+  await expect(page.locator('body')).not.toHaveClass(/sailing/, { timeout: 30_000 });
+  await expect(page.locator('#hint')).toContainText('초 뒤');
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('#hint')).toContainText('초 뒤에 결투장에 들어갈 수 있어요');
+  await expect(page.locator('body')).not.toHaveClass(/sailing/);
+  // 시간이 지나면 다시 탈 수 있다
+  await page.evaluate(() => ((window as any).game.farm.pvp.until = 0));
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('body')).toHaveClass(/sailing/);
+});
+
+test('쓰러진 동안 H를 누르면 내 섬으로 돌아온다', async ({ page }) => {
+  test.setTimeout(200_000);
+  await start(page);
+  await page.evaluate(() => { const g = (window as any).game; g.farm.equip = {}; g.go('easy'); });
+  await shoot(page, 'me', { dz: -1.5 });
+  await expect(page.locator('#dead')).toBeVisible({ timeout: 60_000 });
+  await page.keyboard.press('KeyH');
+  await expect(page.locator('body')).not.toHaveClass(/arena|away/);
+  await expect(page.locator('body')).not.toHaveClass(/sailing/, { timeout: 60_000 });
+  expect(await page.evaluate(() => (window as any).game.fight.me.alive)).toBe(true);
+});

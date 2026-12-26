@@ -34,7 +34,7 @@
     "selfNear": 3,
     "selfWide": 0.7,
     "ghostSpeed": 10,
-    "eye": { "height": 1.38, "fov": 62, "zoomOut": 34, "seconds": 0.25, "pitch": 1.35, "dip": 0.7, "bob": 0.03 }
+    "eye": { "height": 1.38, "fov": 62, "seconds": 0.18, "pitch": 1.35, "dip": 0.7, "bob": 0.03 }
   },
   "light": {
     "shadowExtent": 9,
