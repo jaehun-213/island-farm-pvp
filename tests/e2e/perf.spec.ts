@@ -8,6 +8,8 @@ test('로비와 이지 섬 한 장면의 그리기 횟수가 정해진 만큼 �
   const calls = (place: string) => page.evaluate(async (to) => {
     const g = (window as any).game;
     g.go(to);
+    // 옮긴 뒤 첫 장면이 그려져야 카메라가 새 자리로 간다. 느린 검사 서버에서는 300ms 안에 한 장면도 못 그려 떠난 자리의 카메라로 셌다(150번이 240~290번)
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
     await new Promise((r) => setTimeout(r, 300));
     if (to === 'home') for (const o of g.scene.children) if (o.name === 'moving') o.visible = false; // 갈매기·동물은 날아다녀서 화면에 들 때마다 최대 15번이 오르내린다. 밭만 비교한다
     const r = g.renderer;

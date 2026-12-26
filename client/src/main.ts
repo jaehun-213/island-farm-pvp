@@ -835,12 +835,15 @@ shopEl.addEventListener('click', (e) => {
 type Win = 'shop' | 'smith' | 'enchant' | 'bank' | 'lands' | 'story' | 'log' | 'dex' | 'set' | 'bag' | 'skin';
 let win: Win = 'shop';
 let relock = false; // 창을 열 때 마우스가 고정돼 있었으면 닫을 때 다시 고정한다
+// PC에서 가방은 열어 둔 채 걸어 다닌다. 시점과 공격은 멈추고, 결투도 멈추지 않는다(멈추면 멈춘 상대를 피해 다닐 수 있다)
+const strolling = () => !shopEl.hidden && win === 'bag' && !isTouch;
 const openShop = (open: boolean, kind: Win = win) => {
   win = kind;
   asking = '';
   if (open) relock = locked() || (!shopEl.hidden && relock);
   shopEl.hidden = !open;
   document.body.classList.toggle('shopping', open);
+  document.body.classList.toggle('strolling', strolling());
   if (open) {
     document.exitPointerLock(); // 상점 버튼을 누를 수 있게 마우스를 풀어 준다
     fishing = null;
@@ -1398,7 +1401,7 @@ const press = (code: string) => {
   if (voyage || !fight.me.alive) return;
   // C로도 구른다: 윈도우는 Shift를 다섯 번 이어 누르면 '고정 키' 창을 띄워 결투를 끊는다
   if (code === 'KeyV' && shopEl.hidden) return changeOption({ [viewKey()]: !options[viewKey()] });
-  if (code === 'Space' || code === 'KeyC' || code.startsWith('Shift')) return void (shopEl.hidden && !growing && !riding && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
+  if (code === 'Space' || code === 'KeyC' || code.startsWith('Shift')) return void ((shopEl.hidden || strolling()) && !growing && !riding && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
   if (isArena(place) && shopEl.hidden && !growing) {
     if (code === 'Digit1' || code === 'Digit2') return void (mySlot = +code.slice(5) - 1);
     if (code === 'KeyQ') return void (mySlot = 1 - mySlot);
@@ -1741,6 +1744,7 @@ const locked = () => document.pointerLockElement === canvas;
 // 결투장에서는 손가락마다 따로 시점을 돌린다. 조이스틱을 빗나간 왼손 엄지가 화면에 닿아 있어도 오른손 엄지가 듣는다
 const lookers = new Map<number, { x: number; y: number }>();
 canvas.addEventListener('pointerdown', (e) => {
+  if (strolling()) return (relock = true), openShop(false); // 가방 바깥을 누르면 닫고 이어서 한다
   if (e.pointerType === 'mouse') return void (locked() || canvas.requestPointerLock()?.catch?.(() => {}));
   const finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
@@ -2067,9 +2071,10 @@ renderer.setAnimationLoop((t) => {
     if (ready === 1) loadEl.classList.add('done'), title || showHelp();
   }
   const sailing = sailStep(dt);
-  const move = shopEl.hidden && !growing && !voyage && !title ? 1 : 0;
+  if (strolling() && !fight.me.alive) openShop(false);
+  const free = shopEl.hidden, move = (free || strolling()) && !growing && !voyage && !title ? 1 : 0;
   const held = (code: string) => +keys.has(code);
-  if (move) rotateView((held('ArrowRight') - held('ArrowLeft')) * cfg.camera.keySpeed * dt, (held('ArrowUp') - held('ArrowDown')) * cfg.camera.keySpeed * 0.5 * dt);
+  if (move && free) rotateView((held('ArrowRight') - held('ArrowLeft')) * cfg.camera.keySpeed * dt, (held('ArrowUp') - held('ArrowDown')) * cfg.camera.keySpeed * 0.5 * dt);
   if (!fishing) seaYaw = null;
   if (seaYaw !== null) turn.yaw += Math.atan2(Math.sin(seaYaw - turn.yaw), Math.cos(seaYaw - turn.yaw)) * Math.min(1, cfg.camera.seaSpeed * dt);
   const side = (held('KeyD') - held('KeyA') || stick.x) * move;
@@ -2078,15 +2083,15 @@ renderer.setAnimationLoop((t) => {
   const [sinY, cosY] = [Math.sin(turn.yaw), Math.cos(turn.yaw)];
   const input = { x: side * cosY + ahead * sinY, z: ahead * cosY - side * sinY };
   // E를 누른 채 걸으면 지나는 칸마다 이어서 거두고 심는다
-  if (move && keys.has('KeyE') && !riding && tileUnder() !== worked && (worked = tileUnder()) >= 0) work(worked);
+  if (move && free && keys.has('KeyE') && !riding && tileUnder() !== worked && (worked = tileUnder()) >= 0) work(worked);
   // 움직임·점프·구르기·공격은 전투 규칙(shared/combat.ts) 하나로 계산한다. 공격은 PvP 섬에서만
   const me = fight.me, fighting = isArena(place) && move > 0 && me.alive;
-  const gun = armOf(me).gun, zoom = fighting && !!gun && (keys.has('Mouse2') || zoomOn);
+  const gun = armOf(me).gun, zoom = fighting && free && !!gun && (keys.has('Mouse2') || zoomOn);
   // 1인칭: 낚시·자랑·배·쓰러짐·땅 넓히기는 몸이 보여야 해서 잠깐 뒤에서 본다
   const [wasInside, wasPeek] = [inside, peek];
   peek = zoom && !options[viewKey()];
   inside = (options[viewKey()] || peek) && !titleK && !fishing && proud <= 0 && !voyage && !growing && !riding && me.alive;
-  const attack = fighting && (keys.has('Mouse0') || keys.has('Attack') || fireLeft > 0);
+  const attack = fighting && free && (keys.has('Mouse0') || keys.has('Attack') || fireLeft > 0);
   fireLeft -= real;
   if (input.x || input.z) fishing = null, proud = 0;
   let face = player.rotation.y, aim = me.aim;
@@ -2110,7 +2115,7 @@ renderer.setAnimationLoop((t) => {
   const simDt = stopLeft > 0 ? dt * cfg.feel.slow : dt; // 멈칫하는 동안은 싸움과 몸짓만 느리게
   stopLeft -= real;
   storyStep(real);
-  if (shopEl.hidden || (!['story', 'log', 'dex', 'set', 'bag'].includes(win))) for (const e of fight.update(simDt, time)) onFight(e); // 일지·설정·가방을 보는 동안 결투는 멈춘다(봇뿐이라 가능)
+  if (free || strolling() || (!['story', 'log', 'dex', 'set', 'bag'].includes(win))) for (const e of fight.update(simDt, time)) onFight(e); // 일지·설정·가방을 보는 동안 결투는 멈춘다(봇뿐이라 가능)
   if (!voyage) {
     const j = fight.jolt('me');
     player.position.set(me.x + j.x, me.y, me.z + j.z);
@@ -2410,7 +2415,7 @@ renderer.setAnimationLoop((t) => {
   }
   showLabels();
   // 창이 배경을 덮은 동안은 배경을 세 번에 한 번만 그린다(핸드폰 발열·배터리). 글자와 버튼은 그대로 빠르다
-  behind = shopEl.hidden || growing ? 0 : (behind + 1) % look.windowEvery;
+  behind = shopEl.hidden || growing || strolling() ? 0 : (behind + 1) % look.windowEvery;
   // 가만히 서 있으면 그림자도 두 장면에 한 번만 새로 그린다
   renderer.shadowMap.autoUpdate = !(renderer.shadowMap.autoUpdate && real * 1000 < look.halfGap && !isArena(place) && player.position.equals(stoodAt));
   stoodAt.copy(player.position);

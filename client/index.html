@@ -109,6 +109,8 @@
     /* 상점이 열리면 겹치는 조작 버튼과 안내를 숨긴다 */
     body.shopping :is(#touch,#dock,#hud,#money,#bag){display:none}
     /* 섬이 커지는 장면 동안 상점과 글자를 잠깐 숨긴다 */
+    /* 가방을 연 채 걷는 PC: 캐릭터와 앞길이 보이게 오른쪽에 붙인다 */
+    body.strolling #shop{left:auto;right:12px;width:min(400px,42%);transform:translateY(-50%)}body.strolling #shop .cols{display:block;overflow:auto}body.strolling #shop section{overflow:visible}
     #shop{transition:opacity .25s}body.growing #shop{opacity:0;visibility:hidden}body.growing :is(#touch,#dock,#hud){display:none}
     .sailing :is(#pad,#buttons button:not([data-code=KeyE]),#seed,#slots){visibility:hidden} /* 배를 타는 동안은 '빨리 가기'만 누를 수 있다 */
     /* 배 여행: 바다 빛으로 화면이 잠깐 덮인다 */
