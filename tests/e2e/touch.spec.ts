@@ -202,6 +202,38 @@ test.describe('핸드폰', () => {
     expect((await spread(w * 0.35, w * 0.3)).zoom).toBeCloseTo(far.zoom, 5); // 양손 엄지가 따로 누른 것은 거리 조절이 아니다
   });
 
+  test('결투장: 버튼 사이 빈틈이나 버튼에서 끌어도, 왼손이 화면에 닿아 있어도 시점이 돈다', async ({ page }) => {
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.evaluate(() => {
+      const g = (window as any).game;
+      g.go('easy');
+      for (const b of g.fight.bots()) Object.assign(b.f, { x: 35, z: -35 }), (b.brain.next = 1e9);
+    });
+    const cdp = await page.context().newCDPSession(page), send = (type: string, touchPoints: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints });
+    const yaw = () => page.evaluate(() => (window as any).game.turn.yaw as number);
+    // 왼쪽으로 60만큼 끌어 시점이 도는지 본다. rest: 이미 화면에 닿아 있는 손가락
+    const turns = async (at: { x: number; y: number }, rest: { x: number; y: number; id: number }[] = []) => {
+      const before = await yaw();
+      if (rest.length) await send('touchStart', rest);
+      await send('touchStart', [...rest, { ...at, id: 9 }]);
+      for (let k = 1; k <= 6; k++) await send('touchMove', [...rest, { x: at.x - 10 * k, y: at.y, id: 9 }]);
+      await expect.poll(async () => (await yaw()) - before).toBeGreaterThan(0.1);
+      await send('touchEnd', []);
+    };
+    const box = async (code: string) => (await page.locator(`#buttons [data-code=${code}]`).last().boundingBox())!;
+    const [aim, roll, money] = [await box('Aim'), await box('ShiftLeft'), (await page.locator('#money').boundingBox())!];
+    await turns({ x: aim.x + aim.width + 4, y: aim.y + aim.height / 2 }); // 조준과 쏘기 사이
+    await turns({ x: roll.x + roll.width / 2, y: aim.y + aim.height / 2 }); // 구르기 위 빈자리
+    await turns({ x: money.x + money.width / 2, y: money.y + money.height / 2 }); // 돈 표시
+    for (const code of ['Space', 'ShiftLeft', 'Aim', 'Reload', 'Attack']) {
+      const b = await box(code);
+      await turns({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+    }
+    await turns({ x: 500, y: 100 }, [{ x: 200, y: 180, id: 1 }]); // 조이스틱을 빗나간 왼손 엄지
+    await turns({ x: 700, y: 100 }, [{ x: 20, y: 130, id: 1 }]);
+  });
+
   test('뒤로 가기는 열린 창만 닫고, 창이 없으면 한 번 더 눌러야 나간다', async ({ page }) => {
     await page.goto('/?q=min');
     await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
