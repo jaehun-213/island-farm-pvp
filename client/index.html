@@ -25,8 +25,8 @@
     [hidden]{display:none!important}
     #pad{position:fixed;left:calc(28px + var(--l));bottom:calc(28px + var(--b));width:130px;height:130px;box-sizing:border-box;border:2px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(255,255,255,.14)}
     #knob{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:rgba(255,250,240,.9);box-shadow:0 3px 10px rgba(0,0,0,.25)}
-    #buttons{position:fixed;right:calc(20px + var(--r));bottom:calc(28px + var(--b));display:grid;grid-template-columns:repeat(3,56px);gap:10px}
-    #buttons button{height:56px;border:2px solid rgba(255,255,255,.55);border-radius:50%;font-size:18px;font-weight:700;color:#fff;background:var(--glass)}
+    #buttons{position:fixed;right:calc(20px + var(--r));bottom:calc(28px + var(--b));display:grid;grid-template-columns:repeat(3,56px);gap:10px;pointer-events:none} /* 버튼 사이 빈틈에서 끌어도 시점이 돌게 손가락을 받지 않는다 */
+    #buttons button{height:56px;pointer-events:auto;border:2px solid rgba(255,255,255,.55);border-radius:50%;font-size:18px;font-weight:700;color:#fff;background:var(--glass)}
     #buttons button[data-code=KeyE],body.bite #buttons button[data-code=KeyF]{background:var(--red)}body.bite #buttons button[data-code=KeyE]{background:var(--glass)} /* 입질이면 누를 버튼을 바꿔 칠한다 */
     #buttons button{position:relative;padding:0;line-height:1.1}#buttons small{display:block;overflow:hidden;font-size:11px;letter-spacing:-.04em;white-space:nowrap}#buttons .dim{opacity:.55}#buttons [data-code=KeyF]{grid-column:2}#buttons [data-code=KeyE]{grid-column:3} /* 장소가 바뀌어도 엄지 자리는 그대로 */
     #buttons svg{width:32px;height:32px;vertical-align:middle}#buttons b{position:absolute;right:-2px;bottom:-4px;min-width:20px;border-radius:99px;background:var(--ink);font-size:12px;line-height:20px}#buttons .on{border-color:#ffd76a;background:rgba(74,52,24,.66)}
@@ -36,7 +36,7 @@
     #notes{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 5px}#goal,#ripe{padding:4px 11px;border-radius:99px;font-size:12px;font-weight:600}#goal{background:linear-gradient(90deg,rgba(255,190,70,.5) var(--p,0%),transparent var(--p,0%)),var(--glass)}#ripe{background:rgba(79,140,60,.8)}#goal:empty,#ripe:empty{display:none}
     #help{width:fit-content;margin-top:6px;padding:7px 12px;border-radius:12px;background:var(--glass);white-space:pre-line;line-height:1.6;display:block;animation:bye 1s 14s forwards}@keyframes bye{to{opacity:0}}
     #set,#log,#pack,#hud #full{margin-right:6px;padding:5px 11px;border:0;border-radius:99px;background:var(--glass);color:#fff;font-size:12px}
-    #money,#bag{position:fixed;right:calc(16px + var(--r));padding:7px 14px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(30,20,10,.22)}
+    #money,#bag{position:fixed;pointer-events:none;right:calc(16px + var(--r));padding:7px 14px;border-radius:99px;background:var(--paper);color:var(--ink);font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(30,20,10,.22)}
     #money{top:calc(14px + var(--t))}
     #bag{top:calc(58px + var(--t));font-size:13px;font-weight:600;background:var(--glass);color:#fff;box-shadow:none;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 8px;max-width:min(250px,32vw);border-radius:16px}
     #bag span{display:flex;align-items:center;gap:2px}#bag svg{width:22px;height:22px}

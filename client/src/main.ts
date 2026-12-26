@@ -1426,8 +1426,8 @@ document.querySelectorAll<HTMLButtonElement>('#buttons button').forEach((b) => {
     if (hold) keys.add(code); // 누르고 있는 동안 이어 쏘기, 밭은 이어서 일하기
     if (code !== 'Attack') press(does);
   });
-  // 쏘기·조준·재장전 버튼을 누른 엄지를 끌면 시점도 돈다
-  if (['Attack', 'Aim', 'Reload'].includes(code)) {
+  // 결투장 버튼을 누른 엄지를 끌면 시점도 돈다
+  if (b.classList.contains('fight')) {
     b.addEventListener('pointermove', (e) => e.pointerId === finger && swipe(last, e));
     for (const end of ['pointerup', 'pointercancel']) b.addEventListener(end, () => (finger = -1));
   }
@@ -1668,12 +1668,15 @@ type Finger = { id: number; x: number; y: number };
 let drag: Finger | null = null, second: Finger | null = null; // 빈 화면에 댄 첫 손가락(시점)과 둘째 손가락(거리)
 const zoomBy = (k: number) => (turn.zoom = THREE.MathUtils.clamp(turn.zoom * k, cfg.camera.zoomMin, cfg.camera.zoomMax));
 const locked = () => document.pointerLockElement === canvas;
+// 결투장에서는 손가락마다 따로 시점을 돌린다. 조이스틱을 빗나간 왼손 엄지가 화면에 닿아 있어도 오른손 엄지가 듣는다
+const lookers = new Map<number, { x: number; y: number }>();
 canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse') return void (locked() || canvas.requestPointerLock()?.catch?.(() => {}));
   const finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
+  if (isArena(place)) return void lookers.set(e.pointerId, finger);
   if (!drag) drag = finger;
   else if (!second && Math.hypot(finger.x - drag.x, finger.y - drag.y) < Math.max(innerWidth, innerHeight) * cfg.touch.pinch) second = finger; // 조이스틱을 빗나간 왼손 엄지는 치지 않는다
-  canvas.setPointerCapture(e.pointerId);
 });
 // 마우스가 잠긴 동안: 왼쪽 = 공격, 오른쪽(누르고 있기) = 조준
 addEventListener('mousedown', (e) => {
@@ -1686,6 +1689,8 @@ addEventListener('mousemove', (e) => locked() && rotateView(e.movementX * cfg.ca
 // Esc는 마우스 고정만 풀고 키로는 오지 않는다. 풀리면 설정을 연다(다른 창으로 간 것은 빼고)
 document.addEventListener('pointerlockchange', () => { if (!locked() && shopEl.hidden && document.hasFocus()) openSet(), (relock = true); });
 canvas.addEventListener('pointermove', (e) => {
+  const looker = lookers.get(e.pointerId);
+  if (looker) return swipe(looker, e);
   if (drag && second) {
     // 두 손가락: 벌리면 가까이, 오므리면 멀리
     const f = drag.id === e.pointerId ? drag : second.id === e.pointerId ? second : null, gap = Math.hypot(drag.x - second.x, drag.y - second.y);
@@ -1704,6 +1709,7 @@ function swipe(last: { x: number; y: number }, e: PointerEvent) {
   [last.x, last.y] = [e.clientX, e.clientY];
 }
 const dragEnd = (e: PointerEvent) => {
+  lookers.delete(e.pointerId);
   if (drag?.id === e.pointerId) [drag, second] = [second, null];
   if (second?.id === e.pointerId) second = null;
 };
