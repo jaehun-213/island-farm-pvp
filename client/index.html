@@ -179,7 +179,7 @@
     /* 큰 모니터(QHD·4K)에서는 글자와 창을 함께 키운다. 이름표·피해 숫자는 자리를 코드가 정하므로 글자만 키운다 */
     @media(min-width:2200px) and (min-height:1100px){:is(#hud,#status,#hp,#skills,#feed,#dead,#shop,#bar,#pull,#mark,#ammo){zoom:1.4}#cross{--w:12px;--s:3px}.tag{font-size:17px}.tag i{font-size:14px}.tag span{width:78px;height:8px}.tag.go,#lost{font-size:18px}.dmg{font-size:28px}.dmg.crit,.dmg.head{font-size:38px}}
     @media(min-width:3300px) and (min-height:1700px){:is(#hud,#status,#hp,#skills,#feed,#dead,#shop,#bar,#pull,#mark,#ammo){zoom:2}#cross{--w:18px;--s:4px}.tag{font-size:24px}.tag i{font-size:20px}.tag span{width:112px;height:12px}.tag.go,#lost{font-size:26px}.dmg{font-size:40px}.dmg.crit,.dmg.head{font-size:54px}}
-    .arena #log,.arena #pack,.arena #hud #full{display:none}.unarmed .tag.deep{opacity:.45} /* 총이 없을 때는 이지 부두가 눈에 띄게 */
+    .arena #log,.arena:not(.spare) #pack,.arena #hud #full{display:none}.unarmed .tag.deep{opacity:.45} /* 총이 없을 때는 이지 부두가 눈에 띄게 */
     @media (max-width:1000px) and (orientation:landscape),(max-width:1000px) and (pointer:fine),(max-height:1000px) and (orientation:portrait){.arena #help{display:none}}
     @media (max-width:620px) and (orientation:landscape),(max-width:620px) and (pointer:fine),(max-height:620px) and (orientation:portrait){#hint{max-width:182px;padding:7px 8px;box-sizing:border-box;white-space:pre-line;border-radius:24px}.arena #dock{left:41%}.arena #hint{max-width:146px;font-size:12px}#bar{width:200px;margin-left:-130px}} /* 좁은 화면: 조이스틱·단추와 겹치지 않게 */
   </style>

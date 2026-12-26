@@ -52,7 +52,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     const box = (await sell.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(320);
     expect(box.x + box.width).toBeLessThanOrEqual(740);
-    // 가방: 대장간에 가지 않아도 갈아입는다. 결투장에서는 못 바꾼다
+    // 가방: 대장간에 가지 않아도 갈아입는다. 결투장에서는 무기만 꺼내 바꿔 들고, 갑옷은 못 바꾼다
     await page.getByRole('button', { name: '닫기' }).tap();
     await page.locator('#pack').tap();
     const gear = page.locator('#shop .row', { hasText: '칼 2등급' });
@@ -63,14 +63,41 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await page.keyboard.press('Tab'); // 닫기
     await expect(page.locator('#shop')).toBeHidden();
     await page.keyboard.press('Tab');
-    await expect(gear.getByRole('button', { name: '입기' })).toBeDisabled();
+    await expect(page.locator('#shop .row', { hasText: '갑옷 1등급' }).getByRole('button')).toBeDisabled();
+    await page.keyboard.press('Tab');
+    await page.locator('#pack').tap(); // 핸드폰에도 가방 버튼이 있다
+    await gear.getByRole('button', { name: '꺼내기' }).tap();
+    await expect(page.locator('#shop')).toBeHidden(); // 바로 싸움으로 돌아온다
+    expect(await page.evaluate(() => { const g = (window as any).game; return [g.farm.equip.sub, g.fight.me.slot, g.fight.me.arms[1].kind, g.fight.me.arms[1].tier]; })).toEqual(['i1', 1, 'knife', 2]);
+    await page.keyboard.press('Tab');
+    await expect(gear.getByRole('button')).toBeDisabled(); // 든 것을 벗지는 못한다
     await page.keyboard.press('Tab');
     await page.evaluate(() => (window as any).game.go('lobby'));
     await openAt(page, 'smith', '대장간');
+    await mine.locator('.row', { hasText: '칼 2등급' }).getByRole('button', { name: '벗기' }).tap();
     await sell.tap();
     const farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.money).toBe(4000);
     expect(farm.items.map((i: any) => i.id)).toEqual(['i2']);
+  });
+
+  test('대장간에서 팔아도 보던 자리가 튀지 않는다', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
+      money: 0, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array.from({ length: 9 }, () => null),
+      items: Array.from({ length: 14 }, (_, i) => ({ id: `i${i + 1}`, kind: ['rifle', 'smg', 'shotgun', 'sniper', 'pistol', 'knife'][i % 6], tier: 1 + (i % 3), slots: [null, null, null] })), equip: { main: 'i1', sub: 'i5' },
+    } })));
+    await page.goto('/?q=min');
+    await openAt(page, 'smith', '대장간');
+    const list = page.locator('#shop section').first(), top = () => list.evaluate((s) => s.scrollTop);
+    await list.evaluate((s) => { s.scrollTop = 500; });
+    const before = await top();
+    // 검사 도구의 누르기는 먼저 목록을 움직이므로, 보이는 자리의 단추를 바로 누른다
+    await list.evaluate((s) => {
+      const y = s.getBoundingClientRect().top;
+      [...s.querySelectorAll('button')].find((b) => /팔기/.test(b.textContent!) && !b.disabled && b.getBoundingClientRect().top > y)!.click();
+    });
+    expect(await page.evaluate(() => (window as any).game.farm.items.length)).toBe(13);
+    expect(Math.abs((await top()) - before)).toBeLessThan(2);
   });
 
   test('스킨샵: 사면 바로 입고, 갑옷은 결투장에서만 보이고, 모든 버튼을 누를 수 있다', async ({ page }) => {
