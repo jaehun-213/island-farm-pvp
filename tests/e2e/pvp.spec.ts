@@ -186,6 +186,19 @@ test('하드는 소지금 2만 원 미만이면 배를 탈 수 없다', async ({
   expect(await page.evaluate(() => [(window as any).game.place(), !!(window as any).game.voyage()])).toEqual(['lobby', false]);
 });
 
+test('하드: 쓰러진 봇이 2만 원을 떨어뜨리고, E로 주우면 내 돈이 된다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await start(page);
+  await page.evaluate(() => { const g = (window as any).game; g.farm.money = 20_000; g.go('hard'); });
+  await page.waitForFunction(() => (window as any).game.fight.bots().length === 5);
+  await shoot(page, 0, { from: 'me' });
+  await page.waitForFunction(() => (window as any).game.fight.drops().length > 0, null, { timeout: 30_000 });
+  await page.evaluate(() => { const g = (window as any).game, d = g.fight.drops().at(-1); g.player.position.set(d.x, 0, d.z); });
+  await expect(page.locator('#hint')).toContainText('20,000원');
+  await page.keyboard.press('KeyE');
+  await expect.poll(() => page.evaluate(() => (window as any).game.farm.money), { timeout: 20_000 }).toBe(40_000);
+});
+
 test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리고, 돌아가 E로 주우면 다시 입는다', async ({ page }) => {
   test.setTimeout(200_000);
   await start(page);
