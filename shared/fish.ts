@@ -32,5 +32,8 @@ export function rollFish(r: number, rod = 0, land = 'home', luck = 0) {
   return table[0].id;
 }
 
+// 막대의 금빛 줄 폭(두 마리). 좋은 낚싯대일수록 넓다
+export const goldWidth = (rod = 0) => fish.goldWidth * fish.rods[rod].goldMul;
+
 export const waitSeconds = (r: number, rod = 0) =>
   (fish.waitMin + r * (fish.waitMax - fish.waitMin)) * fish.rods[rod].waitMul;

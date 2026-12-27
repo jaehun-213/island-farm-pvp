@@ -20,7 +20,7 @@ import { type Block, type Dock, type PlaceId, arenaLayout, isArena, isFarm, lobb
 import { type LandId, canOpen, cropsOf, expandCost, fieldOf, digCost, isLand, isReady, landIds, needsOf, openLand, startDig } from '../../shared/lands';
 import landCfg from '../../data/lands.json';
 import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/story';
-import { dex, dexFrom, dexIds, fishTable, rollFish, waitSeconds } from '../../shared/fish';
+import { dex, dexFrom, dexIds, fishTable, goldWidth, rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type EnchantId, bonus, costOf, cropCount, enchant, enchantOf, enchantsFor, openSlots, readSlot, refusal, strip } from '../../shared/enchant';
 import { type Kind, armOfTier, buyItem, equipItem, priceOf, renew, sellItem, sellPriceOf, slotOf, stats, tierOf, unequip, wearing, worn } from '../../shared/items';
@@ -601,11 +601,12 @@ let fishing: { id: string; wait: number } | { id: string; pos: number; dir: numb
 let message = '', messageLeft = 0;
 // 낚시 모습: 손에 든 낚싯대, 끝에서 찌까지 줄, 물에 뜬 찌, 물보라 알갱이
 const fx = fishCfg.effects;
+const rodLook = std({ vertexColors: true, roughness: 0.5 });
 const rod = solid(join([
   { g: new THREE.CylinderGeometry(0.007, 0.018, fx.rodLength, 8), c: '#8a5a30' },
   { g: new THREE.CylinderGeometry(0.024, 0.026, 0.26, 10), c: '#d9b98a', p: [0, -fx.rodLength / 2 + 0.05, 0] },
   { g: new THREE.CylinderGeometry(0.045, 0.045, 0.05, 14), c: '#3b3b3b', p: [0, -fx.rodLength / 2 + 0.24, 0.045], r: [0, 0, Math.PI / 2] },
-]), std({ vertexColors: true, roughness: 0.5 }));
+]), rodLook);
 rod.position.y = fx.rodLength / 2;
 const rodPivot = new THREE.Group();
 rodPivot.position.set(0.02, 0.80, 0.36); // 두 손 사이
@@ -699,13 +700,15 @@ const pressFish = () => {
     seaYaw = Math.atan2(-x, -z) + cfg.camera.seaAngle;
     shadeK = 0;
     fishing = { id: rollFish(Math.random(), farm.rod, place, perk(farm, 'rare', place)), wait: waitSeconds(Math.random(), farm.rod) * (1 - perk(farm, 'wait', place)) };
+    const [r, g, b] = fishCfg.rods[farm.rod].tint; // 좋은 낚싯대는 색이 다르다
+    rodLook.color.setRGB(r, g, b);
     sound.cast();
     return;
   }
   if (!('pos' in fishing)) return;
   if (fishing.pos >= fishing.zone && fishing.pos <= fishing.zone + fishCfg.zoneWidth) {
     splash(bobber.position);
-    const id = fishing.id, n = Math.abs(fishing.pos - fishing.zone - fishCfg.zoneWidth / 2) <= fishCfg.goldWidth / 2 ? 2 : 1; // 초록 칸 한가운데 금빛 줄이면 두 마리
+    const id = fishing.id, n = Math.abs(fishing.pos - fishing.zone - fishCfg.zoneWidth / 2) <= goldWidth(farm.rod) / 2 ? 2 : 1; // 초록 칸 한가운데 금빛 줄이면 두 마리
     shadeK = 0;
     farm.inventory[id] = (farm.inventory[id] ?? 0) + n;
     const first = !farm.caught[id], shard = id === 'shard';
@@ -1337,7 +1340,7 @@ const renderShop = () => {
     el('section', el('h4', ko.buy),
       ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} ${won(crops[c].seedPrice)}\n${crops[c].growSeconds / 60}${ko.each} ${won(crops[c].sellPrice)} · ${farm.seeds[c] ?? 0}${ko.have}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
         [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)]))), // 한 번 넓힌 만큼 한꺼번에
-      pic('rod', next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
+      pic('rod', next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}${next.goldMul > 1 ? ` · ${ko.rodGold} ${next.goldMul}${ko.times}` : ''}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
         : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0)),
       // 땅 넓히기는 그 땅의 가판대에서만(로비 상점에는 없다)
       ...!isFarm(place) ? [] : landCost !== undefined
@@ -2332,7 +2335,7 @@ renderer.setAnimationLoop((t) => {
     fishing.pos = Math.max(0, Math.min(1, fishing.pos));
     zoneEl.style.left = `${fishing.zone * 100}%`;
     zoneEl.style.width = `${fishCfg.zoneWidth * 100}%`;
-    zoneEl.style.setProperty('--gold', `${(fishCfg.goldWidth / fishCfg.zoneWidth) * 100}%`);
+    zoneEl.style.setProperty('--gold', `${(goldWidth(farm.rod) / fishCfg.zoneWidth) * 100}%`);
     markerEl.style.left = `${fishing.pos * 100}%`;
   }
   barEl.hidden = !(fishing && 'pos' in fishing);
