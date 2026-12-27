@@ -94,6 +94,11 @@ test.describe('핸드폰', () => {
     await shop.locator('button', { hasText: '인챈트' }).first().tap();
     await expect(shop.locator('header')).toContainText('인챈트');
     expect(await clipped()).toEqual([]);
+    // 작은 화면에서 쓰러짐 안내와 처치 기록이 겹치지 않는다
+    expect(await page.evaluate(() => {
+      document.getElementById('dead')!.hidden = false;
+      return getComputedStyle(document.getElementById('feed')!).display;
+    })).toBe('none');
   });
 
   test('조이스틱을 민 채로 창이 열려도 캐릭터와 시점이 멀쩡하다(화면이 검어지지 않는다)', async ({ page }) => {
