@@ -178,6 +178,28 @@ test('V로 1인칭과 3인칭을 오가고 기억한다. 결투장은 따로 기
   expect(errors).toEqual([]);
 });
 
+test('1인칭으로 내려다보면 발밑의 새싹이 사라지지 않고 보인다', async ({ page }) => {
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.keyboard.press('KeyV');
+  await page.evaluate(() => { const { turn, player } = (window as any).game; turn.pitch = 1.3; player.position.x = player.position.z = 0; });
+  // 흙만 보이는 화면 한가운데의 새싹 색 점을 센다
+  const { width, height } = page.viewportSize()!;
+  const green = async () => {
+    const png = (await page.screenshot({ clip: { x: width * 0.3, y: height * 0.25, width: width * 0.4, height: height * 0.35 } })).toString('base64');
+    return page.evaluate(async (d) => {
+      const im = await createImageBitmap(await (await fetch(`data:image/png;base64,${d}`)).blob());
+      const x = Object.assign(document.createElement('canvas'), { width: im.width, height: im.height }).getContext('2d')!;
+      x.drawImage(im, 0, 0);
+      const px = x.getImageData(0, 0, im.width, im.height).data;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 1] > 60 && px[i + 1] > px[i] * 1.15) n++;
+      return n / (px.length / 4);
+    }, png);
+  };
+  await expect.poll(green, { timeout: 20_000 }).toBeGreaterThan(0.005);
+});
+
 test('3인칭으로 싸우다 조준하면 1인칭 조준 화면(저격총은 망원경)이 되고, 놓으면 돌아온다. 겨누던 곳은 그대로다', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/?q=min');
