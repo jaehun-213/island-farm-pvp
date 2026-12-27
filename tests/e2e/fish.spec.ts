@@ -115,3 +115,24 @@ test('초록 칸 밖에서 누르면 놓친다', async ({ page }) => {
   await expect(page.locator('#status')).toContainText('놓쳤다');
   expect(await page.evaluate(() => (window as any).game.farm.inventory)).toEqual({});
 });
+
+test('탐험선 옆에서 낚시하면 찌를 가리는 표지판이 비쳐 보인다', async ({ page }) => {
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    g.farm.fields.desert = { land: 1, readyAt: 1, tiles: Array(17).fill(null) };
+    g.go('desert');
+    g.player.position.set(9, 0, 0);
+  });
+  // 오른쪽 가장자리에 선 뒤 던진다
+  await expect(page.locator('#status')).toContainText('F: 낚시', { timeout: 20000 });
+  const clearest = () => page.evaluate(() => {
+    const at: number[] = [];
+    (window as any).game.scene.traverse((o: any) => o.name === 'sign' && o.traverse((m: any) => m.isMesh && at.push(m.material.opacity)));
+    return Math.min(...at);
+  });
+  expect(await clearest()).toBe(1);
+  await page.keyboard.press('KeyF');
+  await expect.poll(clearest, { timeout: 20000 }).toBeLessThan(0.6);
+});

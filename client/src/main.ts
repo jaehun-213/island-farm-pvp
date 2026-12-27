@@ -286,7 +286,8 @@ const layout = () => {
   docks = [{ to: places.home.boatTo as PlaceId, x: -limit, z: n * 0.01 - 0.3, ox: -1, oz: 0 }, explorer];
   setLand(land.rebuild(n, (x, z) => farmSet.has(`${Math.round(x)},${Math.round(z)}`) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34) || sparse(x, z), (k) => {
     const made = decor(k) || {};
-    return { ...made, boats: farmBoats(k, docks, [ko.places.lobby, ko.lands]) };
+    const boats = farmBoats(k, docks, [ko.places.lobby, ko.lands]);
+    return { ...made, boats, blockers: [...(made.blockers ?? []), ...boats.map((b) => b.parent!.getObjectByName('sign')!)] }; // 표지판이 찌를 가리면 비쳐 보이게 한다
   }));
   // 가판대와 우물(물길·모닥불)이 있는 구석은 걸어서 지나갈 수 없다. 섬 꼭짓점을 중심으로 막아 늘 안쪽으로 밀려난다
   blocks = (here === 'home' ? [-1] : [-1, 1]).map((s) => ({ x: s * n / 2, z: -n / 2, r: shopCfg.cornerRadius }));
@@ -2249,14 +2250,16 @@ renderer.setAnimationLoop((t) => {
     camSide.set(cosY, 0, -sinY).multiplyScalar(cfg.camera.radius);
     camUp.crossVectors(back, camSide).setLength(cfg.camera.radius);
     const hides = new Set<THREE.Object3D>();
-    for (const o of [zero, camSide, camUp, camSide.clone().negate(), camUp.clone().negate()]) {
+    const sides = [zero, camSide, camUp, camSide.clone().negate(), camUp.clone().negate()];
+    // 낚시하는 동안에는 찌를 가리는 것도 본다
+    for (const [o, to] of [...sides.map((o) => [o, pivot] as const), ...(fishing ? sides.map((o) => [o, bobber.position] as const) : [])]) {
       from.copy(camera.position).add(o);
-      toMe.copy(pivot).sub(from);
+      toMe.copy(to).sub(from);
       caster.far = toMe.length();
       toMe.normalize();
       // 면은 앞쪽에서만 맞으므로, 지붕 밑에 서 있을 때를 위해 양쪽에서 본다
       for (const inward of [true, false]) {
-        caster.set(inward ? from : pivot, inward ? toMe : back.copy(toMe).negate());
+        caster.set(inward ? from : to, inward ? toMe : back.copy(toMe).negate());
         for (const r of ruinList) if (!hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
       }
     }
