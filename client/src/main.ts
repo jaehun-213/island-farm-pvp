@@ -1928,7 +1928,7 @@ const showLost = (on: boolean) => {
   lostEl.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
 };
 // 꾸러미 줍기: 장비는 빈 자리면 바로 입는다
-const lootText = (l: Loot) => [...l.items.map(gearName), ...Object.entries(l.goods).map(([k, n]) => `${names[k]} ${n}`), ...(l.money ? [won(l.money)] : [])].join(' · ');
+const lootText = (l: Loot) => [...(l.money ? [won(l.money)] : []), ...l.items.map(gearName), ...Object.entries(l.goods).map(([k, n]) => `${names[k]} ${n}`)].join(' · '); // 돈이 먼저다. 긴 글은 끝이 핸드폰 단추에 가린다
 const takeDrop = (d: Parameters<typeof pickUp>[0]) => {
   const loot = pickUp(d, 'me', Date.now() / 1000);
   if (!loot) return;
@@ -1974,18 +1974,18 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
     trauma = Math.min(1, trauma + (e.type === 'kill' ? F.shakeKill : e.to === 'me' ? F.shakeTake : 0));
   }
   if (e.type !== 'kill') return;
-  // 노멀·하드의 봇은 입은 장비를 하나씩 반반 확률로 떨어뜨린다(봇 보상은 사람의 절반)
+  // 노멀·하드의 봇은 입은 장비를 하나씩 반반 확률로 떨어뜨린다(봇 보상은 사람의 절반). 하드에서는 사람처럼 들고 들어온 돈(입장 조건만큼)도 떨어뜨린다
   const bot = fight.fighter(e.to)!;
   let fell: keyof typeof ko.fell = 'none';
   if (bot.bot && (place === 'normal' || place === 'hard')) {
     const items = !bot.armor ? [] : [armOf(bot).kind, 'armor' as const].filter(() => Math.random() < pvpCfg.botRate)
       .map((kind) => ({ id: 'b', kind, tier: bot.armor as 1, slots: [null, null, null], found: true as const }));
-    const mineToo = fight.takeBag(bot.id), loot = mergeLoot([...mineToo.map((d) => d.loot), { items, goods: {}, money: 0 }]);
-    if (items.length || mineToo.length) {
+    const mineToo = fight.takeBag(bot.id), money = place === 'hard' ? pvpCfg.hardEntry : 0, loot = mergeLoot([...mineToo.map((d) => d.loot), { items, goods: {}, money }]);
+    if (items.length || money || mineToo.length) {
       const d: Drop = { id: `${mineToo.length ? 'me' : bot.id}${Date.now()}`, x: bot.x, z: bot.z, at: Date.now() / 1000, loot, taken: null };
       fight.addDrop(d);
       if (mineToo.length) mine = d;
-      fell = mineToo.length ? 'mine' : 'gear';
+      fell = mineToo.length ? 'mine' : money ? 'money' : 'gear';
     }
   }
   const [from, to] = [fight.fighter(e.from)!, fight.fighter(e.to)!];
