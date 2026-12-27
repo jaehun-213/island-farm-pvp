@@ -25,6 +25,37 @@ test.describe('핸드폰', () => {
     await expect(page.locator('html')).not.toHaveClass('turn');
   });
 
+  test('아이폰처럼 마우스 고정·전체 화면·진동이 없어도 모든 창이 열리고 게임이 이어진다', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      const none: [object, string[]][] = [
+        [Document.prototype, ['exitPointerLock', 'pointerLockElement', 'exitFullscreen', 'fullscreenElement']],
+        [Element.prototype, ['requestPointerLock', 'requestFullscreen', 'webkitRequestFullscreen']],
+        [Navigator.prototype, ['vibrate', 'keyboard']], [ScreenOrientation.prototype, ['lock']],
+      ];
+      for (const [o, names] of none) for (const n of names) delete (o as any)[n];
+    });
+    await page.setViewportSize({ width: 393, height: 700 });
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    const shop = page.locator('#shop'), close = shop.locator('header button').last();
+    for (const id of ['set', 'log', 'pack']) {
+      await page.locator(`#${id}`).tap();
+      await expect(close).toBeVisible();
+      expect((await shop.boundingBox())!.width).toBeGreaterThan(100); // 돌린 화면이라 가로가 창의 높이다
+      await page.waitForTimeout(500); // 창을 연 터치가 닫기까지 누르지 않게
+      await close.tap();
+      await expect(shop).toBeHidden();
+    }
+    // 걸어가서 여는 상점과 배도 된다
+    await page.evaluate(() => { const g = (window as any).game, d = g.explorer(); g.player.position.set(d.x, 0, d.z); });
+    await expect(page.locator('#hint')).toContainText('탐험선');
+    await page.locator('#buttons [data-code=KeyE]').tap();
+    await expect(close).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('조이스틱을 민 채로 창이 열려도 캐릭터와 시점이 멀쩡하다(화면이 검어지지 않는다)', async ({ page }) => {
     await page.goto('/?q=min');
     await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
