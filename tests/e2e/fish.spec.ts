@@ -43,6 +43,54 @@ test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아
   expect(errors).toEqual([]);
 });
 
+test('시험용: 버전 글자를 다섯 번 누르면 10분 동안만 조각만 낚이고, 껐다 켜도 남은 시간은 그대로다', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-27T15:00:00+09:00') });
+  await page.goto('/?q=min');
+  const ready = () => page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await ready();
+  // 물가에서 여러 번 던져 무엇이 물기로 정해졌는지 모은다
+  const cast = () => page.evaluate(async () => {
+    const g = (window as any).game, got = new Set<string>();
+    const next = () => new Promise((r) => requestAnimationFrame(r));
+    const key = () => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    const random = Math.random;
+    for (let i = 0; i < 8; i++) {
+      g.player.position.set(0, 0, 2.4);
+      await next(); await next();
+      Math.random = () => 0.1; // 평소라면 피라미
+      key();
+      Math.random = random;
+      got.add(g.fishing()?.id);
+      g.player.position.set(0, 0, 2.2);
+      dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+      while (g.fishing()) await next();
+      dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+    }
+    return [...got];
+  });
+  expect(await cast()).toEqual(['minnow']);
+  await page.locator('#set').click();
+  const version = page.locator('#shop .empty').last();
+  for (let i = 0; i < 4; i++) await version.click();
+  await expect(version).toContainText('버전');
+  await version.click();
+  await expect(version).toContainText('조각만');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#goal')).toContainText('조각만 낚임 9:');
+  expect(await cast()).toEqual(['shard']);
+  await page.reload();
+  await ready();
+  expect(await cast()).toEqual(['shard']);
+  await page.clock.fastForward('10:00');
+  await expect(page.locator('#goal')).toContainText('다음:');
+  expect(await cast()).toEqual(['minnow']);
+  // 정한 날이 지나면 켜지지 않는다
+  await page.clock.setSystemTime(new Date('2026-12-29T00:00:01+09:00'));
+  await page.locator('#set').click();
+  for (let i = 0; i < 6; i++) await version.click();
+  await expect(version).toContainText('버전');
+});
+
 test('초록 칸 밖에서 누르면 놓친다', async ({ page }) => {
   await page.goto('/');
   // 느린 PC에선 프레임당 이동이 줄어드니 안내가 뜰 때까지 걷는다

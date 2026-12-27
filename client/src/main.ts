@@ -690,6 +690,18 @@ const castSpot = () => {
   }
   return at.setY(cfg.waterLevel);
 };
+// 시험용(사용자 요청, 2026-12-27): 설정 맨 아래 버전 글자를 다섯 번 누르면 이 기기에서만 10분 동안 인챈트 조각만 낚인다. 정한 날이 지나면 켜지지 않는다
+const TRIAL_KEY = 'island-shards';
+let trialEnd = 0, trialTaps = 0;
+try { trialEnd = Number(localStorage.getItem(TRIAL_KEY)) || 0; } catch {}
+const trialLeft = () => { const ms = trialEnd - Date.now(); return ms > 0 && ms <= fishCfg.trial.minutes * 60_000 ? Math.ceil(ms / 1000) : 0; };
+const tapTrial = () => {
+  if (Date.now() >= Date.parse(fishCfg.trial.until) || trialLeft() || ++trialTaps < fishCfg.trial.taps) return;
+  trialTaps = 0;
+  trialEnd = Date.now() + fishCfg.trial.minutes * 60_000;
+  try { localStorage.setItem(TRIAL_KEY, String(trialEnd)); } catch {}
+  renderShop();
+};
 const pressFish = () => {
   if (!fishing) {
     const spot = castSpot();
@@ -699,7 +711,7 @@ const pressFish = () => {
     bobber.position.copy(spot);
     seaYaw = Math.atan2(-x, -z) + cfg.camera.seaAngle;
     shadeK = 0;
-    fishing = { id: rollFish(Math.random(), farm.rod, place, perk(farm, 'rare', place)), wait: waitSeconds(Math.random(), farm.rod) * (1 - perk(farm, 'wait', place)) };
+    fishing = { id: trialLeft() ? 'shard' : rollFish(Math.random(), farm.rod, place, perk(farm, 'rare', place)), wait: waitSeconds(Math.random(), farm.rod) * (1 - perk(farm, 'wait', place)) };
     const [r, g, b] = fishCfg.rods[farm.rod].tint; // 좋은 낚싯대는 색이 다르다
     rodLook.color.setRGB(r, g, b);
     sound.cast();
@@ -1081,7 +1093,8 @@ const showGoal = (now: number) => {
     : g.kind === 'open' ? `${ko.places[g.land]} ${ko.goalOpen}` : `${ko.places[g.land]} ${ko.goalExpand} ${g.stage}${ko.goalStage}`;
   const count = !g || g.kind === 'clear' || g.kind === 'flower' ? '' : g.have >= g.n ? ` · ${ko.goalReady[g.kind === 'dig' && g.land === place ? 'digHere' : g.kind as 'open']}`
     : ` ${g.have.toLocaleString()}/${g.n.toLocaleString()}${g.kind === 'give' ? ko.count : g.kind === 'dex' ? '' : ko.won}`;
-  setText('goal', what && `${ko.goal}: ${what}${count}`);
+  const left = trialLeft();
+  setText('goal', left ? `${ko.onlyShards} ${clock(left)}` : what && `${ko.goal}: ${what}${count}`);
   goalEl.style.setProperty('--p', `${g ? Math.min(100, Math.floor((g.have / g.n) * 100)) : 0}%`);
 };
 const needText = (id: LandId) => needsOf(farm, id).map((q) => {
@@ -1190,8 +1203,9 @@ const renderSet = () => {
   const toggle = (name: string, key: 'buzz' | 'fps') => row(name, options[key] ? ko.turnOff : ko.turnOn, true, () => changeOption({ [key]: !options[key] }));
   const full = row(ko.full, reallyFull() ? ko.turnOff : ko.turnOn, true, toggleFull);
   full.querySelector('button')!.dataset.full = '1'; // 첫 터치 때 저절로 켜는 것과 겹치지 않게
-  const version = el('div', `${ko.title} ${ko.version} ${__VERSION__}`);
+  const version = el('div', trialLeft() ? ko.onlyShards : `${ko.title} ${ko.version} ${__VERSION__}`);
   version.className = 'empty';
+  version.onclick = tapTrial;
   const move = row(carried || ko.carry.send, ko.carry.make, !trying, carry);
   const mouse = el('div', ko.mouse);
   mouse.className = 'keys';

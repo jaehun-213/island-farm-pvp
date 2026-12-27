@@ -6,6 +6,7 @@
   "zoneWidth": 0.2,
   "goldWidth": 0.06,
   "messageSeconds": 2,
+  "trial": { "taps": 5, "minutes": 10, "until": "2026-12-29T00:00:00+09:00" },
   "table": [
     {
       "id": "minnow",
