@@ -56,6 +56,46 @@ test.describe('핸드폰', () => {
     expect(errors).toEqual([]);
   });
 
+  test('쿠키를 막아 저장소를 못 쓰는 브라우저에서도 타이틀을 지나 게임이 열린다', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('막힘', 'SecurityError'); } });
+    });
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.locator('#title').tap();
+    await expect(page.locator('#title')).toHaveClass('go');
+    expect(errors).toEqual([]);
+  });
+
+  test('아이폰 사파리 크기(660x393)에서 은행·대장간·인챈트 단추가 잘리지 않는다', async ({ page }) => {
+    await page.setViewportSize({ width: 660, height: 393 });
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.evaluate(() => {
+      const g = (window as any).game, slots = [null, null, null];
+      Object.assign(g.farm, { money: 123456789, bank: 98765432, items: [{ id: 'a', kind: 'rifle', tier: 3, slots }, { id: 'b', kind: 'sniper', tier: 3, slots }], equip: { main: 'a' } });
+      g.go('lobby');
+    });
+    const shop = page.locator('#shop');
+    const clipped = () => shop.evaluate((s) => [...s.querySelectorAll('button,.charms i')].filter((x) => {
+      const box = (x.closest('section') ?? s).getBoundingClientRect(), r = x.getBoundingClientRect();
+      return r.right > box.right + 1 || r.left < box.left - 1 || x.scrollWidth > x.clientWidth + 1;
+    }).map((x) => x.textContent));
+    for (const id of ['bank', 'smith']) {
+      await page.evaluate((id) => { const g = (window as any).game, d = g.doors().find((d: any) => d.id === id); g.player.position.set(d.x, 0, d.z); }, id);
+      await expect(page.locator('#hint')).toContainText(id === 'bank' ? '은행' : '대장간');
+      await page.keyboard.press('KeyE');
+      await expect(shop).toBeVisible();
+      expect(await clipped()).toEqual([]);
+      if (id === 'bank') await page.keyboard.press('KeyE');
+    }
+    await shop.locator('button', { hasText: '인챈트' }).first().tap();
+    await expect(shop.locator('header')).toContainText('인챈트');
+    expect(await clipped()).toEqual([]);
+  });
+
   test('조이스틱을 민 채로 창이 열려도 캐릭터와 시점이 멀쩡하다(화면이 검어지지 않는다)', async ({ page }) => {
     await page.goto('/?q=min');
     await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });

@@ -469,6 +469,7 @@ const leave = (to: PlaceId) => {
   voyage = { to, from: place, ...legFor('sailIn', docks[0], boatOf(docks[0])) };
   fadeEl.textContent = ko.places[to];
   document.body.classList.add('sailing');
+  messageLeft = 0; // "가서 주우세요"가 떠난 뒤까지 남지 않게
   arrive(voyage);
 };
 const sailStep = (dt: number) => {
@@ -1101,7 +1102,7 @@ const needText = (id: LandId) => needsOf(farm, id).map((q) => {
   const ok = q.have >= q.n ? '✓' : '✕';
   return (q.kind === 'land' ? `${ok} ${ko.places[q.id as LandId]} ${ko.landNeed} ${q.n}${ko.rodLevel}`
     : q.kind === 'give' ? `${ok} ${names[q.id]} ${q.n}${ko.count} (${ko.now} ${q.have}${ko.count}${farm.storage.goods[q.id] ? `, ${ko.inBank} ${farm.storage.goods[q.id]}${ko.count}` : ''})`
-      : `${ok} ${ko.pay} ${won(q.n)}`).replaceAll(' ', '\u00a0'); // 조건 하나가 두 줄로 갈라지지 않게
+      : `${ok} ${ko.pay} ${won(q.n)}`).replaceAll(' ', '\u00a0').replace(',\u00a0', ', '); // 조건 하나가 두 줄로 갈라지지 않게. 보관함 개수까지 적힌 긴 것만 가른다
 }).join('\u2003 ');
 const renderLands = () => {
   const card = (id: LandId, div: HTMLElement) => (div.classList.add('land'), pic(id, div)); // 앞에 그 땅의 그림엽서
@@ -1718,7 +1719,8 @@ const lineup = asked === 'skins' ? skinIds.map((id, i) => {
 const loadEl = document.getElementById('loading')!;
 // 타이틀: 섬을 멀리서 보여 주다가 누르면 카메라가 캐릭터에게 다가간다. 새로고침이나 저절로 다시 열릴 때는 건너뛴다
 const titleEl = document.getElementById('title')!;
-let title = !trying && !location.search.includes('lineup') && localStorage.getItem('island-title') !== 'off' && !sessionStorage.getItem('island-started');
+let title = !trying && !location.search.includes('lineup');
+try { title &&= localStorage.getItem('island-title') !== 'off' && !sessionStorage.getItem('island-started'); } catch {} // 쿠키를 막아 둔 브라우저에서는 저장소를 읽기만 해도 오류가 난다
 let titleK = +title;
 titleEl.hidden = !title;
 titleEl.querySelector('p')!.textContent = isTouch ? ko.startTouch : ko.start;
@@ -1726,7 +1728,7 @@ document.body.classList.toggle('title', title);
 const begin = () => {
   if (!title || ready < 1) return;
   title = false;
-  sessionStorage.setItem('island-started', '1');
+  try { sessionStorage.setItem('island-started', '1'); } catch {}
   titleEl.classList.add('go');
   document.body.classList.remove('title');
   showHelp();
