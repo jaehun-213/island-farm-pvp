@@ -17,8 +17,8 @@ test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아
   expect(wait).toBeLessThanOrEqual(15);
   // 시점이 바다 쪽(남쪽)으로 돌아 찌가 보인다
   await expect.poll(() => page.evaluate(() => Math.cos((window as any).game.turn.yaw)), { timeout: 20000 }).toBeLessThan(-0.7);
-  // 5~15초 대기는 단위 테스트로 확인했으니 여기선 바로 입질로 넘긴다
-  await page.evaluate(() => ((window as any).game.fishing().wait = 0));
+  // 5~15초 대기는 단위 테스트로 확인했으니 여기선 바로 입질로 넘긴다. 2%로 인챈트 조각이 물면 글이 달라 물고기로 정해 둔다
+  await page.evaluate(() => Object.assign((window as any).game.fishing(), { wait: 0, id: 'minnow' }));
   await expect(page.locator('#slots')).toBeHidden(); // 낚시하는 동안 씨앗 칸이 찌를 가리지 않는다
   await expect(page.locator('#bar')).toBeVisible();
 
