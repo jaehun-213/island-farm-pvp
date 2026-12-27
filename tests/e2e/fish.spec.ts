@@ -17,8 +17,8 @@ test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아
   expect(wait).toBeLessThanOrEqual(15);
   // 시점이 바다 쪽(남쪽)으로 돌아 찌가 보인다
   await expect.poll(() => page.evaluate(() => Math.cos((window as any).game.turn.yaw)), { timeout: 20000 }).toBeLessThan(-0.7);
-  // 5~15초 대기는 단위 테스트로 확인했으니 여기선 바로 입질로 넘긴다
-  await page.evaluate(() => ((window as any).game.fishing().wait = 0));
+  // 5~15초 대기는 단위 테스트로 확인했으니 여기선 바로 입질로 넘긴다. 2%로 인챈트 조각이 물면 글이 달라 물고기로 정해 둔다
+  await page.evaluate(() => Object.assign((window as any).game.fishing(), { wait: 0, id: 'minnow' }));
   await expect(page.locator('#slots')).toBeHidden(); // 낚시하는 동안 씨앗 칸이 찌를 가리지 않는다
   await expect(page.locator('#bar')).toBeVisible();
 
@@ -114,4 +114,25 @@ test('초록 칸 밖에서 누르면 놓친다', async ({ page }) => {
   }));
   await expect(page.locator('#status')).toContainText('놓쳤다');
   expect(await page.evaluate(() => (window as any).game.farm.inventory)).toEqual({});
+});
+
+test('탐험선 옆에서 낚시하면 찌를 가리는 표지판이 비쳐 보인다', async ({ page }) => {
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    g.farm.fields.desert = { land: 1, readyAt: 1, tiles: Array(17).fill(null) };
+    g.go('desert');
+    g.player.position.set(9, 0, 0);
+  });
+  // 오른쪽 가장자리에 선 뒤 던진다
+  await expect(page.locator('#status')).toContainText('F: 낚시', { timeout: 20000 });
+  const clearest = () => page.evaluate(() => {
+    const at: number[] = [];
+    (window as any).game.scene.traverse((o: any) => o.name === 'sign' && o.traverse((m: any) => m.isMesh && at.push(m.material.opacity)));
+    return Math.min(...at);
+  });
+  expect(await clearest()).toBe(1);
+  await page.keyboard.press('KeyF');
+  await expect.poll(clearest, { timeout: 20000 }).toBeLessThan(0.6);
 });

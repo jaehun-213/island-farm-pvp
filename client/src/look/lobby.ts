@@ -247,6 +247,7 @@ export const dockModel = (len: number, wide: number, flag: string, label: string
   light.position.set(wide / 2 - 0.42, 1.86, len - 0.2);
   g.add(light);
   const s = sign(label, 1.1, 0.36);
+  s.name = 'sign';
   // 섬 쪽에서도, 배에서 내릴 때도 읽힌다. 내린 사람 앞을 가리지 않게 길 옆으로 비켜 세운다
   const back = s.children[1].clone();
   back.position.z = -0.031;
