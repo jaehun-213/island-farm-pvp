@@ -2280,6 +2280,8 @@ renderer.setAnimationLoop((t) => {
   }
   const wideFov = THREE.MathUtils.lerp(cfg.camera.fov, E.fov, eye), fov = isArena(place) && gun ? THREE.MathUtils.lerp(wideFov, Math.min(wideFov, gun.zoom), aimK) : wideFov;
   if (Math.abs(fov - camera.fov) > 0.01) (camera.fov = fov), camera.updateProjectionMatrix();
+  const [a0, a1] = cfg.camera.clear, [b0, b1] = E.clear;
+  shared.uClear.value.set(THREE.MathUtils.lerp(a0, b0, eye), THREE.MathUtils.lerp(a1, b1, eye)); // 뒤에서 볼 때는 화면을 가리는 잎을 비우고, 1인칭에서는 발밑 작물이 사라지지 않게 눈앞만 비운다
   veil(eye > 0.5);
   if (eye > 0.5) (hands ??= createHands(camera, gearLook)).pose(pose(), simDt, isArena(place) ? fight.duel(me) : undefined, { x: angleBy(turn.yaw - lookedAt.yaw) / (dt * 60), y: (turn.pitch - lookedAt.pitch) / (dt * 60) }); // 화면이 느려도 총이 밀리는 정도가 같게
   [lookedAt.yaw, lookedAt.pitch] = [turn.yaw, turn.pitch];

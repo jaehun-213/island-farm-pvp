@@ -8,6 +8,7 @@
   },
   "camera": {
     "fov": 52,
+    "clear": [1.7, 2.4],
     "distance": 5.3,
     "height": 2.75,
     "shoulder": 0.5,
@@ -34,7 +35,7 @@
     "selfNear": 3,
     "selfWide": 0.7,
     "ghostSpeed": 10,
-    "eye": { "height": 1.38, "fov": 62, "seconds": 0.18, "pitch": 1.35, "dip": 0.7, "bob": 0.03 }
+    "eye": { "height": 1.38, "fov": 62, "seconds": 0.18, "pitch": 1.35, "dip": 0.7, "bob": 0.03, "clear": [0.2, 0.4] }
   },
   "light": {
     "shadowExtent": 9,
