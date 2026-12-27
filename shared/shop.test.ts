@@ -30,7 +30,7 @@ test('돈이 모자라면 못 사고, 없는 물건은 못 판다', () => {
   expect(f.money).toBe(199);
 });
 
-test('낚싯대는 2,000원 → 1만 원 순서로 한 단계씩, 3단계가 끝', () => {
+test('낚싯대는 2,000원 → 1만 → 5만 → 30만 → 150만 원 순서로 한 단계씩, 6단계가 끝', () => {
   const f = newFarm(0);
   f.money = 11_999;
   expect(buyRod(f)).toBe(true);
@@ -40,6 +40,9 @@ test('낚싯대는 2,000원 → 1만 원 순서로 한 단계씩, 3단계가 끝
   f.money = 10_000;
   expect(buyRod(f)).toBe(true);
   expect(f.rod).toBe(2);
+  f.money = 1_850_000;
+  expect([buyRod(f), buyRod(f), buyRod(f)]).toEqual([true, true, true]);
+  expect([f.rod, f.money]).toEqual([5, 0]);
   f.money = 1e9;
   expect(buyRod(f)).toBe(false);
 });

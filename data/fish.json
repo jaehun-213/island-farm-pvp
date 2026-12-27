@@ -69,17 +69,44 @@
     {
       "price": 0,
       "waitMul": 1,
-      "rareMul": 1
+      "rareMul": 1,
+      "goldMul": 1,
+      "tint": [1, 1, 1]
     },
     {
       "price": 2000,
       "waitMul": 0.8,
-      "rareMul": 1.3
+      "rareMul": 1.3,
+      "goldMul": 1,
+      "tint": [1, 1, 1]
     },
     {
       "price": 10000,
       "waitMul": 0.6,
-      "rareMul": 1.6
+      "rareMul": 1.6,
+      "goldMul": 1,
+      "tint": [1, 1, 1]
+    },
+    {
+      "price": 50000,
+      "waitMul": 0.5,
+      "rareMul": 1.8,
+      "goldMul": 1.3,
+      "tint": [0.5, 2.4, 3.6]
+    },
+    {
+      "price": 300000,
+      "waitMul": 0.4,
+      "rareMul": 2,
+      "goldMul": 1.6,
+      "tint": [2.6, 0.5, 0.5]
+    },
+    {
+      "price": 1500000,
+      "waitMul": 0.3,
+      "rareMul": 2.2,
+      "goldMul": 2,
+      "tint": [4.5, 4.2, 0.6]
     }
   ],
   "effects": {

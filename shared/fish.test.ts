@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import fish from '../data/fish.json';
 import ko from '../lang/ko.json';
-import { chances, dexFrom, dexIds, fishTable, localFish, rollFish, waitSeconds } from './fish';
+import { chances, dexFrom, dexIds, fishTable, goldWidth, localFish, rollFish, waitSeconds } from './fish';
 import { sellPrice } from './shop';
 
 test('확률표: 5종 48/30/13/6/1%, 인챈트 조각 2%', () => {
@@ -9,8 +9,12 @@ test('확률표: 5종 48/30/13/6/1%, 인챈트 조각 2%', () => {
   expect(fish.table.map((f) => f.price)).toEqual([5, 12, 30, 90, 400, 0]);
 });
 
-test('낚싯대 3단계: 무료 / 2,000원 / 1만 원', () => {
-  expect(fish.rods.map((r) => r.price)).toEqual([0, 2000, 10000]);
+test('낚싯대 6단계: 값은 오르고, 단계마다 더 빨리 물고 드문 물고기와 금빛 줄이 는다', () => {
+  expect(fish.rods.map((r) => r.price)).toEqual([0, 2000, 10000, 50000, 300000, 1500000]);
+  expect(fish.rods.map((r) => r.waitMul)).toEqual([1, 0.8, 0.6, 0.5, 0.4, 0.3]);
+  expect(fish.rods.map((r) => r.rareMul)).toEqual([1, 1.3, 1.6, 1.8, 2, 2.2]);
+  expect(fish.rods.map((_, i) => +(goldWidth(i) * 100).toFixed(1))).toEqual([6, 6, 6, 7.8, 9.6, 12]);
+  expect(goldWidth(5)).toBeLessThan(fish.zoneWidth); // 초록 칸보다 좁아야 노리는 맛이 남는다
 });
 
 test('2단계 낚싯대 표: 희귀 이상 ×1.3, 합계 100%', () => {
@@ -31,7 +35,7 @@ const seeded = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-test.each([0, 1, 2])('낚싯대 %i단계: 10,000번 모의 실행이 표와 ±1퍼센트포인트 이내', (rod) => {
+test.each([0, 1, 2, 3, 4, 5])('낚싯대 %i단계: 10,000번 모의 실행이 표와 ±1퍼센트포인트 이내', (rod) => {
   const N = 10_000;
   const random = seeded(rod + 1);
   const count: Record<string, number> = {};
