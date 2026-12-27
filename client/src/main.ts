@@ -860,7 +860,7 @@ const openShop = (open: boolean, kind: Win = win) => {
   document.body.classList.toggle('shopping', open);
   document.body.classList.toggle('strolling', strolling());
   if (open) {
-    document.exitPointerLock(); // 상점 버튼을 누를 수 있게 마우스를 풀어 준다
+    document.exitPointerLock?.(); // 상점 버튼을 누를 수 있게 마우스를 풀어 준다. 아이폰에는 이 기능이 없다
     fishing = null;
     padEnd();
     renderShop();
