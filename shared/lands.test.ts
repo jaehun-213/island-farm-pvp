@@ -52,7 +52,7 @@ test('사막 열기: 처음엔 텅 비어 있고, 따로 돈을 내고 우물을
   expect(openLand(f, 'desert')).toBe(false); // 한 번만 연다
 });
 
-test('화산섬은 수박 30개, 남극은 황금물고기 1마리를 내야 한다(가방에서 빠진다)', () => {
+test('화산섬은 수박 30개, 남극은 황금물고기 1마리, 폭풍섬은 빙하꽃 30개를 내야 한다(가방에서 빠진다)', () => {
   const f = newFarm(0);
   f.money = 1e9;
   f.fields.desert = { land: 3, tiles: [] };
@@ -67,6 +67,12 @@ test('화산섬은 수박 30개, 남극은 황금물고기 1마리를 내야 한
   f.inventory.goldfish = 1;
   expect(openLand(f, 'polar')).toBe(true);
   expect(f.inventory.goldfish).toBe(0);
+  f.fields.polar!.land = 3;
+  f.inventory.iceflower = 29;
+  expect(canOpen(f, 'storm')).toBe(false);
+  f.inventory.iceflower = 30;
+  expect(openLand(f, 'storm')).toBe(true);
+  expect(f.inventory.iceflower).toBe(0);
 });
 
 test('땅 넓히기 값은 땅마다 따로이고, 정해 둔 3단계 뒤로는 모든 땅이 상한 없이 매번 2배가 된다', () => {

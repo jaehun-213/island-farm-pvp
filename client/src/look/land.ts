@@ -42,7 +42,7 @@ export type Kit = {
   palm: (x: number, z: number, kind: number, ry: number) => THREE.Object3D;
   bush: (x: number, z: number, s: number, kind?: number) => THREE.Object3D;
 };
-export type Decor = (k: Kit) => { blockers?: THREE.Object3D[]; boats?: THREE.Object3D[]; smoke?: THREE.Vector3[]; flames?: THREE.Object3D[]; beach?: number[]; tick?: (time: number) => void } | void; // beach: 해변에 둘 작은 소품 종류(없으면 모두)
+export type Decor = (k: Kit) => { blockers?: THREE.Object3D[]; boats?: THREE.Object3D[]; smoke?: THREE.Vector3[]; flames?: THREE.Object3D[]; beach?: number[]; tick?: (time: number) => boolean | void } | void; // beach: 해변에 둘 작은 소품 종류(없으면 모두)
 
 // 늘 가려지는 깊은 바닥의 삼각형을 뺀다: 세 꼭짓점이 모두 bottom보다 낮은 것
 const dropDeep = (g: THREE.BufferGeometry, bottom: number) => {
@@ -273,7 +273,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       if (r > LOOK.mirrorSize && inland < LOOK.mirrorInland) o.layers.enable(1);
       if (r < LOOK.shadowSize) o.castShadow = false;
     });
-    const moving = [...(made.boats ?? []), ...(made.flames ?? [])];
+    const moving = [...(made.boats ?? []), ...(made.flames ?? []), ...group.children.filter((o) => o.name === 'moving')];
     batch(group, new Set<THREE.Object3D>([terrain, ...(made.blockers ?? []), ...moving]));
     for (const b of made.blockers ?? []) batch(b, new Set(moving)); // 건물은 카메라가 피해야 하므로 건물마다 따로 합친다
     // 파도가 부딪히는 바위: 물보라가 튀는 자리

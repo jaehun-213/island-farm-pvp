@@ -2,5 +2,6 @@
   "home": { "expandCosts": [500, 1500, 4000], "endless": 2 },
   "desert": { "need": { "land": 3, "money": 20000, "give": {} }, "dig": 10000, "openSeconds": 300, "expandCosts": [8000, 20000, 50000], "endless": 2 },
   "volcano": { "need": { "land": 3, "money": 200000, "give": { "melon": 30 } }, "dig": 100000, "openSeconds": 900, "expandCosts": [60000, 150000, 400000], "endless": 2 },
-  "polar": { "need": { "land": 3, "money": 1000000, "give": { "goldfish": 1 } }, "dig": 500000, "openSeconds": 1800, "expandCosts": [400000, 1000000, 2500000], "endless": 2 }
+  "polar": { "need": { "land": 3, "money": 1000000, "give": { "goldfish": 1 } }, "dig": 500000, "openSeconds": 1800, "expandCosts": [400000, 1000000, 2500000], "endless": 2 },
+  "storm": { "need": { "land": 3, "money": 5000000, "give": { "iceflower": 30 } }, "dig": 2500000, "openSeconds": 2700, "expandCosts": [2000000, 5000000, 12500000], "endless": 2 }
 }

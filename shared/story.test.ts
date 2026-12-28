@@ -24,7 +24,7 @@ test('모든 쪽에 삽화 파일이 있고, 안 쓰는 삽화는 없다', () =>
   expect(Object.keys(import.meta.glob('../client/public/story/*.webp')).map((f) => f.split('/').pop()).sort()).toEqual(pageIds.map((id) => `${id}.webp`).sort());
 });
 
-test('이야기는 게임 순서대로 한 번씩만 열리고, 빙하꽃을 거두면 끝난다', () => {
+test('이야기는 게임 순서대로 한 번씩만 열리고, 빙하꽃을 거두면 선장을 만나고, 폭풍섬에서 끝난다', () => {
   const f = newFarm(0), log: string[] = [];
   const go = (place: string, now = 0) => log.push(...read(f, place, now));
   go('home');
@@ -33,18 +33,18 @@ test('이야기는 게임 순서대로 한 번씩만 열리고, 빙하꽃을 거
   deed(f, 'fish'); go('home');
   go('lobby');
   f.land = 3; go('home');
-  [f.money, f.inventory.melon, f.inventory.goldfish] = [1e12, 99, 1];
-  for (const id of ['desert', 'volcano', 'polar'] as const) {
+  [f.money, f.inventory.melon, f.inventory.goldfish, f.inventory.iceflower] = [1e12, 99, 1, 30];
+  for (const id of ['desert', 'volcano', 'polar', 'storm'] as const) {
     expect(openLand(f, id)).toBe(true);
     go(id, 1e12); // 개간을 시작하기 전에는 '다 됐다'는 쪽이 열리지 않는다
     expect(log.at(-1)).toBe(id);
     startDig(f, id, 0);
     go(id, 1e12);
     f.fields[id]!.land = 3;
+    if (id === 'polar') deed(f, 'iceflower'), go('polar', 1e12);
   }
-  deed(f, 'iceflower'); go('polar', 1e12);
-  expect(log).toEqual(['wake', 'harvest', 'fish', 'lobby', 'ship', 'desert', 'desertDone', 'volcano', 'volcanoDone', 'polar', 'polarDone', 'end']);
-  expect(crops.iceflower.land).toBe(landIds.at(-1));
+  expect(log).toEqual(['wake', 'harvest', 'fish', 'lobby', 'ship', 'desert', 'desertDone', 'volcano', 'volcanoDone', 'polar', 'polarDone', 'end', 'storm', 'stormDone']);
+  expect(crops.iceflower.land).toBe('polar');
 });
 
 test('결투장 이야기는 농사 이야기와 상관없이 따로 열린다', () => {

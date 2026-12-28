@@ -44,7 +44,7 @@ test('벽 너머는 보이지 않는다', () => {
 test('음악: 모든 장소에 곡이 있고, PvP 곡이 섬 곡보다 빠르며, 악보에 빈 마디가 없다', () => {
   const songs = M.songs as Record<string, { bpm: number; chords: number[][]; leads: number[][][] }>;
   const bpm = (id: string) => songs[(M.places as Record<string, { song: string }>)[id].song].bpm;
-  for (const pvp of ['easy', 'normal', 'hard']) for (const calm of ['home', 'desert', 'volcano', 'polar', 'lobby']) expect(bpm(pvp)).toBeGreaterThan(bpm(calm) * 1.5);
+  for (const pvp of ['easy', 'normal', 'hard']) for (const calm of ['home', 'desert', 'volcano', 'polar', 'storm', 'lobby']) expect(bpm(pvp)).toBeGreaterThan(bpm(calm) * 1.5);
   for (const s of Object.values(songs)) for (const lead of s.leads) if (lead.length) {
     expect(lead).toHaveLength(s.chords.length);
     for (const bar of lead) expect(bar).toHaveLength(8);

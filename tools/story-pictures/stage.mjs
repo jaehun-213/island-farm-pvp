@@ -8,10 +8,10 @@ for (const id of names.length ? names : Object.keys(scenes)) {
   const s = scenes[id], c = await b.newContext({ viewport: { width: 80, height: 60 } }), p = await c.newPage();
   p.on('pageerror', (e) => console.log(id, e.message));
   await p.addInitScript((s) => { localStorage.setItem('island-story', 'off'); localStorage.setItem('island-title', 'off'); localStorage.setItem('island-options', '{"duelFirst":false}'); const now = Date.now();
-    const L = { home: 'wheat', desert: 'melon', volcano: 'pepper', polar: 'iceflower' }, f = s.farm ?? {};
+    const L = { home: 'wheat', desert: 'melon', volcano: 'pepper', polar: 'iceflower', storm: 'grape' }, f = s.farm ?? {};
     const t = (l) => Array.from({ length: f.n ?? 9 }, () => f.empty ? null : { crop: f.crop ?? L[l], plantedAt: now - (f.age ?? 1e8) });
     const F = (l) => ({ land: 0, tiles: t(l), readyAt: f.wild ? null : now - 1e6 });
-    localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: { money: 1e5, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: t('home'), fields: { desert: F('desert'), volcano: F('volcano'), polar: F('polar') }, bank: 0, items: [], equip: {} } })); }, s);
+    localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: { money: 1e5, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: t('home'), fields: { desert: F('desert'), volcano: F('volcano'), polar: F('polar'), storm: F('storm') }, bank: 0, items: [], equip: {} } })); }, s);
   await p.goto('http://localhost:4190/?q=high'); await p.waitForFunction(() => window.game?.ready(), null, { timeout: 90000 });
   await p.addStyleTag({ content: 'body>*:not(canvas){display:none!important}' });
   if (s.at !== 'home') await p.evaluate((l) => window.game.go(l), s.at);

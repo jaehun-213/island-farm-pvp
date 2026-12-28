@@ -45,6 +45,7 @@ import { createHands } from './look/hands';
 import { barnModel, tractorModel } from './look/machines';
 import { autoHarvest, barnCap, barnCount, barnPrice, buyHarvester, buyTractor, canTractor, emptyBarn, growBarn, nextAuto, underTractor } from '../../shared/auto';
 import autoCfg from '../../data/auto.json';
+import musicCfg from '../../data/music.json';
 import { createKeepers } from './look/keepers';
 import { createCritters, createLeaper } from './look/critters';
 import { outfits } from './look/skins';
@@ -149,7 +150,7 @@ player.rotation.y = Math.PI; // 처음엔 카메라 반대쪽(앞)을 본다
 
 // 밭: 브라우저에 저장. 심은 시각을 저장하므로 닫아 둔 동안에도 자란다
 const SAVE_KEY = 'island-farm';
-// 주소 뒤에 ?try=desert(volcano, polar)를 붙이면 그 땅에 막 도착한 상태를 저장 없이 해 볼 수 있다
+// 주소 뒤에 ?try=desert(volcano, polar, storm)를 붙이면 그 땅에 막 도착한 상태를 저장 없이 해 볼 수 있다
 const tryLand = new URLSearchParams(location.search).get('try') ?? '', trying = isLand(tryLand) && tryLand !== 'home';
 // 안드로이드 설치 앱(app/)에서 열렸는지. 크롬에서 넘겨받은 진행은 앱이 주소 뒤 #save=에 붙여 준다
 const inApp = navigator.userAgent.includes('IslandStakesApp');
@@ -232,7 +233,7 @@ const land = createLand(scene, pattern, cfg.waterLevel, first.detail);
 let coords: [number, number][] = [], n = 0, limit = 0;
 let shape: Shape;
 let wetRocks: THREE.Vector3[] = [], blockers: THREE.Object3D[] = [];
-let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [], flames: THREE.Object3D[] = [], tick: ((time: number) => void) | undefined;
+let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [], flames: THREE.Object3D[] = [], tick: ((time: number) => boolean | void) | undefined;
 // 밭 섬 오른쪽 탐험선: 타면 땅 목록 창이 열리고, 고른 땅으로 떠난다
 let explorer: Dock = { to: 'home', x: 0, z: 0, ox: 1, oz: 0 };
 let doors: { id: string; x: number; z: number }[] = [];
@@ -254,7 +255,7 @@ const setLand = (made: ReturnType<typeof land.rebuild>) => {
   water.setLand(landTex, landSize);
 };
 // 땅마다 풀의 양(개간이 끝나야 돋는다. 화산섬은 드문드문, 남극은 없음)
-const grassOf: Record<LandId, number> = { home: 1, desert: 0.16, volcano: 0.07, polar: 0 };
+const grassOf: Record<LandId, number> = { home: 1, desert: 0.16, volcano: 0.07, polar: 0, storm: 0.7 };
 let alive = true; // 지금 땅의 개간이 끝났는지
 const site = new THREE.Group(); // 우물(물길·모닥불) 자리
 scene.add(site);
@@ -314,7 +315,7 @@ const layout = () => {
 layout();
 
 // 장소 분위기: 내 섬·로비는 늦은 오후, PvP는 이지 → 노멀 → 하드로 갈수록 어둡고 붉게
-const calm = { dust: '#b99a6c', dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, ripple: 0, mote: [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
+const calm = { dust: '#b99a6c', dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, storm: 0, calm: 1, ripple: 0, mote: [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
 let dustColor = calm.dust; // 걸을 때 이는 먼지 색
 const setMood = (to: PlaceId) => {
   const m = { ...calm, ...(places.moods as Record<string, Partial<typeof calm>>)[to] };
@@ -325,6 +326,10 @@ const setMood = (to: PlaceId) => {
   shared.uFarTint.value.fromArray(m.far);
   shared.uFarSnow.value = m.snow;
   shared.uFarGray.value = m.gray;
+  // 폭풍섬: 피뢰침을 세우면 비구름이 갈라지고 무지개가 뜬다
+  shared.uStorm.value = m.storm * (alive ? m.calm : 1);
+  shared.uBow.value = m.storm && alive ? look.bow : 0;
+  shared.uFlash.value = 0;
   shared.uRipple.value = m.ripple;
   shared.uMote.value.fromArray(m.mote);
   shared.uMoteMove.value.fromArray(m.moteMove);
@@ -1245,7 +1250,7 @@ const renderDex = () => {
     return div;
   };
   frame(dexTitle(), [ko.places.home, [cards('home'), el('h4', ko.places.desert), cards('desert'), el('h4', ko.anywhere), cards('any')]],
-    [ko.places.volcano, [cards('volcano'), el('h4', ko.places.polar), cards('polar')]]);
+    [ko.places.volcano, [cards('volcano'), el('h4', ko.places.polar), cards('polar'), el('h4', ko.places.storm), cards('storm')]]);
 };
 const renderLog = () => {
   const { seen } = farm.story, left = pageIds.filter((id) => !seen.includes(id));
@@ -1284,11 +1289,12 @@ const siteStep = (now: number) => {
   const fd = field(), done = isReady(fd, now);
   if (done && !alive) { // 개간이 끝나는 순간: 섬이 살아난다
     layout();
+    setMood(here);
     findBoxes();
     [message, messageLeft] = [ko.digDone[here as 'desert'], 5];
     sound.harvest();
     for (let i = 0; i < coords.length; i++) dust(i);
-    puffs.burst({ at: site.position.clone().setY(0.6), count: 90, color: here === 'polar' ? '#ffd9a0' : '#bfeaf5', size: 0.1, speed: 1.2, up: 4.2, life: 1.3, gravity: 6, spread: 0.5 });
+    puffs.burst({ at: site.position.clone().setY(0.6), count: 90, color: here === 'polar' ? '#ffd9a0' : here === 'storm' ? '#fff2a0' : '#bfeaf5', size: 0.1, speed: 1.2, up: 4.2, life: 1.3, gravity: 6, spread: 0.5 });
   }
   const step = here === 'home' ? '' : done ? 2 : fd.readyAt === null ? 0 : 1, key = `${here}${step}`;
   if (key === siteKey) return;
@@ -2222,7 +2228,7 @@ renderer.setAnimationLoop((t) => {
     smokeIn = 0.25;
     for (const at of smoke) puffs.burst({ at, count: 3, color: '#b8b0a8', size: 0.3, speed: 0.25, up: 0.9, life: 2.6, gravity: -0.15, spread: 0.2 });
   }
-  tick?.(time);
+  if (tick?.(time)) setTimeout(() => sound.gun(musicCfg.thunder), cfg.bolt.delay * 1000); // 번개가 친 뒤 천둥
   flames.forEach((f, k) => f.scale.set(1, 0.8 + 0.3 * Math.sin(time * 13 + k * 2) + 0.15 * Math.sin(time * 29 + k), 1));
   blob.position.set(player.position.x, player.position.y + look.blob.lift, player.position.z);
   // 그림자는 플레이어 주변만 또렷하게

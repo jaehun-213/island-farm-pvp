@@ -64,6 +64,12 @@
       { "id": "silvercod", "price": 190, "body": "#dfe8ee", "back": "#6d8494", "len": 0.28, "fat": 0.44, "mark": "whisker" },
       { "id": "arcticchar", "price": 470, "body": "#ff9fae", "back": "#2f6f8c", "len": 0.31, "fat": 0.38, "mark": "band" },
       { "id": "aurorasalmon", "price": 1400, "body": "#7df0c8", "back": "#7a5ad8", "len": 0.35, "fat": 0.42, "mark": "spike" }
+    ],
+    "storm": [
+      { "id": "rainanchovy", "price": 200, "body": "#c4d6e4", "back": "#3f5c84", "len": 0.18, "fat": 0.24, "mark": "" },
+      { "id": "boltjack", "price": 480, "body": "#ffe36a", "back": "#2f4270", "len": 0.27, "fat": 0.44, "mark": "band" },
+      { "id": "electriceel", "price": 1200, "body": "#6fd0ff", "back": "#28356a", "len": 0.45, "fat": 0.14, "mark": "whisker" },
+      { "id": "stormmarlin", "price": 3500, "body": "#d7e2f4", "back": "#4a3fa8", "len": 0.42, "fat": 0.3, "mark": "spike" }
     ]
   },
   "rods": [

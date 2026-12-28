@@ -11,6 +11,8 @@
   { "id": "polar", "when": "place:polar" },
   { "id": "polarDone", "when": "ready:polar" },
   { "id": "end", "when": "deed:iceflower" },
+  { "id": "storm", "when": "place:storm" },
+  { "id": "stormDone", "when": "ready:storm" },
   { "id": "easy", "when": "place:easy" },
   { "id": "kill", "when": "deed:kill" },
   { "id": "down", "when": "deed:down" },
