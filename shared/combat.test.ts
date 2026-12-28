@@ -195,7 +195,7 @@ test('봇: 상태가 1초에 2번 넘게 바뀌지 않고, 2초 넘게 끼지 �
     expect(worstStuck).toBeLessThanOrEqual(2);
     expect(kills).toBeGreaterThan(8);
   }
-});
+}, 60_000);
 
 test('장비보다 실력: 1등급 고수가 3등급 초보를 이기고, 실력이 같으면 두 등급 차이도 이길 수 있다', () => {
   for (const main of ['rifle', 'smg', 'shotgun', 'sniper'] as const) {

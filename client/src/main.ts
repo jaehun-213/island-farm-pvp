@@ -2436,7 +2436,7 @@ renderer.setAnimationLoop((t) => {
     : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
     : nearMachine(tractor.root, autoCfg.tractor.range) ? ko.hintRide
     : nearMachine(barn.root, autoCfg.harvester.range) ? `${ko.hintBarn} ${barnCount(farm)}/${barnCap(farm)}${ko.count}`
-    : nearMachine(tower.root, towerCfg.range) ? `${ko.hintTower} ${farm.tower}/${towerTop}${ko.floor}`
+    : nearMachine(tower.root, towerCfg.range) ? `${farm.tower < towerTop ? ko.hintTower : ko.hintTowerTop} ${farm.tower}/${towerTop}${ko.floor}`
     : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
     : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
