@@ -187,6 +187,11 @@ export const towerModel = (top: number) => {
   lamp.add(bulb, ...[0, Math.PI].map((a) => { const b = new THREE.Mesh(beam, beamMat); b.rotation.y = a; return b; }));
   head.add(pane, lamp);
   root.add(head);
+  // 카메라를 가리는지는 단순한 원기둥 하나로 본다(벽돌까지 재면 느리고, 도는 빛줄기에 걸리면 등대가 깜박인다)
+  root.traverse((o) => (o.raycast = () => {}));
+  const block = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.02, 1, 12).translate(0, 0.5, 0));
+  block.visible = false;
+  root.add(block);
   let shown = -1;
   // floors: 쌓은 층, seconds: 한 층이 올라오는 시간. 올라온 순간 참을 돌려준다
   const update = (dt: number, now: number, seconds: number) => {
@@ -204,6 +209,7 @@ export const towerModel = (top: number) => {
     head.visible = shown > 0;
     head.position.y = 0.15 + (whole + up) * TALL;
     head.scale.setScalar(Math.max(1, (wide(shown) + 0.12) / 0.84)); // 난간 마루가 늘 벽보다 넓게
+    block.scale.y = 0.2 + (shown > 0 ? shown * TALL + 1.2 : 0);
     lamp.rotation.y += dt * 0.5;
     beamMat.uniforms.uA.value = 0.12 + (0.5 * shown) / top;
     return shown === now && was < now && was >= 0;

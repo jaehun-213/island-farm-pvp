@@ -2299,7 +2299,7 @@ renderer.setAnimationLoop((t) => {
       // 면은 앞쪽에서만 맞으므로, 지붕 밑에 서 있을 때를 위해 양쪽에서 본다
       for (const inward of [true, false]) {
         caster.set(inward ? from : to, inward ? toMe : back.copy(toMe).negate());
-        for (const r of ruinList) if (!hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
+        for (const r of ruinList) if (r.visible && !hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
       }
     }
     for (const r of ruinList) r.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, hides.has(r) && !inside, dt, cfg.camera.ghost); });
