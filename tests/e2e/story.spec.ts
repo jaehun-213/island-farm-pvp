@@ -34,13 +34,13 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await shop.getByRole('button', { name: '계속' }).tap();
     await expect(shop).toBeHidden();
     await page.locator('#log').tap();
-    await expect(shop).toContainText('항해일지 2/18');
+    await expect(shop).toContainText('항해일지 2/20');
     await expect(shop.locator('.row')).toHaveCount(4); // 도감 + 읽은 두 쪽 + 끄기
     // 물고기 도감: 낚은 것만 이름이 보이고, 마지막 칸까지 볼 수 있다
     await page.evaluate(() => { (window as any).game.farm.caught.carp = 2; });
     await shop.locator('.row', { hasText: '물고기 도감' }).getByRole('button').tap();
-    await expect(shop).toContainText('물고기 도감 1/17');
-    await expect(shop.locator('.unmet')).toHaveCount(16);
+    await expect(shop).toContainText('물고기 도감 1/21');
+    await expect(shop.locator('.unmet')).toHaveCount(20);
     await expect(shop.locator('.dex > div', { hasText: '붕어' })).toContainText('×2');
     await shop.locator('.unmet').last().scrollIntoViewIfNeeded();
     await expect(shop.locator('.unmet').last()).toBeInViewport({ ratio: 1 });

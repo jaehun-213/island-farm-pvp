@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
 import type { Decor, Kit } from './land';
 import { putDock } from './places';
+import cfg from '../../../data/scene.json';
 import places from '../../../data/places.json';
 import type { Dock } from '../../../shared/place';
 import { deadTree, brazierModel } from './lobby';
-import { fbm, join, paint, rng, solid, type Bit } from './common';
+import { fbm, join, paint, rng, shared, solid, type Bit } from './common';
 import type { LandId } from '../../../shared/lands';
-import { duneShrubs, bonesModel, mesas, packIce, wildLand } from './wilds';
+import { duneShrubs, bonesModel, mesas, packIce, stackModel, wildLand } from './wilds';
 
-// 다른 땅(사막·화산섬·남극)의 소품과 밭 섬 공용 배. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
+// 다른 땅(사막·화산섬·남극·폭풍섬)의 소품과 밭 섬 공용 배. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
 const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const main = paint({ side: THREE.DoubleSide });
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -62,7 +63,7 @@ export const farmBoats = (k: Kit, docks: Dock[], names: string[]) => docks.map((
   return boat;
 });
 
-// 개간 중 밭을 덮은 것: 사막은 마른 흙, 화산섬은 아직 빛나는 용암(식어 가며 어두워진다), 남극은 얼음
+// 개간 중 밭을 덮은 것: 사막은 마른 흙, 화산섬은 아직 빛나는 용암(식어 가며 어두워진다), 남극은 얼음, 폭풍섬은 고인 빗물
 // 갈라진 땅 그림: 화산섬은 검은 겉껍질 사이 틈이 빛나고, 사막은 마른 흙이 갈라져 있다
 const crackTex = (ground: string, crack: string, glow: number) => {
   const N = 128, K = 3, r = rng(9), pts = Array.from({ length: K * K }, () => [r(), r()]);
@@ -96,6 +97,7 @@ export const coverMaterial = (id: LandId) => {
     return Object.assign(std({ color: '#ffffff', map: t, roughness: 0.9, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 2.2 }), { userData: { fade: 2.2 } });
   }
   if (id === 'polar') return std({ color: '#d6f1ff', roughness: 0.08, transparent: true, opacity: 0.88 });
+  if (id === 'storm') return std({ color: '#24313c', roughness: 0.04, metalness: 0.25, transparent: true, opacity: 0.86 });
   return std({ color: '#ffffff', map: crackTex('#cfa774', '#6e4a2a', 0), roughness: 1 }); // 갈라진 마른 흙
 };
 
@@ -170,9 +172,9 @@ const wellModel = () => solid(once('well', () => {
   return bits;
 }), main);
 
-// 개간할 자리(밭 오른쪽 위 구석). 0: 시작 전, 1: 일하는 중, 2: 끝남(우물·물길·모닥불)
+// 개간할 자리(밭 오른쪽 위 구석). 0: 시작 전, 1: 일하는 중, 2: 끝남(우물·물길·모닥불·피뢰침)
 const digModel = (id: LandId, step: 0 | 1) => solid(once(`dig${id}${step}`, () => {
-  const r = rng(7), [mound, pit] = { desert: ['#d8a765', '#6b4524'], volcano: ['#4a3b36', '#ff6a1c'], polar: ['#eef7ff', '#8fc6e4'] }[id as 'desert'];
+  const r = rng(7), [mound, pit] = { desert: ['#d8a765', '#6b4524'], volcano: ['#4a3b36', '#ff6a1c'], polar: ['#eef7ff', '#8fc6e4'], storm: ['#4c4a45', '#1c262e'] }[id as 'desert'];
   const bits: Bit[] = [{ g: new THREE.CircleGeometry(step ? 0.62 : 0.42, seg(18)).rotateX(-Math.PI / 2), c: pit, p: [0, 0.02, 0] }];
   for (let i = 0; i < 9; i++) { // 파낸 흙(용암석·눈)이 빙 둘러 쌓여 있다
     const a = (i / 9) * Math.PI * 2, s = (step ? 0.2 : 0.13) * (0.8 + r() * 0.5);
@@ -185,6 +187,7 @@ const digModel = (id: LandId, step: 0 | 1) => solid(once(`dig${id}${step}`, () =
   bits.push({ g: cyl(0.022, 0.022, 0.7, 6), c: '#a8784a', p: [0.55, 0.32, 0.3], r: [0.2, 0, -0.5] }, { g: new THREE.BoxGeometry(0.2, 0.26, 0.03), c: '#7f8890', p: [0.37, 0.05, 0.27], r: [0.4, 0.2, -0.5] });
   if (id === 'polar') for (let i = 0; i < 7; i++) bits.push({ g: cyl(0.06, 0.07, 0.8, 8), c: C('#8a6038').lerp(C('#5f3c22'), r()), p: [Math.cos(i * 0.9) * 0.16, 0.36, Math.sin(i * 0.9) * 0.16], r: [Math.sin(i * 0.9) * 0.4, 0, -Math.cos(i * 0.9) * 0.4] });
   if (id === 'volcano') for (let i = 0; i < 6; i++) bits.push({ g: new THREE.BoxGeometry(0.3, 0.16, 0.24), c: C('#8a7f78').lerp(C('#5d534e'), r()), p: [0.75 + i * 0.3, 0.07, (i % 2 ? 0.16 : -0.16)], r: [0, r() * 0.3, 0] });
+  if (id === 'storm') for (let i = 0; i < 4; i++) bits.push({ g: cyl(0.035, 0.035, 1.5, 8), c: C('#d98a4e').lerp(C('#8a4a26'), r()), p: [-0.1 + i * 0.09, 0.1 + (i % 2) * 0.07, 0.75], r: [0, 0.1 * i, Math.PI / 2] }); // 눕혀 둔 구리 봉
   if (step) { // 세 발 기둥과 도르래
     for (let i = 0; i < 3; i++) bits.push({ g: cyl(0.035, 0.045, 2.1, 7), c: '#8a6038', p: [Math.cos(i * 2.09) * 0.36, 0.95, Math.sin(i * 2.09) * 0.36], r: [Math.sin(i * 2.09) * 0.36, 0, -Math.cos(i * 2.09) * 0.36] });
     bits.push({ g: cyl(0.1, 0.1, 0.06, 12), c: '#5f3c22', p: [0, 1.8, 0], r: [Math.PI / 2, 0, 0] }, { g: cyl(0.01, 0.01, 1.5, 4), c: '#d8c39a', p: [0.08, 1.05, 0] }, { g: cyl(0.12, 0.09, 0.2, 10), c: '#7a5232', p: [0.08, 0.35, 0] });
@@ -203,8 +206,28 @@ const channelModel = () => solid(once('channel', () => {
   bits.push({ g: new THREE.PlaneGeometry(2.3, 0.3).rotateX(-Math.PI / 2), c: '#46c3cf', p: [1.75, 0.13, 0] });
   return bits;
 }), main);
+// 폭풍섬: 돌 받침 위의 피뢰침. 구리 봉과 사기 애자, 바다로 이어지는 굵은 줄
+const ROD = 5.2;
+const rodModel = () => solid(once('rod', () => {
+  const r = rng(15), bits: Bit[] = [];
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 8 - row * 2; i++) {
+    const a = ((i + row * 0.5) / (8 - row * 2)) * Math.PI * 2, d = 0.52 - row * 0.16;
+    bits.push({ g: new THREE.DodecahedronGeometry(1), c: C('#7a8389').lerp(C('#3f464c'), r()), s: [0.2, 0.15, 0.17], p: [Math.cos(a) * d, 0.1 + row * 0.2, Math.sin(a) * d], r: [r() * 3, -a, r() * 3] });
+  }
+  const legs = 3, tall = ROD * 0.62;
+  for (let i = 0; i < legs; i++) { // 세 다리 철탑과 가로대
+    const at = (k: number, y: number) => { const a = ((k % legs) / legs) * Math.PI * 2 + 0.5, d = 0.44 * (1 - y / tall * 0.78); return new THREE.Vector3(Math.cos(a) * d, y, Math.sin(a) * d); };
+    const bar = (a: THREE.Vector3, b: THREE.Vector3, w: number) => bits.push({ g: new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, w, 5), c: '#8d989f' });
+    bar(at(i, 0.2), at(i, tall), 0.028);
+    for (let k = 0; k < 4; k++) bar(at(i, 0.35 + k * 0.7), at(i + 1, 0.95 + k * 0.7), 0.014), bar(at(i, 0.95 + k * 0.7), at(i + 1, 0.95 + k * 0.7), 0.014);
+  }
+  bits.push({ g: cyl(0.03, 0.05, ROD - tall + 0.5, 8), c: '#e08a48', p: [0, (ROD + tall) / 2 - 0.25, 0] }, { g: new THREE.SphereGeometry(0.13, seg(16), seg(10)), c: '#ffb070', p: [0, ROD - 0.55, 0] }, { g: new THREE.ConeGeometry(0.035, 0.4, 8), c: '#ffd9a8', p: [0, ROD + 0.1, 0] });
+  for (let k = 0; k < 4; k++) bits.push({ g: cyl(0.12 - k * 0.012, 0.14 - k * 0.012, 0.05, 14), c: '#f2ece0', p: [0, tall + 0.05 + k * 0.1, 0] });
+  bits.push({ g: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, tall, 0], [0.5, tall * 0.55, -0.35], [1.1, 0.35, -0.75], [2.4, 0.02, -1.5], [4.4, -0.6, -2.8]].map((v) => new THREE.Vector3(...v as [number, number, number]))), 20, 0.03, 6), c: '#c9743a' });
+  return bits;
+}), main);
 export const siteModel = (id: LandId, step: 0 | 1 | 2): { model: THREE.Object3D; flame?: THREE.Object3D } =>
-  step < 2 ? { model: digModel(id, step as 0 | 1) } : id === 'desert' ? { model: wellModel() } : id === 'volcano' ? { model: channelModel() } : brazierModel();
+  step < 2 ? { model: digModel(id, step as 0 | 1) } : id === 'desert' ? { model: wellModel() } : id === 'volcano' ? { model: channelModel() } : id === 'storm' ? { model: rodModel() } : brazierModel();
 
 // 모래 언덕·눈 더미: 낮고 넓게 부푼 둔덕
 const moundModel = (color: string, seed: number) => solid(once(`mound${color}${seed}`, () => {
@@ -406,4 +429,91 @@ const polar: Alive = () => (k) => {
   return { blockers: [igloo], beach: [2] }; // 언 바닷가에는 자갈뿐
 };
 
-export const biomeDecor = (id: LandId, alive: boolean): Decor => ({ desert, volcano, polar } as Record<LandId, Alive>)[id](alive);
+// 번개 한 줄기: 위(1)에서 아래(0)로 꺾여 내려오는 빛줄기와 곁가지. 높이 1로 만들어 두고 늘려 쓴다
+const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.6, 5), fog: false });
+const boltModel = (seed: number) => new THREE.Mesh(once(`bolt${seed}`, () => {
+  const r = rng(seed), bits: Bit[] = [];
+  const run = (x: number, y: number, z: number, down: number, w: number, kink: number) => {
+    for (let k = 0, n = Math.ceil(down / 0.055); k < n; k++) {
+      const last = kink === 0.05 && k === n - 1, to = new THREE.Vector3(last ? 0 : x * (1 - 1 / (n - k + 1)) + (r() - 0.5) * kink * 1.6, y - down / n, last ? 0 : z + (r() - 0.5) * kink * 0.6);
+      bits.push({ g: new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(x, y, z), to), 1, w, 4), c: '#ffffff' });
+      [x, y, z] = to.toArray();
+      if (kink === 0.05 && k > 2 && r() < 0.2) run(x, y, z, 0.12 + r() * 0.16, w * 0.5, 0.09);
+    }
+  };
+  run((r() - 0.5) * 0.3, 1, 0, 1, 0.0035, 0.05);
+  return bits;
+}), boltMat);
+// 비: 카메라 둘레에만 내리는 빗줄기. 카메라를 따라다니며 끝없이 되풀이한다
+const rainMat = new THREE.ShaderMaterial({
+  uniforms: shared, transparent: true, depthWrite: false,
+  vertexShader: `uniform float uTime; attribute float tip; varying float vA;
+    void main(){ vec3 box = vec3(16.0, 11.0, 16.0), fall = vec3(3.4, -15.0, 1.4);
+      vec3 q = mod(position * box + fall * uTime - cameraPosition, box) - box * 0.5;
+      vA = tip * smoothstep(8.0, 4.0, length(q.xz)) * smoothstep(0.6, 2.0, length(q));
+      gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + q + fall * tip * 0.028, 1.0); }`,
+  fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.72, 0.82, 0.95, vA * 0.42); }',
+});
+const rain = (n: number) => {
+  const r = rng(5), pos: number[] = [], tip: number[] = [];
+  for (let i = 0; i < n; i++) { const p = [r(), r(), r()]; pos.push(...p, ...p); tip.push(0, 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('tip', new THREE.Float32BufferAttribute(tip, 1));
+  return Object.assign(new THREE.LineSegments(g, rainMat), { frustumCulled: false, renderOrder: 8 });
+};
+// 난파한 배: 모래에 박혀 갈비뼈만 남은 뱃머리와 부러진 돛대
+const wreckModel = () => {
+  const g = new THREE.Group();
+  g.add(solid(join([
+    { g: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-1.7, 0.05, 0], [0, -0.02, 0], [1.3, 0.2, 0], [1.9, 1.1, 0], [2.05, 1.75, 0]].map((v) => new THREE.Vector3(...v as [number, number, number]))), 16, 0.09, 6), c: '#4a3a2e' },
+    ...Array.from({ length: 7 }, (_, i) => [-1, 1].map((s): Bit => {
+      const w = 0.85 * (1 - Math.max(0, i - 2) * 0.13), up = i === 1 ? 0.5 : 0.8 + (i % 3) * 0.16;
+      return { g: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.12, s * w * 0.6), new THREE.Vector3(0, up * 0.6, s * w), new THREE.Vector3(0.03, up * 1.25, s * w * 0.96)]), 8, 0.05, 5), c: (_x, y) => C('#3a2d24').lerp(C('#8d7a66'), THREE.MathUtils.smoothstep(y, 0.1, 1.2)), p: [-1.4 + i * 0.46, 0, 0] };
+    })).flat(),
+    ...[[0.42, 0.2, 2.1, 0.9], [0.62, 0.1, 1.7, 0.98], [0.82, 0.5, 1.2, 0.98]].map(([y, x, len, z]): Bit => ({ g: new THREE.BoxGeometry(len, 0.15, 0.035), c: (_x, _y, pz) => C('#6b5644').lerp(C('#9a8670'), fbm(_x * 3, pz * 3 + y, 2)), p: [x, y, z * 0.88], r: [0.14, 0.05, 0.02] })),
+    { g: cyl(0.06, 0.09, 2.5, 8), c: '#5c4838', p: [-0.35, 1.1, -0.1], r: [0.2, 0, 0.45] },
+    { g: new THREE.PlaneGeometry(1.0, 1.1, 6, 6).translate(0.45, 0, 0), flat: true, c: (_x, y) => (Math.floor(y * 4) % 2 ? C('#cfc4ae') : C('#a84a3a')), p: [-0.72, 1.55, -0.05], r: [0, 0.3, 0.45], sway: (x) => Math.max(0, x + 0.6) * 0.16 },
+  ]), main));
+  return g;
+};
+const storm: Alive = (alive) => (k) => {
+  const { h, put, rock } = k, r = rng(51), B = cfg.bolt;
+  for (const [x, z, s] of [[h + 0.5, -h - 2.4, 0.55], [h + 5.2, -h - 1.2, 0.85], [-h - 2.8, -h - 1.4, 0.6], [-h - 1.6, h * 0.6 + 1.4, 0.4], [h + 1.9, h + 2, 0.5], [-h - 6.4, -h - 5, 1.4], [h * 0.3, -h - 2.4, 0.2]]) tint(rock(x, z, s, 1.1), '#8b98a6');
+  for (const [x, z, R, H] of [[-h - 3.4, -h - 3.2, 0.9, 1.5], [h + 5.4, -h - 3.6, 1.3, 2.6]]) put(stackModel(Math.round(R * 10), R, H), x, z, 0, 1, k.shape.height(x, z) - 0.2); // 물가의 주상절리
+  for (const [x, z, R, H] of [[-h - 15, -h - 9, 2.6, 8], [-h - 19, -h - 4, 1.6, 4.6], [h + 17, -h - 8, 2.8, 10], [h + 22, h * 0.5 - 8, 1.7, 5.5], [-h - 13, h + 18, 2.2, 5]]) put(stackModel(Math.round(H * 10), R, H), x, z, r() * 6, 1, -0.6);
+  for (let i = 0; i < 6; i++) {
+    const a = r() * Math.PI * 2, d = h + 2 + r() * 2.4, [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
+    if ((x > h && Math.abs(z - (h * 0.5 + 0.3)) < 2.5) || (x < -h && Math.abs(z) < 2) || !dry(k, x, z, 0.15)) continue;
+    put(deadTree(i + 80), x, z, 0.4, 0.6 + r() * 0.35).rotation.z = -0.4; // 바람에 모두 한쪽으로 기울었다
+  }
+  k.group.add(wildLand('storm', h, k.pattern), rain(B.rain[+alive] / (LITE ? 2 : 1)));
+  const wreck = put(wreckModel(), h + 2.5, -h - 1.9, -0.55);
+  // 번개: 개간 전에는 바다와 절벽 여기저기, 피뢰침을 세운 뒤에는 거의 피뢰침으로 떨어진다
+  const bolts = [3, 8, 21].map(boltModel);
+  for (const b of bolts) b.visible = false, b.name = 'moving', k.group.add(b);
+  let next = -1, from = -9;
+  const tick = (time: number) => {
+    if (next < 0) next = time + 2;
+    const hit = time >= next;
+    if (hit) {
+      [from, next] = [time, time + B.every[+alive] + Math.random() * B.vary];
+      const b = bolts[Math.floor(Math.random() * bolts.length)], onRod = alive && Math.random() < 0.8, a = -Math.PI / 2 + (Math.random() - 0.5) * 2, far = B.far * (0.7 + Math.random() * 0.6);
+      b.position.set(onRod ? h : Math.cos(a) * far, onRod ? ROD : 0, onRod ? -h : Math.sin(a) * far);
+      b.scale.set(1, 1, 1).multiplyScalar(onRod ? 26 : 46);
+      b.rotation.y = Math.random() * 0.8 - 0.4;
+      for (const o of bolts) o.visible = false;
+      b.userData.on = true;
+    }
+    const t = time - from;
+    for (const b of bolts) {
+      b.visible = b.userData.on === true && t < B.seconds && Math.sin(t * 60) > -0.6;
+      if (t >= B.seconds) b.userData.on = false;
+    }
+    shared.uFlash.value = t < 2 ? Math.exp(-t * B.fade) : 0;
+    return hit;
+  };
+  return { blockers: [wreck], beach: [2, 2, 3], tick };
+};
+
+export const biomeDecor = (id: LandId, alive: boolean): Decor => ({ desert, volcano, polar, storm } as Record<LandId, Alive>)[id](alive);

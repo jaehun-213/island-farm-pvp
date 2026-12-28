@@ -21,6 +21,9 @@ export const shared = {
   uFarTint: { value: new THREE.Color(1, 1, 1) }, // 먼 섬 색
   uFarSnow: { value: 0 }, // 먼 섬이 눈에 덮인 정도(남극)
   uFarGray: { value: 0 }, // 먼 섬의 초록을 뺀 정도(나무 없는 땅)
+  uStorm: { value: 0 }, // 하늘을 덮은 비구름의 정도(폭풍섬)
+  uBow: { value: 0 }, // 무지개의 진하기(폭풍섬에 피뢰침을 세운 뒤)
+  uFlash: { value: 0 }, // 번개가 하늘을 비추는 정도
   uRipple: { value: 0 }, // 바람이 모래(눈)에 새긴 물결 자국의 세기
   uMote: { value: new THREE.Color(1.3, 1.07, 0.62) }, // 떠다니는 알갱이: 꽃가루, 모래 먼지, 재, 눈
   uDot: { value: 1 }, // 알갱이 크기 배율. 화질을 낮춰도 화면에서는 같은 크기로 보인다

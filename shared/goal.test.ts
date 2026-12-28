@@ -13,11 +13,14 @@ test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝�
   expect(goalOf(f, 0)).toMatchObject({ kind: 'expand', land: 'home', stage: 1, n: 500, have: 100 });
   let now = 0;
   const seen: string[] = [];
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 70; i++) {
     const g = goalOf(f, now)!;
-    if (g.kind === 'flower') break;
+    if (g.kind === 'dex') break;
     seen.push(`${g.land}:${g.kind}`);
-    if (g.kind === 'give') f.inventory[g.id!] = g.n;
+    if (g.kind === 'flower') f.story.deeds.push('iceflower');
+    else if (g.kind === 'tractor') f.money = g.n, buyTractor(f);
+    else if (g.kind === 'harvester') f.money = g.n, buyHarvester(f, now);
+    else if (g.kind === 'give') f.inventory[g.id!] = g.n;
     else if (g.kind === 'clear') now += L[g.land as 'desert'].openSeconds * 1000;
     else {
       f.money = g.n;
@@ -26,18 +29,13 @@ test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝�
       if (g.kind === 'expand') expand(f, g.land, now);
     }
   }
-  expect(goalOf(f, now)?.kind).toBe('flower');
   expect(new Set(seen.map((s) => s.split(':')[0])).size).toBe(landIds.length);
   expect(seen.filter((s) => s === 'home:expand')).toHaveLength(3);
   expect(seen).toContain('volcano:give');
-  f.story.deeds.push('iceflower');
-  f.money = 1e7;
-  expect(goalOf(f, now)?.kind).toBe('tractor');
-  expect(buyTractor(f)).toBe(true);
-  expect(goalOf(f, now)?.kind).toBe('harvester');
-  expect(buyHarvester(f, now)).toBe(true);
+  // 남극 다음에는 빙하꽃, 트랙터, 자동 수확기를 거쳐 폭풍섬으로 간다
+  expect(seen.slice(seen.indexOf('polar:flower'))).toEqual(['polar:flower', 'polar:tractor', 'polar:harvester', 'storm:give', 'storm:open', 'storm:dig', 'storm:clear', ...Array(3).fill('storm:expand')]);
   f.caught = { goldfish: 1, carp: 3 };
-  expect(goalOf(f, now)).toMatchObject({ kind: 'dex', n: 17, have: 2 });
+  expect(goalOf(f, now)).toMatchObject({ kind: 'dex', n: dexIds.length, have: 2 });
   for (const id of dexIds) f.caught[id] = 1;
   expect(goalOf(f, now)).toBeNull();
 });

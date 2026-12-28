@@ -3,7 +3,7 @@ import type { LandId } from '../../../shared/lands';
 import { fbm, join, noise2, paint, rippleGLSL, rng, shared, solid, type Bit } from './common';
 import { LITE, seg, std } from './lite';
 
-// 다른 땅의 뒤편: 섬 뒤로 이어지는 큰 땅(사막 모래 바다, 화산섬 용암 벌판, 남극 얼음 벌판)과 먼 지형. 갈 수 없는 배경이다
+// 다른 땅의 뒤편: 섬 뒤로 이어지는 큰 땅(사막 모래 바다, 화산섬 용암 벌판, 남극 얼음 벌판, 폭풍섬 바다 절벽)과 먼 지형. 갈 수 없는 배경이다
 const C = (c: THREE.ColorRepresentation) => new THREE.Color(c);
 const ss = THREE.MathUtils.smoothstep;
 const ridge = (x: number, z: number) => 1 - Math.abs(noise2(x, z) * 2 - 1);
@@ -20,7 +20,7 @@ const dune = (x: number, z: number, len: number, seed: number) => {
 };
 
 type Wild = { height: (x: number, z: number, far: number) => number; color: (y: number, slope: number, x: number, z: number) => THREE.Color; hot?: (x: number, z: number, y: number) => number };
-const wilds = (h: number): Record<'desert' | 'volcano' | 'polar', Wild> => ({
+const wilds = (h: number): Record<'desert' | 'volcano' | 'polar' | 'storm', Wild> => ({
   desert: {
     height: (x, z, far) => 0.5 + ss(far, 0.03, 0.4) * (0.5 + dune(x, z, 24, 2) * (2.4 + Math.min(far, 1.2) * 4.5) + dune(x, z, 8.5, 7) * 0.7 * (1 - ss(far, 0.4, 1))),
     color: (y, slope, x, z) => C('#c98d4e').lerp(C('#e8bd80'), ss(y, 0, 8) * 0.6 + fbm(x * 0.05, z * 0.05, 3) * 0.5).lerp(C('#b9733a'), ss(slope, 0.12, 0.3) * 0.55),
@@ -48,13 +48,26 @@ const wilds = (h: number): Record<'desert' | 'volcano' | 'polar', Wild> => ({
       return ice.lerp(C('#f6faff').lerp(C('#3a4250'), bare), ss(y, 6.5, 9.5));
     },
   },
+  // 북쪽 바다의 현무암 절벽처럼: 바다에서 곧게 선 검은 기둥 벽, 위에는 비에 젖은 풀밭이 뒤로 갈수록 높아진다
+  storm: {
+    height: (x, z, far) => {
+      const post = ridge(x * 0.5 + 3, z * 0.5) * 0.6 + ridge(x * 1.3, z * 1.3 + 9) * 0.4, cape = fbm(x * 0.045 + 4, z * 0.045, 3);
+      const edge = ss(far + (cape - 0.45) * 0.3 + (post - 0.5) * 0.02, 0.05, 0.085);
+      return 0.3 + edge * (1.1 + cape * 3.4 + (post - 0.5) * 1.2 * (1 - ss(far, 0.1, 0.22))) + ss(far, 0.3, 2.2) * fbm(x * 0.03, z * 0.03, 4) * 17 + fbm(x * 0.16, z * 0.16, 3) * 1.1;
+    },
+    color: (y, slope, x, z) => {
+      const rock = C('#1f252b').lerp(C('#76808a'), fbm(x * 0.5, z * 0.5 + y * 0.9, 4) * 0.9).lerp(C('#98a0a4'), ss(Math.sin(y * 2.1 + fbm(x * 0.1, z * 0.1, 2) * 5), 0.75, 1) * 0.35);
+      const turf = C('#2f4426').lerp(C('#76853f'), fbm(x * 0.09, z * 0.09, 4)).lerp(C('#8a7f4c'), ss(y, 12, 22) * 0.5);
+      return rock.lerp(turf, (1 - ss(slope, 0.16, 0.34)) * ss(y, 1.6, 2.6));
+    },
+  },
 });
 
 // 재질: 모래와 눈에는 바람 자국, 용암 벌판에는 빛나는 틈
 const mats = new Map<string, THREE.Material>();
-const wildMat = (id: 'desert' | 'volcano' | 'polar', pattern: THREE.Texture) => {
+const wildMat = (id: 'desert' | 'volcano' | 'polar' | 'storm', pattern: THREE.Texture) => {
   if (mats.has(id)) return mats.get(id)!;
-  const m = std({ vertexColors: true, roughness: id === 'polar' ? 0.7 : 0.95 });
+  const m = std({ vertexColors: true, roughness: id === 'polar' ? 0.7 : id === 'storm' ? 0.6 : 0.95 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, { uPattern: { value: pattern } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float hot; varying float vHot; varying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position; vHot = hot;');
@@ -175,4 +188,16 @@ export const packIce = (h: number, clear: (x: number, z: number) => boolean) => 
     bits.push({ g, c: (_x, y) => C('#5fb2d6').lerp(C('#f6fbff'), ss(y, -0.2, -0.04)), p: [x, -0.4, z], r: [(r() - 0.5) * 0.05, r() * 6, (r() - 0.5) * 0.05] });
   }
   return solid(join(bits), paint({ roughness: 0.45 }));
+};
+
+// 바다에 홀로 선 현무암 기둥: 여섯모 돌기둥이 다발로 서 있고 꼭대기에는 이끼와 풀이 덮였다
+export const stackModel = (seed: number, R: number, H: number) => {
+  const r = rng(seed), bits: Bit[] = [], w = LITE ? 0.62 : 0.42;
+  for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) {
+    const [x, z] = [(i + (j % 2) * 0.5) * w * 1.74, j * w * 1.5], d = Math.hypot(x, z) / R;
+    if (d > 1) continue;
+    const y = H * (1 - Math.pow(d, 2.2) * 0.75) * (0.82 + r() * 0.24), dark = 0.75 + r() * 0.4, green = y > H * 0.72;
+    bits.push({ g: new THREE.CylinderGeometry(w * 0.99, w * 1.02, y + 2, 6, LITE ? 1 : 4), flat: true, c: (px, py, pz) => C('#1d2329').lerp(C('#666f76'), fbm(px * 0.7 + seed, py * 0.8 + pz * 0.5, 3)).multiplyScalar(dark).lerp(C('#4f6a34'), green ? ss(py, y - 0.5, y - 0.02) * 0.9 : 0), p: [x, (y - 2) / 2, z], r: [0, Math.PI / 6, 0] });
+  }
+  return solid(join(bits), paint({ roughness: 0.55 }));
 };

@@ -10,5 +10,8 @@
   "dragon": { "land": "volcano", "seedPrice": 3500, "growSeconds": 1800, "sellPrice": 2000, "color": "#ff4fa8" },
   "berry": { "land": "polar", "seedPrice": 500, "growSeconds": 300, "sellPrice": 400, "color": "#ff7b9c" },
   "cabbage": { "land": "polar", "seedPrice": 3000, "growSeconds": 900, "sellPrice": 1800, "color": "#bfe8d4" },
-  "iceflower": { "land": "polar", "seedPrice": 15000, "growSeconds": 2700, "sellPrice": 7500, "color": "#9fe6ff" }
+  "iceflower": { "land": "polar", "seedPrice": 15000, "growSeconds": 2700, "sellPrice": 7500, "color": "#9fe6ff" },
+  "cotton": { "land": "storm", "seedPrice": 1500, "growSeconds": 360, "sellPrice": 1250, "color": "#eef3fa" },
+  "corn": { "land": "storm", "seedPrice": 10000, "growSeconds": 1200, "sellPrice": 6000, "color": "#ffe14a" },
+  "grape": { "land": "storm", "seedPrice": 50000, "growSeconds": 3600, "sellPrice": 25000, "color": "#7a4fe0" }
 }

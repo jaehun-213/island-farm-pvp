@@ -8,7 +8,7 @@ const start = async (page: import('@playwright/test').Page, q: string) => {
 test('밭 칸 어디에 서도 E가 배나 상점을 열지 않고, 배는 모든 땅에서 물 위에 떠 있다', async ({ page }) => {
   test.setTimeout(120_000);
   await start(page, 'min');
-  for (const land of ['home', 'desert', 'volcano', 'polar']) {
+  for (const land of ['home', 'desert', 'volcano', 'polar', 'storm']) {
     await page.evaluate((land) => {
       const g = (window as any).game;
       g.farm.fields = { [land]: { land: 0, tiles: Array(9).fill(null), readyAt: 0 } };

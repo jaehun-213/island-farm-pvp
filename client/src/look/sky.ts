@@ -112,8 +112,25 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
     uniforms, side: THREE.BackSide, defines: LITE ? { LITE: 1 } : {}, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
-      uniform sampler2D uClouds; uniform float uSpin; uniform vec3 uSun, uTint; varying vec3 vD;
+      uniform sampler2D uClouds; uniform float uSpin; uniform vec3 uSun, uTint; uniform float uTime, uStorm, uBow, uFlash; varying vec3 vD;
       ${skyGLSL}
+      float dots(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float lump(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(dots(i), dots(i + vec2(1.0, 0.0)), f.x), mix(dots(i + vec2(0.0, 1.0)), dots(i + vec2(1.0, 1.0)), f.x), f.y); }
+      // 폭풍섬: 낮게 깔려 흘러가는 비구름. 물가 쪽 하늘에만 빛이 새어 든다
+      vec3 stormy(vec3 c, vec3 d, float s){
+        vec2 p = d.xz / (abs(d.y) + 0.14) * 1.2 + vec2(uTime * 0.03, 0.0);
+        float n = 0.0, k = 0.5;
+        for (int i = 0; i < 4; i++) { n += k * lump(p); p = p * 2.07 + 11.0; k *= 0.5; }
+        vec3 roof = mix(vec3(0.035, 0.05, 0.08), vec3(0.42, 0.49, 0.58), smoothstep(0.22, 0.78, n));
+        roof = mix(roof, mix(vec3(0.44, 0.54, 0.62), vec3(1.2, 0.86, 0.5), pow(s, 4.0)), exp(-max(d.y, 0.0) * 11.0) * 0.85);
+        c = mix(c, roof, smoothstep(0.75 - uStorm * 0.75, 1.0 - uStorm * 0.75, n));
+        c += vec3(0.5, 0.56, 0.8) * uFlash * (0.25 + n);
+        // 무지개: 안쪽 보라에서 바깥쪽 빨강까지
+        float a = acos(clamp(dot(d, normalize(vec3(0.34, -0.14, -0.93))), -1.0, 1.0)), t = (a - 0.56) / 0.07;
+        vec3 hue = clamp(vec3(1.5 - abs(t - 1.0) * 2.6, 1.35 - abs(t - 0.55) * 3.2, 1.4 - abs(t - 0.18) * 3.4), 0.0, 1.0);
+        return c + hue * smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.85, 1.0, t)) * smoothstep(-0.01, 0.06, d.y) * uBow;
+      }
       void main(){
         vec3 d = normalize(vD);
         vec3 c = skyBase(d, uSun);
@@ -126,7 +143,9 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
           + 0.06 * (textureLod(uClouds, cu + e, 0.0) + textureLod(uClouds, cu - e, 0.0) + textureLod(uClouds, cu + vec2(e.x, -e.y), 0.0) + textureLod(uClouds, cu + vec2(-e.x, e.y), 0.0));
         #endif
         c += vec3(1.0, 0.86, 0.62) * smoothstep(0.99935, 0.9998, s) * 22.0;
-        c = (c * (1.0 - cl.a) + cl.rgb) * uTint;
+        c = c * (1.0 - cl.a) + cl.rgb;
+        if (uStorm > 0.0) c = stormy(c, d, max(s, 0.0));
+        c *= uTint;
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -9,7 +9,7 @@ import { seg } from './lite';
 
 // 섬마다 물가를 돌아다니는 작은 동물. 다가가면 달아난다. 앞은 +z
 const K = cfg.critters;
-type Kind = 'crab' | 'fox' | 'newt' | 'penguin';
+type Kind = 'crab' | 'fox' | 'newt' | 'penguin' | 'turtle';
 const ball = (n = 12) => new THREE.SphereGeometry(1, seg(n), Math.round(seg(n) * 0.7));
 const cone = (r: number, h: number) => new THREE.ConeGeometry(r, h, seg(8));
 const both = (make: (s: number) => Bit): Bit[] => [make(-1), make(1)];
@@ -52,13 +52,21 @@ const bits: Record<Kind, () => Bit[]> = {
     ...both((s) => ({ g: ball(10), c: '#262c3a', p: [0.145 * s, 0.29, 0], r: [0, 0, 0.28 * s], s: [0.022, 0.13, 0.055] })),
     ...both((s) => ({ g: ball(8), c: palette.orange, p: [0.055 * s, 0.02, 0.05], s: [0.045, 0.018, 0.075] })),
   ],
+  turtle: () => [
+    { g: ball(28), c: (x, y, z) => C('#2f5a52').lerp(C('#8fb08a'), THREE.MathUtils.smoothstep(Math.sin(x * 42) * Math.sin(z * 36), 0.1, 0.5)).lerp(C('#d8cfa4'), y < 0.075 ? 1 : 0), p: [0, 0.08, 0], s: [0.17, 0.1, 0.21] },
+    { g: ball(14), c: '#6f9a78', p: [0, 0.11, 0.26], s: [0.055, 0.05, 0.075] },
+    ...eyes(0.038, 0.13, 0.295, 0.013),
+    ...both((s) => ({ g: ball(10), c: '#5f8a6c', p: [0.2 * s, 0.045, 0.12], r: [0, -0.7 * s, 0.12 * s], s: [0.13, 0.018, 0.05] })),
+    ...both((s) => ({ g: ball(8), c: '#5f8a6c', p: [0.13 * s, 0.04, -0.18], r: [0, 0.6 * s, 0], s: [0.07, 0.016, 0.04] })),
+  ],
 };
-// 걸음새: 게는 옆으로, 펭귄은 뒤뚱뒤뚱, 여우는 폴짝, 도롱뇽은 꿈틀
+// 걸음새: 게는 옆으로, 펭귄은 뒤뚱뒤뚱, 여우는 폴짝, 도롱뇽은 꿈틀, 거북은 영차영차
 const gait: Record<Kind, (o: THREE.Object3D, step: number) => void> = {
   crab: (o, s) => { o.rotation.y += Math.PI / 2; o.position.y += Math.abs(Math.sin(s * 14)) * 0.02; },
   fox: (o, s) => { o.position.y += Math.abs(Math.sin(s * 5)) * 0.07; o.rotation.x = Math.sin(s * 10) * 0.12; },
   newt: (o, s) => { o.rotation.y += Math.sin(s * 9) * 0.22; },
   penguin: (o, s) => { o.rotation.z = Math.sin(s * 11) * 0.17; },
+  turtle: (o, s) => { o.rotation.x = Math.sin(s * 8) * 0.07; o.rotation.z = Math.sin(s * 4) * 0.05; },
 };
 
 export const createCritters = (scene: THREE.Scene) => {

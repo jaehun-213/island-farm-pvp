@@ -65,15 +65,15 @@ test('대기 시간: 기본 5~15초, 2단계 −20%, 3단계 −40%', () => {
   expect(waitSeconds(1, 2)).toBe(9);
 });
 
-test('도감은 17종이 한 번씩이고, 도감이 없던 저장은 가진 물고기로 시작한다', () => {
-  expect(dexIds.length).toBe(17);
-  expect(new Set(dexIds).size).toBe(17);
+test('도감은 21종이 한 번씩이고, 도감이 없던 저장은 가진 물고기로 시작한다', () => {
+  expect(dexIds.length).toBe(21);
+  expect(new Set(dexIds).size).toBe(21);
   expect(dexFrom({ carp: 2, wheat: 5 }, { carp: 1, goldfish: 1 })).toEqual({ carp: 3, goldfish: 1 });
 });
 
 test('땅마다 물고기가 다르고 확률은 같으며, 뒤의 땅일수록 비싸다. 황금물고기는 어디서나 낚인다', () => {
-  const lands = ['home', 'desert', 'volcano', 'polar'];
-  expect(new Set(localFish.map((f) => f.id)).size).toBe(12);
+  const lands = ['home', 'desert', 'volcano', 'polar', 'storm'];
+  expect(new Set(localFish.map((f) => f.id)).size).toBe(16);
   for (const f of localFish) {
     expect((ko.fish as Record<string, string>)[f.id]).toBeTruthy();
     expect(sellPrice(f.id)).toBe(f.price); // 어느 땅 가판대에서나 제값에 팔린다
@@ -84,5 +84,5 @@ test('땅마다 물고기가 다르고 확률은 같으며, 뒤의 땅일수록 
     expect(rollFish(0, 0, l)).toBe(fishTable(l)[0].id);
   }
   const worth = lands.map((l) => fishTable(l).reduce((s, f) => s + (f.price * f.chance) / 100, 0));
-  for (let i = 1; i < 4; i++) expect(worth[i] / worth[i - 1]).toBeGreaterThan(2), expect(worth[i] / worth[i - 1]).toBeLessThan(2.6);
+  for (let i = 1; i < 5; i++) expect(worth[i] / worth[i - 1]).toBeGreaterThan(2), expect(worth[i] / worth[i - 1]).toBeLessThan(2.6);
 });
