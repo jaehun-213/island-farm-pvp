@@ -1,0 +1,17 @@
+{
+  "need": { "land": "polar", "stage": 3 },
+  "faster": 0.03,
+  "range": 2.6, "park": [0.42, 0, -1, -1.55], "rise": 1.6, "show": 4, "view": [4, 1.2, 0.25],
+  "floors": [
+    { "money": 500000, "give": { "wheat": 60, "date": 60, "pepper": 60, "berry": 40 } },
+    { "money": 800000, "give": { "carrot": 60, "cactus": 60, "yam": 50, "cabbage": 30 } },
+    { "money": 1200000, "give": { "pumpkin": 60, "melon": 50, "dragon": 40, "iceflower": 20 } },
+    { "money": 1800000, "give": { "wheat": 150, "date": 150, "pepper": 150, "berry": 100 } },
+    { "money": 2600000, "give": { "carrot": 150, "cactus": 120, "yam": 120, "cabbage": 60 } },
+    { "money": 3600000, "give": { "pumpkin": 120, "melon": 100, "dragon": 80, "iceflower": 40 } },
+    { "money": 5000000, "give": { "wheat": 300, "date": 300, "pepper": 300, "berry": 200 } },
+    { "money": 7000000, "give": { "carrot": 300, "cactus": 250, "yam": 250, "cabbage": 120 } },
+    { "money": 9500000, "give": { "wheat": 400, "melon": 200, "dragon": 160, "iceflower": 80 } },
+    { "money": 13000000, "give": { "pumpkin": 400, "melon": 300, "dragon": 250, "iceflower": 120 } }
+  ]
+}

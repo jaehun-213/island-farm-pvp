@@ -11,7 +11,7 @@ for (const id of names.length ? names : Object.keys(scenes)) {
     const L = { home: 'wheat', desert: 'melon', volcano: 'pepper', polar: 'iceflower', storm: 'grape' }, f = s.farm ?? {};
     const t = (l) => Array.from({ length: f.n ?? 9 }, () => f.empty ? null : { crop: f.crop ?? L[l], plantedAt: now - (f.age ?? 1e8) });
     const F = (l) => ({ land: 0, tiles: t(l), readyAt: f.wild ? null : now - 1e6 });
-    localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: { money: 1e5, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: t('home'), fields: { desert: F('desert'), volcano: F('volcano'), polar: F('polar'), storm: F('storm') }, bank: 0, items: [], equip: {} } })); }, s);
+    localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: { tower: f.tower ?? 0, money: 1e5, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: t('home'), fields: { desert: F('desert'), volcano: F('volcano'), polar: { ...F('polar'), land: f.tower ? 3 : 0 }, storm: F('storm') }, bank: 0, items: [], equip: {} } })); }, s);
   await p.goto('http://localhost:4190/?q=high'); await p.waitForFunction(() => window.game?.ready(), null, { timeout: 90000 });
   await p.addStyleTag({ content: 'body>*:not(canvas){display:none!important}' });
   if (s.at !== 'home') await p.evaluate((l) => window.game.go(l), s.at);

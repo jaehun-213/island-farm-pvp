@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { seg } from './lite';
+import { seg, std } from './lite';
 import { ball, C, cloth, cyl, rbox, strand, turned, type V3 } from './character';
 import { join, solid, type Bit } from './common';
 
@@ -115,4 +115,104 @@ export const barnModel = () => {
     grain.scale.y = Math.max(0.001, fill);
   };
   return { root, update };
+};
+
+// 등대: 층마다 크림색과 붉은색 띠가 하나씩 올라가고, 등불은 늘 맨 위에 있다. 다 쌓기 전에는 옆에 벽돌과 사다리가 있다
+const TALL = 0.8, wide = (y: number) => 0.6 + 0.42 * (1 - y / 10) ** 1.25; // 층 높이(m), y층 높이에서의 반지름
+const floorBits = (k: number): Bit[] => {
+  const y = k * TALL, a = wide(k), b = wide(k + 1), body = k % 2 ? red : cream, turn = [0, 0.9, -0.7][k % 3], face = (a + b) / 2;
+  const at = (r: number, h: number, side = 0): V3 => [Math.sin(turn) * r + Math.cos(turn) * side, y + h, Math.cos(turn) * r - Math.sin(turn) * side];
+  return [
+    { g: turned([[a, 0], [(a * 2 + b) / 3, TALL / 3], [(a + b * 2) / 3, TALL / 1.5], [b, TALL]], 0, Math.PI * 2, 32), p: [0, y, 0], c: (x, h, z) => {
+      const course = Math.floor((h / TALL) * 6 + 0.01), brick = Math.sin(Math.floor((Math.atan2(x, z) / Math.PI + (course % 2) / 16) * 8) * 12.9 + course * 78.2 + k);
+      return body.clone().multiplyScalar(0.86 + 0.07 * brick + 0.09 * (h / TALL)); // 벽돌마다 조금씩 다르고 층 아래쪽은 때가 탔다
+    } },
+    { g: new THREE.TorusGeometry(b + 0.012, 0.032, seg(8, 4), seg(36)), c: k % 2 ? cream : C('#8f3022'), p: [0, y + TALL, 0], r: [Math.PI / 2, 0, 0] },
+    ...(k ? [
+      { g: rbox(0.25, 0.4, 0.08, 0.03), c: wood, p: at(face - 0.005, 0.4), r: [0, turn, 0] }, { g: rbox(0.17, 0.31, 0.06, 0.02), c: C('#ffcf70', 1.7), p: at(face + 0.018, 0.4), r: [0, turn, 0] },
+      { g: rbox(0.02, 0.31, 0.02, 0.004), c: wood, p: at(face + 0.05, 0.4), r: [0, turn, 0] }, { g: rbox(0.31, 0.045, 0.14, 0.015), c: '#d8c9a6', p: at(face + 0.02, 0.18), r: [0, turn, 0] },
+    ] as Bit[] : [ // 1층은 문
+      { g: rbox(0.56, 0.72, 0.1, 0.04), c: '#d8c9a6', p: [0, 0.36, a - 0.03] }, { g: rbox(0.42, 0.63, 0.08, 0.03), c: (x: number) => wood.clone().multiplyScalar(0.72 + 0.2 * Math.abs(Math.sin(x * 26))), p: [0, 0.32, a + 0.005] },
+      { g: ball(10), c: brass, s: 0.028, p: [0.13, 0.32, a + 0.06] }, ...[0.17, 0.48].map((h): Bit => ({ g: rbox(0.4, 0.035, 0.02, 0.006), c: iron, p: [0, h, a + 0.05] })),
+    ] as Bit[]),
+  ];
+};
+const beamMat = new THREE.ShaderMaterial({
+  uniforms: { uA: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  vertexShader: `varying float vA; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0);
+    float edge = clamp(abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))), 0.0, 1.0);
+    vA = edge * edge * uv.y * uv.y; gl_Position = projectionMatrix * p; }`,
+  fragmentShader: 'uniform float uA; varying float vA; void main(){ gl_FragColor = vec4(vec3(1.0, 0.8, 0.42) * vA * uA, 1.0); }',
+});
+export const towerModel = (top: number) => {
+  const root = new THREE.Group();
+  root.add(solid(join([
+    { g: turned([[1.32, -0.7], [1.3, 0.08], [1.2, 0.15], [0, 0.16]], 0, Math.PI * 2, 32), c: (x, y, z) => C('#9b9488').multiplyScalar(0.78 + 0.2 * Math.abs(Math.sin(Math.floor(Math.atan2(x, z) * 3.2) * 5.1)) + 0.1 * y) },
+    ...[0, 1].map((i): Bit => ({ g: rbox(0.9 - i * 0.14, 0.12, 0.34, 0.03), c: '#aaa294', p: [0, 0.02 + i * 0.08, 1.42 - i * 0.16] })),
+  ]), cloth));
+  // 쌓는 동안: 벽돌 더미, 사다리, 물통, 모래
+  const work = solid(join([
+    ...Array.from({ length: 22 }, (_, i): Bit => {
+      const row = i < 10 ? 0 : i < 17 ? 1 : 2, n = i - [0, 10, 17][row];
+      return { g: rbox(0.22, 0.1, 0.12, 0.012), c: C(i % 3 ? '#b8503a' : '#e6d5ae').multiplyScalar(0.85 + (i % 4) * 0.06), p: [1.5 + (n % 5) * 0.03 + row * 0.03 + Math.floor(n / 5) * 0.25, 0.1 + row * 0.105, 0.35 + (n % 5) * 0.135], r: [0, (i % 5) * 0.05 - 0.1, 0] };
+    }),
+    ...[-0.17, 0.17].map((s): Bit => ({ g: cyl(0.024, 0.028, 1.9, 8), c: wood, p: [-0.95 + s, 0.88, 1.02], r: [-0.3, 0, 0] })),
+    ...Array.from({ length: 6 }, (_, i): Bit => ({ g: cyl(0.018, 0.018, 0.34, 8), c: wood, p: [-0.95, 0.22 + i * 0.27, 1.22 - i * 0.083], r: [0, 0, Math.PI / 2] })),
+    { g: turned([[0.0, 0.02], [0.15, 0.02], [0.18, 0.3], [0.155, 0.3], [0.14, 0.08]], 0, Math.PI * 2, 18), c: '#7a5230', p: [-1.45, 0, 0.75] }, { g: new THREE.TorusGeometry(0.175, 0.012, seg(6, 4), seg(20)), c: iron, p: [-1.45, 0.22, 0.75], r: [Math.PI / 2, 0, 0] },
+  ]), cloth);
+  root.add(work);
+  const floors = Array.from({ length: top }, (_, k) => floorBits(k)), starts = floors.reduce((s, f) => [...s, s[s.length - 1] + join(f).index!.count], [0]);
+  const all = join(floors.flat()), next = new THREE.BufferGeometry();
+  next.setIndex(all.index);
+  for (const [name, a] of Object.entries(all.attributes)) next.setAttribute(name, a);
+  const done = solid(all, cloth), rising = solid(next, cloth); // 다 쌓은 층들과 지금 올라오는 층
+  done.position.y = 0.15;
+  root.add(done, rising);
+  // 등불 방: 난간 두른 마루, 유리벽, 붉은 지붕
+  const head = new THREE.Group(), lamp = new THREE.Group();
+  head.add(solid(join([
+    { g: turned([[0.55, -0.12], [0.84, 0.04], [0.86, 0.1], [0, 0.11]], 0, Math.PI * 2, 30), c: '#d8c9a6' },
+    ...[0.24, 0.38].map((y): Bit => ({ g: new THREE.TorusGeometry(0.81, 0.014, seg(6, 4), seg(34)), c: iron, p: [0, y, 0], r: [Math.PI / 2, 0, 0] })),
+    ...Array.from({ length: 14 }, (_, i): Bit => ({ g: cyl(0.012, 0.012, 0.3, 6), c: iron, p: [Math.cos(i * 0.4488) * 0.81, 0.24, Math.sin(i * 0.4488) * 0.81] })),
+    ...Array.from({ length: 8 }, (_, i): Bit => ({ g: rbox(0.035, 0.7, 0.035, 0.008), c: iron, p: [Math.cos(i * 0.7854) * 0.47, 0.45, Math.sin(i * 0.7854) * 0.47], r: [0, -i * 0.7854, 0] })),
+    { g: turned([[0.5, 0.1], [0.5, 0.2], [0.44, 0.21]], 0, Math.PI * 2, 26), c: red }, { g: cyl(0.12, 0.17, 0.2, 14), c: brass, p: [0, 0.2, 0] },
+    { g: turned([[0.4, 0.8], [0.62, 0.79], [0.56, 0.9], [0.36, 1.08], [0.12, 1.2], [0, 1.22]], 0, Math.PI * 2, 28), c: (x, y, z) => red.clone().multiplyScalar(0.8 + 0.2 * Math.abs(Math.sin(Math.atan2(x, z) * 4)) + 0.2 * (y - 0.9)) },
+    { g: ball(14), c: brass, s: 0.075, p: [0, 1.28, 0] }, { g: cyl(0.01, 0.014, 0.4, 6), c: iron, p: [0, 1.5, 0] },
+  ]), cloth));
+  const pane = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.6, seg(24), 1, true).translate(0, 0.5, 0), std({ color: '#ffe9b8', emissive: '#ffb648', emissiveIntensity: 0.55, transparent: true, opacity: 0.5, roughness: 0.1, depthWrite: false }));
+  const bulb = new THREE.Mesh(ball(16), std({ color: '#fff3cf', emissive: '#ffcf6a', emissiveIntensity: 5 }));
+  bulb.scale.setScalar(0.15);
+  const L = 24, beam = new THREE.CylinderGeometry(0.16, 2.3, L, 24, 6, true).translate(0, -L / 2, 0).rotateX(-Math.PI / 2 + 0.03);
+  lamp.position.y = 0.5;
+  lamp.add(bulb, ...[0, Math.PI].map((a) => { const b = new THREE.Mesh(beam, beamMat); b.rotation.y = a; return b; }));
+  head.add(pane, lamp);
+  root.add(head);
+  // 카메라를 가리는지는 단순한 원기둥 하나로 본다(벽돌까지 재면 느리고, 도는 빛줄기에 걸리면 등대가 깜박인다)
+  root.traverse((o) => (o.raycast = () => {}));
+  const block = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.02, 1, 12).translate(0, 0.5, 0));
+  block.visible = false;
+  root.add(block);
+  let shown = -1;
+  // floors: 쌓은 층, seconds: 한 층이 올라오는 시간. 올라온 순간 참을 돌려준다
+  const update = (dt: number, now: number, seconds: number) => {
+    const was = shown;
+    shown = shown < 0 || shown > now ? now : Math.min(now, Math.max(now - 1, shown) + dt / seconds);
+    const whole = Math.floor(shown), part = shown - whole, up = 1 - (1 - part) ** 3;
+    all.setDrawRange(0, starts[whole]);
+    done.visible = whole > 0;
+    if ((rising.visible = part > 0)) {
+      next.setDrawRange(starts[whole], starts[whole + 1] - starts[whole]);
+      rising.scale.set(1, up, 1);
+      rising.position.y = 0.15 + whole * TALL * (1 - up);
+    }
+    work.visible = now < top;
+    head.visible = shown > 0;
+    head.position.y = 0.15 + (whole + up) * TALL;
+    head.scale.setScalar(Math.max(1, (wide(shown) + 0.12) / 0.84)); // 난간 마루가 늘 벽보다 넓게
+    block.scale.y = 0.2 + (shown > 0 ? shown * TALL + 1.2 : 0);
+    lamp.rotation.y += dt * 0.5;
+    beamMat.uniforms.uA.value = 0.12 + (0.5 * shown) / top;
+    return shown === now && was < now && was >= 0;
+  };
+  return { root, update, height: () => head.position.y };
 };

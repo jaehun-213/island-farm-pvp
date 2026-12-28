@@ -97,6 +97,19 @@
   "barnTake": "꺼내기",
   "barnTook": "창고에서 꺼냄",
   "barnEmpty": "창고가 비어 있어요",
+  "tower": "등대",
+  "floor": "층",
+  "floorUp": "층 쌓기",
+  "floorDone": "층 완성! 모든 작물이",
+  "faster": "빨리 자라요",
+  "allCrops": "모든 땅의 작물이",
+  "eachFloor": "한 층마다",
+  "towerPower": "등대의 힘",
+  "nextFloor": "다음 층",
+  "towerKeep": "층에 쓸 물건",
+  "towerFull": "등대를 다 쌓았어요",
+  "hintTower": "E: 쌓기 · 등대",
+  "hintTowerTop": "E: 보기 · 등대",
   "autoGot": "자동 수확기가 창고에 넣음",
   "hintRide": "E: 타기 · 트랙터",
   "hintOff": "E: 내리기",
@@ -342,7 +355,7 @@
   "goalGun": "주무기",
   "goalBuy": "장만하기",
   "goalFill": "채우기",
-  "goalReady": { "gun": "로비 대장간에서", "open": "탐험선에서", "expand": "가판대에서", "tractor": "상점에서", "harvester": "상점에서", "dig": "그 땅에서 시작", "digHere": "섬 오른쪽 구석에서" },
+  "goalReady": { "gun": "로비 대장간에서", "open": "탐험선에서", "expand": "가판대에서", "tractor": "상점에서", "harvester": "상점에서", "tower": "내 섬 등대에서", "dig": "그 땅에서 시작", "digHere": "섬 오른쪽 구석에서" },
   "landMax": "최고 단계",
   "now": "지금",
   "inBank": "은행 보관함",
@@ -471,6 +484,15 @@
       ],
       "next": "폭풍섬 씨앗을 심자. 번개를 먹고 자란 작물은 어디보다 비싸다.",
       "when": "폭풍섬에 피뢰침을 다 세우면"
+    },
+    "tower": {
+      "title": "돌아오는 불빛",
+      "text": [
+        "마지막 벽돌을 얹고 불을 켰다. 네 섬의 밀과 수박과 용과와 꽃이 든 등대가 먼바다를 훑는다.",
+        "수평선에서 작은 배 한 척이 이쪽으로 뱃머리를 돌린다. 이번에는 내가 스카프를 들고 부두로 나간다."
+      ],
+      "next": "등대가 비추는 동안 모든 섬의 작물이 30% 빨리 자란다.",
+      "when": "내 섬의 등대를 열 층까지 쌓으면"
     },
     "easy": {
       "title": "결투장 · 푸른 깃발",

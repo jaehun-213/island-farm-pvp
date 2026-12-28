@@ -17,7 +17,7 @@ import { type Drop, type Loot, alive as dropAlive, canEnter, dropOnDeath, mergeL
 import pvpCfg from '../../data/pvp.json';
 import C from '../../data/combat.json';
 import { type Block, type Dock, type PlaceId, arenaLayout, isArena, isFarm, lobbyLayout } from '../../shared/place';
-import { type LandId, canOpen, cropsOf, expandCost, fieldOf, digCost, isLand, isReady, landIds, needsOf, openLand, startDig } from '../../shared/lands';
+import { type LandId, canOpen, cropsOf, expandCost, fieldOf, digCost, isLand, isReady, landIds, type Need, needsOf, openLand, startDig } from '../../shared/lands';
 import landCfg from '../../data/lands.json';
 import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/story';
 import { dex, dexFrom, dexIds, fishTable, goldWidth, rollFish, waitSeconds } from '../../shared/fish';
@@ -42,7 +42,9 @@ import { createMotes, createPuffs, createSound } from './look/fx';
 import { type Armor, createPlayer, fishLength, fishModel, type Look } from './look/character';
 import { actionOf, actions, keyed, keyName, keyOf, type Keys, rebind } from '../../shared/keys';
 import { createHands } from './look/hands';
-import { barnModel, tractorModel } from './look/machines';
+import { barnModel, towerModel, tractorModel } from './look/machines';
+import { canRaise, canTower, pace, raiseTower, towerNeeds, towerTop } from '../../shared/tower';
+import towerCfg from '../../data/tower.json';
 import { autoHarvest, barnCap, barnCount, barnPrice, buyHarvester, buyTractor, canTractor, emptyBarn, growBarn, nextAuto, underTractor } from '../../shared/auto';
 import autoCfg from '../../data/auto.json';
 import musicCfg from '../../data/music.json';
@@ -170,7 +172,7 @@ const loadFarm = (): Farm => {
   }
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, barnUps: 0, orders: { slot: 0, done: [] }, skins: [], skin: null, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, barnUps: 0, tower: 0, orders: { slot: 0, done: [] }, skins: [], skin: null, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -589,7 +591,7 @@ const showCover = (fd: Field, now: number) => {
 };
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 const tileHint = (tile: NonNullable<Farm['tiles'][number]>, st: number, now: number) => {
-  const left = secondsLeft(tile, now);
+  const left = secondsLeft(tile, now, pace(farm));
   const name = `${ko.crops[tile.crop]} ${ko.stages[st]}`;
   return st === 2 ? `${name} · ${ko.hintHarvest}` : `${name} · ${clock(left)} ${ko.left} · ${ko.hintPlow}`;
 };
@@ -760,8 +762,9 @@ const nearStall = () => isFarm(place) && tileUnder() < 0 && Math.hypot(player.po
 const near = <T extends { x: number; z: number }>(list: T[], range: number) => list.find((d) => Math.hypot(player.position.x - d.x, player.position.z - d.z) < range);
 const nearDock = () => tileUnder() < 0 ? near(docks, places.range) : undefined; // 밭 위에서 E는 농사만 한다
 // 자동화 기계: 트랙터와 자동 수확기 창고. 걷는 땅 바로 바깥에 서 있다
-const tractor = tractorModel(), barn = barnModel();
-scene.add(tractor.root, barn.root);
+const tractor = tractorModel(), barn = barnModel(), tower = towerModel(towerTop);
+scene.add(tractor.root, barn.root, tower.root);
+let towerShow = 0; // 새 층이 올라오는 모습을 보여 주는 남은 초
 let riding = false, puffIn = 0;
 const park = (o: THREE.Object3D, [x, dx, z, dz]: number[]) => { // 걷는 땅 반쪽의 몇 배 + 몇 미터
   const h = n / 2, [px, pz] = [h * x + dx, h * z + dz];
@@ -773,6 +776,15 @@ const ride = (on: boolean) => {
   fishing = null;
   play(on ? 'ride' : 'stand');
   puffs.burst({ at: tractor.root.position, count: 24, color: '#cfc6b8', size: 0.2, speed: 0.9, up: 0.9, life: 0.9, gravity: 0.4, spread: 1.2 });
+};
+const buildTower = () => {
+  if (!raiseTower(farm)) return;
+  if (farm.tower === towerTop) did('tower'), (storyIn = towerCfg.show + 0.6); // 불이 켜지는 것을 다 본 뒤에 펼친다
+  openShop(false);
+  towerShow = towerCfg.show;
+  [message, messageLeft] = [`${farm.tower}${ko.floorDone} ${Math.round((1 - pace(farm)) * 100)}% ${ko.faster}`, towerCfg.show];
+  puffs.burst({ at: tower.root.position.clone().setY(tower.height()), count: 40, color: '#d9c9a4', size: 0.2, speed: 1.4, up: 0.8, life: 1.2, gravity: 1, spread: 1.4 });
+  save();
 };
 const takeBarn = () => {
   const got = emptyBarn(farm);
@@ -790,6 +802,15 @@ const autoStep = (dt: number, time: number, now: number, moving: boolean) => {
   tractor.root.visible = home && farm.tractor;
   barn.root.visible = home && farm.harvester !== null;
   if (barn.root.visible) park(barn.root, autoCfg.harvester.park), (barn.root.rotation.y = 0), barn.root.scale.setScalar(1 + autoCfg.barn.tall * Math.min(farm.barnUps, autoCfg.barn.tallest)), barn.update(dt, barnCount(farm) / barnCap(farm)); // 넓힐수록 창고도 커진다
+  tower.root.visible = here === 'home' && home && canTower(farm);
+  towerShow = Math.max(0, towerShow - dt);
+  if (tower.root.visible) {
+    park(tower.root, towerCfg.park);
+    if (tower.update(dt, farm.tower, towerCfg.rise)) {
+      puffs.burst({ at: tower.root.position.clone().setY(tower.height()), count: farm.tower === towerTop ? 90 : 36, color: '#ffe2a0', size: 0.12, speed: 1.6, up: 1.8, life: 1.1, gravity: 2.5, spread: 1.1 });
+      sound.harvest();
+    }
+  }
   if (!tractor.root.visible) return void (riding = false);
   if (!riding) {
     park(tractor.root, autoCfg.tractor.park);
@@ -854,7 +875,7 @@ shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
 // 창 하나를 상점·대장간·은행이 같이 쓴다
-type Win = 'shop' | 'smith' | 'enchant' | 'bank' | 'lands' | 'story' | 'log' | 'dex' | 'set' | 'bag' | 'skin';
+type Win = 'shop' | 'smith' | 'enchant' | 'bank' | 'lands' | 'tower' | 'story' | 'log' | 'dex' | 'set' | 'bag' | 'skin';
 let win: Win = 'shop';
 let relock = false; // 창을 열 때 마우스가 고정돼 있었으면 닫을 때 다시 고정한다
 // PC에서 가방은 열어 둔 채 걸어 다닌다. 시점과 공격은 멈추고, 결투도 멈추지 않는다(멈추면 멈춘 상대를 피해 다닐 수 있다)
@@ -1082,7 +1103,7 @@ const goLand = (id: LandId) => {
 const goalEl = document.getElementById('goal')!;
 // 다른 땅에서 다 자란 칸(지금 서 있는 땅은 눈에 보이니 뺀다). 결투장에서는 숨긴다
 const showRipe = (now: number) => {
-  const list = isArena(place) ? [] : landIds.filter((l) => l !== place).map((l) => [ko.places[l], (fieldOf(farm, l)?.tiles ?? []).filter((t) => stageOf(t, now) === 2).length] as const).filter(([, c]) => c);
+  const list = isArena(place) ? [] : landIds.filter((l) => l !== place).map((l) => [ko.places[l], (fieldOf(farm, l)?.tiles ?? []).filter((t) => stageOf(t, now, pace(farm)) === 2).length] as const).filter(([, c]) => c);
   setText('ripe', list.length ? `${ko.stages[2]}: ${list.map(([l, c]) => `${l} ${c}${ko.tiles}`).join(' · ')}` : '');
 };
 const showGoal = (now: number) => {
@@ -1096,15 +1117,15 @@ const showGoal = (now: number) => {
   const g = goalOf(farm, now);
   const what = !g ? '' : g.kind === 'give' ? `${ko.places[g.land]} ${ko.goalFor} ${names[g.id!]}` : g.kind === 'dig' ? `${ko.places[g.land]} ${ko.dig[g.land as 'desert']}`
     : g.kind === 'clear' ? ko.clearing[g.land as 'desert'] : g.kind === 'flower' ? `${ko.crops.iceflower} ${ko.goalFlower}`
-    : g.kind === 'gun' ? `${ko.goalFirst} ${ko.goalGun}` : g.kind === 'dex' ? `${ko.dex} ${ko.goalFill}` : g.kind === 'tractor' || g.kind === 'harvester' ? `${ko[g.kind]} ${ko.goalBuy}`
+    : g.kind === 'gun' ? `${ko.goalFirst} ${ko.goalGun}` : g.kind === 'tower' ? `${ko.tower} ${g.stage}${ko.floor}${g.id ? ` · ${names[g.id]}` : ''}` : g.kind === 'dex' ? `${ko.dex} ${ko.goalFill}` : g.kind === 'tractor' || g.kind === 'harvester' ? `${ko[g.kind]} ${ko.goalBuy}`
     : g.kind === 'open' ? `${ko.places[g.land]} ${ko.goalOpen}` : `${ko.places[g.land]} ${ko.goalExpand} ${g.stage}${ko.goalStage}`;
   const count = !g || g.kind === 'clear' || g.kind === 'flower' ? '' : g.have >= g.n ? ` · ${ko.goalReady[g.kind === 'dig' && g.land === place ? 'digHere' : g.kind as 'open']}`
-    : ` ${g.have.toLocaleString()}/${g.n.toLocaleString()}${g.kind === 'give' ? ko.count : g.kind === 'dex' ? '' : ko.won}`;
+    : ` ${g.have.toLocaleString()}/${g.n.toLocaleString()}${g.kind === 'give' || (g.kind === 'tower' && g.id) ? ko.count : g.kind === 'dex' ? '' : ko.won}`;
   const left = trialLeft();
   setText('goal', left ? `${ko.onlyShards} ${clock(left)}` : what && `${ko.goal}: ${what}${count}`);
   goalEl.style.setProperty('--p', `${g ? Math.min(100, Math.floor((g.have / g.n) * 100)) : 0}%`);
 };
-const needText = (id: LandId) => needsOf(farm, id).map((q) => {
+const needText = (needs: Need[]) => needs.map((q) => {
   const ok = q.have >= q.n ? '✓' : '✕';
   return (q.kind === 'land' ? `${ok} ${ko.places[q.id as LandId]} ${ko.landNeed} ${q.n}${ko.rodLevel}`
     : q.kind === 'give' ? `${ok} ${names[q.id]} ${q.n}${ko.count} (${ko.now} ${q.have}${ko.count}${farm.storage.goods[q.id] ? `, ${ko.inBank} ${farm.storage.goods[q.id]}${ko.count}` : ''})`
@@ -1115,14 +1136,22 @@ const renderLands = () => {
   const now = Date.now();
   const open = landIds.filter((id) => fieldOf(farm, id)).map((id) => {
     const fd = fieldOf(farm, id)!, wait = isReady(fd, now) ? '' : fd.readyAt === null ? ` · ${ko.dig[id as 'desert']} ${ko.before}` : ` · ${ko.clearing[id as 'desert']} ${clock(Math.ceil((fd.readyAt! - now) / 1000))}`;
-    const ripe = wait ? '' : `\n${ko.stages[2]} ${fd.tiles.filter((t) => stageOf(t, now) === 2).length}/${fd.tiles.length}${ko.tiles}`;
+    const ripe = wait ? '' : `\n${ko.stages[2]} ${fd.tiles.filter((t) => stageOf(t, now, pace(farm)) === 2).length}/${fd.tiles.length}${ko.tiles}`;
     return card(id, row(`${ko.places[id]}${wait}${ripe}`, id === place ? ko.here : ko.go, id !== place, () => goLand(id)));
   });
   const fresh = landIds.filter((id) => !fieldOf(farm, id)).map((id) =>
-    card(id, row(`${ko.places[id]} · ${ko.landsAbout[id]}\n${needText(id)}\n${ko.digLater} ${ko.dig[id as 'desert']} ${won(digCost(id))}`, ko.open, canOpen(farm, id), () => {
+    card(id, row(`${ko.places[id]} · ${ko.landsAbout[id]}\n${needText(needsOf(farm, id))}\n${ko.digLater} ${ko.dig[id as 'desert']} ${won(digCost(id))}`, ko.open, canOpen(farm, id), () => {
       if (openLand(farm, id)) [message, messageLeft] = [`${ko.places[id]} ${ko.opened}`, 3];
     })));
   frame(`${ko.lands} · ${ko.money} ${won(farm.money)}`, [ko.landsOpen, open], [ko.landsNew, fresh]);
+};
+// 등대: 다음 층에 낼 것과 지금의 힘
+const renderTower = () => {
+  const power = (floors: number) => `${Math.round((1 - pace(farm, floors)) * 100)}%`, top = farm.tower === towerTop;
+  frame(`${ko.tower} ${farm.tower}/${towerTop}${ko.floor} · ${ko.money} ${won(farm.money)}`,
+    [ko.towerPower, [pic('tower', el('div', el('span', farm.tower ? `${ko.allCrops} ${power(farm.tower)} ${ko.faster}\n${top ? ko.towerFull : `${ko.nextFloor} ${power(farm.tower + 1)}`}` : `${ko.eachFloor} ${ko.allCrops} ${power(1)} ${ko.faster}`)))]],
+    [ko.nextFloor, top ? [] : [row(needText(towerNeeds(farm)), `${farm.tower + 1}${ko.floorUp}`, canRaise(farm), buildTower)]], 'tower');
+  shopEl.querySelector('.tower section div')!.classList.add('row');
 };
 // 항해일지: 어떤 일을 처음 하면 한 쪽이 펼쳐진다(shared/story.ts). 끄면 일지에만 쌓인다
 const STORY_KEY = 'island-story'; // 'off'면 저절로 펼치지 않는다
@@ -1315,10 +1344,11 @@ const pressSite = () => {
   play('plow');
   puffs.burst({ at: site.position, count: 50, color: here === 'desert' ? '#d8a765' : here === 'polar' ? '#eef7ff' : '#7a6a62', size: 0.12, speed: 1.4, up: 2.4, life: 0.9, gravity: 5, spread: 0.6 });
 };
-// 아직 안 연 땅에 내야 하는 물건이면 팔기 전에 알려 준다
+// 아직 안 연 땅이나 등대의 다음 층에 내야 하는 물건이면 팔기 전에 알려 준다
 const keepFor = (id: string) => {
   const land = landIds.find((l) => !fieldOf(farm, l) && needsOf(farm, l).some((q) => q.kind === 'give' && q.id === id));
-  return land ? `\n${ko.places[land]} ${ko.keep}` : '';
+  if (land) return `\n${ko.places[land]} ${ko.keep}`;
+  return canTower(farm) && towerNeeds(farm).some((q) => q.id === id) ? `\n${ko.tower} ${farm.tower + 1}${ko.towerKeep}` : '';
 };
 // 자동화: 화산섬을 연 뒤부터 가게에 나온다(그 전에는 너무 먼 값이라 보여 주지 않는다)
 const autoRows = () => {
@@ -1336,6 +1366,7 @@ const renderShop = () => {
   if (win === 'smith') return renderSmith();
   if (win === 'bank') return renderBank();
   if (win === 'lands') return renderLands();
+  if (win === 'tower') return renderTower();
   if (win === 'log') return renderLog();
   if (win === 'dex') return renderDex();
   if (win === 'set') return renderSet();
@@ -1361,7 +1392,7 @@ const renderShop = () => {
   const cols = el('div',
     el('section', el('h4', ko.sell), ...(goods.length ? goods : [empty]), el('h4', `${ko.orders} · ${Math.ceil(nextOrders(Date.now()) / 60e3)}${ko.ordersNew}`), ...orders.filter((o) => !o.ok).map((o) => o.div)),
     el('section', el('h4', ko.buy),
-      ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} ${won(crops[c].seedPrice)}\n${crops[c].growSeconds / 60}${ko.each} ${won(crops[c].sellPrice)} · ${farm.seeds[c] ?? 0}${ko.have}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
+      ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} ${won(crops[c].seedPrice)}\n${+((crops[c].growSeconds * pace(farm)) / 60).toFixed(1)}${ko.each} ${won(crops[c].sellPrice)} · ${farm.seeds[c] ?? 0}${ko.have}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
         [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)]))), // 한 번 넓힌 만큼 한꺼번에
       pic('rod', next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}${next.goldMul > 1 ? ` · ${ko.rodGold} ${next.goldMul}${ko.times}` : ''}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
         : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0)),
@@ -1453,6 +1484,7 @@ const press = (code: string) => {
   if (code === 'KeyE' && nearSite()) return pressSite();
   if (code === 'KeyE' && nearMachine(tractor.root, autoCfg.tractor.range)) return ride(true);
   if (code === 'KeyE' && nearMachine(barn.root, autoCfg.harvester.range)) return takeBarn();
+  if (code === 'KeyE' && nearMachine(tower.root, towerCfg.range)) return openShop(true, 'tower');
   if (code === 'KeyF') return pressFish();
   const i = tileUnder();
   const digit = cropIds[+code.replace('Digit', '') - 1];
@@ -1826,7 +1858,7 @@ canvas.addEventListener('wheel', (e) => {
 // (카메라를 당기거나 들면 결투 중 시점이 흔들리고, 큰 건물 앞에서는 지붕이나 머리만 보인다)
 let ruinList: THREE.Object3D[] = [];
 const findBoxes = () => {
-  ruinList = isFarm(place) ? [stall, ...blockers] : blockers;
+  ruinList = isFarm(place) ? [stall, tower.root, ...blockers] : blockers;
 };
 // 비쳐 보이게 하는 재질은 처음 가릴 때 물체마다 하나씩 만든다
 const seeThru = (o: THREE.Mesh, hides: boolean, dt: number, to: number) => {
@@ -2117,7 +2149,7 @@ renderer.setAnimationLoop((t) => {
   // 1인칭: 낚시·자랑·배·쓰러짐·땅 넓히기는 몸이 보여야 해서 잠깐 뒤에서 본다
   const [wasInside, wasPeek] = [inside, peek];
   peek = zoom && !options[viewKey()];
-  inside = (options[viewKey()] || peek) && !titleK && !fishing && proud <= 0 && !voyage && !growing && !riding && me.alive;
+  inside = (options[viewKey()] || peek) && !titleK && !fishing && proud <= 0 && !voyage && !growing && !riding && !towerShow && me.alive;
   const attack = fighting && free && (keys.has('Mouse0') || keys.has('Attack') || fireLeft > 0);
   fireLeft -= real;
   if (input.x || input.z) fishing = null, proud = 0;
@@ -2267,7 +2299,7 @@ renderer.setAnimationLoop((t) => {
       // 면은 앞쪽에서만 맞으므로, 지붕 밑에 서 있을 때를 위해 양쪽에서 본다
       for (const inward of [true, false]) {
         caster.set(inward ? from : to, inward ? toMe : back.copy(toMe).negate());
-        for (const r of ruinList) if (!hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
+        for (const r of ruinList) if (r.visible && !hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
       }
     }
     for (const r of ruinList) r.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, hides.has(r) && !inside, dt, cfg.camera.ghost); });
@@ -2291,6 +2323,11 @@ renderer.setAnimationLoop((t) => {
     camera.position.lerp(back, show);
     camera.lookAt(hitAt.copy(pivot).multiplyScalar(1 - show));
   } else camera.lookAt(pivot);
+  if (towerShow) { // 등대 꼭대기까지 한눈에 들어오게 섬 가운데 쪽으로 물러나 올려다본다
+    const [away, back, lift] = towerCfg.view, t = tower.root.position, high = tower.height(), k = THREE.MathUtils.smoothstep(Math.min(towerShow, towerCfg.show - towerShow), 0, 0.7);
+    camera.position.lerp(from.set(t.x * 0.5, 1.4 + high * lift, t.z + away + high * back), k);
+    camera.lookAt(hitAt.copy(pivot).lerp(from.copy(t).setY(high / 2 + 0.8), k));
+  }
   titleK = Math.max(0, titleK - (title ? 0 : real / cfg.title.seconds));
   if (titleK) {
     const T = cfg.title, a = T.yaw + Math.sin(time * T.sway) * T.swing, r = n * T.near + T.far;
@@ -2332,7 +2369,7 @@ renderer.setAnimationLoop((t) => {
   const grown = isReady(fd, now); // 개간 중에는 덮개 아래라 작물이 안 보인다
   let redraw = false;
   cropModels.forEach((c, i) => { // 밭이 더 작은 섬으로 오면 남는 자리의 작물도 지운다
-    const tile = (grown && fd.tiles[i]) || null, stage = stageOf(tile, now);
+    const tile = (grown && fd.tiles[i]) || null, stage = stageOf(tile, now, pace(farm));
     const key = tile ? `${tile.crop}${stage}` : '';
     if (c.key === key) return;
     c.pop = c.key ? 0 : 1;
@@ -2388,7 +2425,7 @@ renderer.setAnimationLoop((t) => {
   messageLeft -= dt;
 
   const i = tileUnder();
-  const st = stageOf(fd.tiles[i], now), clearing = !isReady(fd, now);
+  const st = stageOf(fd.tiles[i], now, pace(farm)), clearing = !isReady(fd, now);
   const pack = fight.me.alive && fight.dropNear(places.range); // 꾸러미 위에서는 줍기 안내가 먼저
   const around = voyage && !voyage.fast ? ko.hintFast : voyage || !fight.me.alive ? ''
     : riding ? ko.hintOff
@@ -2399,6 +2436,7 @@ renderer.setAnimationLoop((t) => {
     : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
     : nearMachine(tractor.root, autoCfg.tractor.range) ? ko.hintRide
     : nearMachine(barn.root, autoCfg.harvester.range) ? `${ko.hintBarn} ${barnCount(farm)}/${barnCap(farm)}${ko.count}`
+    : nearMachine(tower.root, towerCfg.range) ? `${farm.tower < towerTop ? ko.hintTower : ko.hintTowerTop} ${farm.tower}/${towerTop}${ko.floor}`
     : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
     : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
