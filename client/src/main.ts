@@ -43,7 +43,7 @@ import { type Armor, createPlayer, fishLength, fishModel, type Look } from './lo
 import { actionOf, actions, keyed, keyName, keyOf, type Keys, rebind } from '../../shared/keys';
 import { createHands } from './look/hands';
 import { barnModel, tractorModel } from './look/machines';
-import { autoHarvest, barnCount, buyHarvester, buyTractor, canTractor, emptyBarn, nextAuto, underTractor } from '../../shared/auto';
+import { autoHarvest, barnCap, barnCount, barnPrice, buyHarvester, buyTractor, canTractor, emptyBarn, growBarn, nextAuto, underTractor } from '../../shared/auto';
 import autoCfg from '../../data/auto.json';
 import { createKeepers } from './look/keepers';
 import { createCritters, createLeaper } from './look/critters';
@@ -169,7 +169,7 @@ const loadFarm = (): Farm => {
   }
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, orders: { slot: 0, done: [] }, skins: [], skin: null, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, barnUps: 0, orders: { slot: 0, done: [] }, skins: [], skin: null, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -784,7 +784,7 @@ const autoStep = (dt: number, time: number, now: number, moving: boolean) => {
   const home = isFarm(place) && alive;
   tractor.root.visible = home && farm.tractor;
   barn.root.visible = home && farm.harvester !== null;
-  if (barn.root.visible) park(barn.root, autoCfg.harvester.park), (barn.root.rotation.y = 0), barn.update(dt, barnCount(farm) / autoCfg.harvester.cap);
+  if (barn.root.visible) park(barn.root, autoCfg.harvester.park), (barn.root.rotation.y = 0), barn.root.scale.setScalar(1 + autoCfg.barn.tall * Math.min(farm.barnUps, autoCfg.barn.tallest)), barn.update(dt, barnCount(farm) / barnCap(farm)); // 넓힐수록 창고도 커진다
   if (!tractor.root.visible) return void (riding = false);
   if (!riding) {
     park(tractor.root, autoCfg.tractor.park);
@@ -1321,8 +1321,9 @@ const autoRows = () => {
   return [
     pic('tractor', farm.tractor ? row(`${ko.tractor}\n${ko.tractorOwned}`, ko.owned, false, () => 0)
       : row(`${ko.tractor} ${won(T.price)}\n${canTractor(farm) ? ko.tractorWhat : ko.tractorNeed}`, ko.buy, canTractor(farm) && farm.money >= T.price, () => buyTractor(farm))),
-    pic('barn', farm.harvester !== null ? row(`${ko.barn} ${barnCount(farm)}/${H.cap}${ko.count}\n${barnCount(farm) >= H.cap ? ko.barnFull : `${ko.barnNext} ${clock(Math.ceil(nextAuto(farm, now) / 1000))}`}`, ko.barnTake, barnCount(farm) > 0, () => emptyBarn(farm))
+    pic('barn', farm.harvester !== null ? row(`${ko.barn} ${barnCount(farm)}/${barnCap(farm)}${ko.count}\n${barnCount(farm) >= barnCap(farm) ? ko.barnFull : `${ko.barnNext} ${clock(Math.ceil(nextAuto(farm, now) / 1000))}`}`, ko.barnTake, barnCount(farm) > 0, () => emptyBarn(farm))
       : row(`${ko.harvester} ${won(H.price)}\n${ko.harvesterWhat}`, ko.buy, farm.money >= H.price, () => buyHarvester(farm, now))),
+    ...(farm.harvester !== null ? [pic('barn', row(`${ko.barnUp} ${won(barnPrice(farm))}\n${barnCap(farm).toLocaleString()} → ${(barnCap(farm) * autoCfg.barn.times).toLocaleString()}${ko.count}`, ko.buy, farm.money >= barnPrice(farm), () => growBarn(farm)))] : []),
   ];
 };
 const renderShop = () => {
@@ -2391,7 +2392,7 @@ renderer.setAnimationLoop((t) => {
     : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
     : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
     : nearMachine(tractor.root, autoCfg.tractor.range) ? ko.hintRide
-    : nearMachine(barn.root, autoCfg.harvester.range) ? `${ko.hintBarn} ${barnCount(farm)}/${autoCfg.harvester.cap}${ko.count}`
+    : nearMachine(barn.root, autoCfg.harvester.range) ? `${ko.hintBarn} ${barnCount(farm)}/${barnCap(farm)}${ko.count}`
     : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
     : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
     : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))

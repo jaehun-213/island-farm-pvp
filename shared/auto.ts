@@ -26,20 +26,29 @@ export const underTractor = (coords: number[][], x: number, z: number, face: num
 };
 
 export const barnCount = (f: Farm) => Object.values(f.barn).reduce((a, b) => a + b, 0);
+// 창고 넓히기: 살 때마다 들어가는 개수와 다음 값이 두 배가 되고, 끝이 없다
+export const barnCap = (f: Farm) => cfg.harvester.cap * cfg.barn.times ** f.barnUps;
+export const barnPrice = (f: Farm) => cfg.barn.price * cfg.barn.times ** f.barnUps;
+export function growBarn(f: Farm) {
+  if (f.harvester === null || f.money < barnPrice(f)) return false;
+  f.money -= barnPrice(f);
+  f.barnUps++;
+  return true;
+}
 const every = cfg.harvester.minutes * 60e3;
 export const nextAuto = (f: Farm, now: number) => (f.harvester === null ? 0 : Math.max(0, f.harvester + every - now));
 // 지난 60분 횟수만큼 거둔다(접속하지 않은 동안도). 창고가 차면 멈추고 작물은 밭에 남는다. 이번에 넣은 개수를 돌려준다
 export function autoHarvest(f: Farm, now: number) {
   if (f.harvester === null) return 0;
-  const from = barnCount(f), times = Math.floor((now - f.harvester) / every);
+  const from = barnCount(f), cap = barnCap(f), times = Math.floor((now - f.harvester) / every);
   let n = from;
-  for (let k = 1; k <= times && n < cfg.harvester.cap; k++) {
+  for (let k = 1; k <= times && n < cap; k++) {
     const at = f.harvester + k * every;
     for (const id of landIds) {
       const fd = fieldOf(f, id);
       if (!isReady(fd, at)) continue;
       for (const t of fd!.tiles) {
-        if (n >= cfg.harvester.cap) break;
+        if (n >= cap) break;
         if (!t || stageOf(t, at) !== 2) continue;
         f.barn[t.crop] = (f.barn[t.crop] ?? 0) + 1;
         t.plantedAt = at;
