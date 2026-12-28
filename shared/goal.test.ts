@@ -6,6 +6,7 @@ import { dexIds } from './fish';
 import { goalOf } from './goal';
 import { buyItem } from './items';
 import { landIds, openLand, startDig } from './lands';
+import { raiseTower, towerTop } from './tower';
 
 test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝까지 이어지고, 시킨 대로 하면 반드시 다음으로 넘어간다', () => {
   const f = newFarm(0);
@@ -13,13 +14,14 @@ test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝�
   expect(goalOf(f, 0)).toMatchObject({ kind: 'expand', land: 'home', stage: 1, n: 500, have: 100 });
   let now = 0;
   const seen: string[] = [];
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 140; i++) {
     const g = goalOf(f, now)!;
     if (g.kind === 'dex') break;
     seen.push(`${g.land}:${g.kind}`);
     if (g.kind === 'flower') f.story.deeds.push('iceflower');
     else if (g.kind === 'tractor') f.money = g.n, buyTractor(f);
     else if (g.kind === 'harvester') f.money = g.n, buyHarvester(f, now);
+    else if (g.kind === 'tower') g.id ? (f.inventory[g.id] = g.n) : ((f.money = g.n), expect(raiseTower(f)).toBe(true));
     else if (g.kind === 'give') f.inventory[g.id!] = g.n;
     else if (g.kind === 'clear') now += L[g.land as 'desert'].openSeconds * 1000;
     else {
@@ -32,8 +34,8 @@ test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝�
   expect(new Set(seen.map((s) => s.split(':')[0])).size).toBe(landIds.length);
   expect(seen.filter((s) => s === 'home:expand')).toHaveLength(3);
   expect(seen).toContain('volcano:give');
-  // 남극 다음에는 빙하꽃, 트랙터, 자동 수확기를 거쳐 폭풍섬으로 간다
-  expect(seen.slice(seen.indexOf('polar:flower'))).toEqual(['polar:flower', 'polar:tractor', 'polar:harvester', 'storm:give', 'storm:open', 'storm:dig', 'storm:clear', ...Array(3).fill('storm:expand')]);
+  // 남극 다음에는 빙하꽃, 트랙터, 자동 수확기, 등대 첫 층(작물 4가지와 돈)을 거쳐 폭풍섬으로 가고, 그 뒤에 등대를 마저 쌓는다
+  expect(seen.slice(seen.indexOf('polar:flower'))).toEqual(['polar:flower', 'polar:tractor', 'polar:harvester', ...Array(5).fill('home:tower'), 'storm:give', 'storm:open', 'storm:dig', 'storm:clear', ...Array(3).fill('storm:expand'), ...Array(5 * (towerTop - 1)).fill('home:tower')]);
   f.caught = { goldfish: 1, carp: 3 };
   expect(goalOf(f, now)).toMatchObject({ kind: 'dex', n: dexIds.length, have: 2 });
   for (const id of dexIds) f.caught[id] = 1;

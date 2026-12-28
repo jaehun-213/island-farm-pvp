@@ -13,6 +13,7 @@
   { "id": "end", "when": "deed:iceflower" },
   { "id": "storm", "when": "place:storm" },
   { "id": "stormDone", "when": "ready:storm" },
+  { "id": "tower", "when": "deed:tower" },
   { "id": "easy", "when": "place:easy" },
   { "id": "kill", "when": "deed:kill" },
   { "id": "down", "when": "deed:down" },

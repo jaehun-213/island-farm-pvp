@@ -3,6 +3,7 @@ import crops from '../data/crops.json';
 import farm from '../data/farm.json';
 import { type LandId, expandCost, fieldOf, isReady, land, landIds } from './lands';
 import { newRecord, type Record as PvpRecord } from './pvp';
+import { pace } from './tower';
 
 export type CropId = keyof typeof crops;
 export type Tile = { crop: CropId; plantedAt: number } | null;
@@ -18,6 +19,7 @@ export type Farm = {
   story: { seen: string[]; deeds: string[] }; // 읽은 일지, 해 본 일(shared/story.ts)
   caught: Record<string, number>; // 물고기 도감: 여태 낚은 마릿수
   tractor: boolean; harvester: number | null; barn: Record<string, number>; barnUps: number; // 트랙터, 자동 수확기가 마지막으로 돈 시각, 창고와 창고를 넓힌 횟수(shared/auto.ts)
+  tower: number; // 등대를 쌓은 층(shared/tower.ts)
   orders: { slot: number; done: string[] }; // 이번 시간에 건넨 주문(shared/orders.ts)
   skins: SkinId[]; skin: SkinId | null; // 가진 스킨, 입은 스킨(shared/skins.ts)
 };
@@ -37,6 +39,7 @@ export const newFarm = (now: number): Farm => ({
   harvester: null,
   barn: {},
   barnUps: 0,
+  tower: 0,
   orders: { slot: 0, done: [] },
   skins: [],
   skin: null,
@@ -60,16 +63,16 @@ export function fixClock(f: Farm, now: number) {
   return f;
 }
 
-// 0 새싹, 1 자라는 중(절반 지남), 2 다 자람
-export function stageOf(tile: Tile, now: number) {
+// 0 새싹, 1 자라는 중(절반 지남), 2 다 자람. quick: 등대가 줄여 준 자라는 시간의 배율(tower.ts pace)
+export function stageOf(tile: Tile, now: number, quick = 1) {
   if (!tile) return -1;
-  const t = (now - tile.plantedAt) / 1000 / crops[tile.crop].growSeconds;
+  const t = (now - tile.plantedAt) / 1000 / (crops[tile.crop].growSeconds * quick);
   return t >= 1 ? 2 : t >= 0.5 ? 1 : 0;
 }
 
 // 다 자랄 때까지 남은 초(다 자랐거나 빈 칸이면 0)
-export const secondsLeft = (tile: Tile, now: number) =>
-  tile ? Math.max(0, Math.ceil(crops[tile.crop].growSeconds - (now - tile.plantedAt) / 1000)) : 0;
+export const secondsLeft = (tile: Tile, now: number, quick = 1) =>
+  tile ? Math.max(0, Math.ceil(crops[tile.crop].growSeconds * quick - (now - tile.plantedAt) / 1000)) : 0;
 
 // 빈 칸에만 심고, 상점에서 산 씨앗 1개를 쓴다. 작물은 그 땅의 것만, 개간이 끝난 밭에만
 export function plant(f: Farm, i: number, crop: CropId, now: number, at: LandId = 'home') {
@@ -84,7 +87,7 @@ export function plant(f: Farm, i: number, crop: CropId, now: number, at: LandId 
 // r: 0 이상 1 미만 난수. 스킨 덕에 하나 더 나오면 2를 돌려준다
 export function harvest(f: Farm, i: number, now: number, at: LandId = 'home', r = 1) {
   const tile = fieldOf(f, at)?.tiles[i] ?? null;
-  if (stageOf(tile, now) !== 2) return 0;
+  if (stageOf(tile, now, pace(f)) !== 2) return 0;
   const n = r < perk(f, 'harvest', at) ? 2 : 1;
   f.inventory[tile!.crop] = (f.inventory[tile!.crop] ?? 0) + n;
   tile!.plantedAt = now;

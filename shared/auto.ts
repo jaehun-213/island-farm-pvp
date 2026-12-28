@@ -1,6 +1,7 @@
 import cfg from '../data/auto.json';
 import { type CropId, type Farm, stageOf } from './farm';
 import { fieldOf, isReady, type LandId, landIds } from './lands';
+import { pace } from './tower';
 
 // 자동화(명세 7단계): 트랙터는 타고 지나간 줄을, 자동 수확기는 60분마다 모든 땅의 다 자란 작물을 거둔다
 export const canTractor = (f: Farm) => !!fieldOf(f, cfg.tractor.land as LandId);
@@ -49,7 +50,7 @@ export function autoHarvest(f: Farm, now: number) {
       if (!isReady(fd, at)) continue;
       for (const t of fd!.tiles) {
         if (n >= cap) break;
-        if (!t || stageOf(t, at) !== 2) continue;
+        if (!t || stageOf(t, at, pace(f)) !== 2) continue;
         f.barn[t.crop] = (f.barn[t.crop] ?? 0) + 1;
         t.plantedAt = at;
         n++;
