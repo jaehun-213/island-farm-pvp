@@ -699,18 +699,6 @@ const castSpot = () => {
   }
   return at.setY(cfg.waterLevel);
 };
-// 시험용(사용자 요청, 2026-12-27): 설정 맨 아래 버전 글자를 다섯 번 누르면 이 기기에서만 10분 동안 인챈트 조각만 낚인다. 정한 날이 지나면 켜지지 않는다
-const TRIAL_KEY = 'island-shards';
-let trialEnd = 0, trialTaps = 0;
-try { trialEnd = Number(localStorage.getItem(TRIAL_KEY)) || 0; } catch {}
-const trialLeft = () => { const ms = trialEnd - Date.now(); return ms > 0 && ms <= fishCfg.trial.minutes * 60_000 ? Math.ceil(ms / 1000) : 0; };
-const tapTrial = () => {
-  if (Date.now() >= Date.parse(fishCfg.trial.until) || trialLeft() || ++trialTaps < fishCfg.trial.taps) return;
-  trialTaps = 0;
-  trialEnd = Date.now() + fishCfg.trial.minutes * 60_000;
-  try { localStorage.setItem(TRIAL_KEY, String(trialEnd)); } catch {}
-  renderShop();
-};
 const pressFish = () => {
   if (!fishing) {
     const spot = castSpot();
@@ -720,7 +708,7 @@ const pressFish = () => {
     bobber.position.copy(spot);
     seaYaw = Math.atan2(-x, -z) + cfg.camera.seaAngle;
     shadeK = 0;
-    fishing = { id: trialLeft() ? 'shard' : rollFish(Math.random(), farm.rod, place, perk(farm, 'rare', place)), wait: waitSeconds(Math.random(), farm.rod) * (1 - perk(farm, 'wait', place)) };
+    fishing = { id: rollFish(Math.random(), farm.rod, place, perk(farm, 'rare', place)), wait: waitSeconds(Math.random(), farm.rod) * (1 - perk(farm, 'wait', place)) };
     const [r, g, b] = fishCfg.rods[farm.rod].tint; // 좋은 낚싯대는 색이 다르다
     rodLook.color.setRGB(r, g, b);
     sound.cast();
@@ -833,36 +821,42 @@ const nearDoor = () => near(doors, places.doorRange);
 // 로비 건물 문 앞에서 E
 const useDoor = (id: string) => openShop(true, id as Win);
 const won = (n: number) => `${n.toLocaleString()}${ko.won}`;
-type Act = [button: string, ok: boolean, act: () => unknown];
-const row = (label: string, button: string, ok: boolean, act: () => unknown, ...more: Act[]) => {
-  const div = document.createElement('div');
+// 창의 단추 하나. 이름 대신 값(숫자)을 주면 동전과 값을 적는다. 이름이 비면 단추를 두지 않는다
+type Act = [button: string | number, ok: boolean, act: () => unknown, kind?: string];
+const button = ([name, can, run, kind = '']: Act, verb: string = ko.buy) => {
+  const b = document.createElement('button');
+  if (typeof name === 'number') b.append(price(name)), b.setAttribute('aria-label', `${verb} ${won(name)}`);
+  else b.textContent = name;
+  b.className = kind;
+  b.disabled = !can;
+  b.onclick = () => {
+    run();
+    sound.coin();
+    save();
+    renderShop();
+  };
+  return b;
+};
+// 글의 첫 줄은 이름, 다음 줄부터는 작은 설명
+const lines = (label: string) => { const [name, ...rest] = label.split('\n'); return [el('b', name), ...rest.map((t) => el('small', t))]; };
+const row = (label: string, ...first: Act | [Act[0], Act[1], Act[2], ...Act[]]) => {
+  const [name, ok, act, ...more] = first as [Act[0], Act[1], Act[2], ...Act[]], div = el('div', el('span', ...lines(label)));
   div.className = 'row';
-  const text = document.createElement('span');
-  text.textContent = label;
-  div.append(text);
-  for (const [name, can, run] of [[button, ok, act] as Act, ...more]) {
-    const b = document.createElement('button');
-    b.textContent = name;
-    b.disabled = !can;
-    b.onclick = () => {
-      run();
-      sound.coin();
-      save();
-      renderShop();
-    };
-    div.append(b);
-  }
+  div.append(...[[name, ok, act] as Act, ...more].filter((a) => a[0] !== '').map((a) => button(a)));
   return div;
 };
 const bagEl = document.getElementById('bag')!, moneyEl = document.getElementById('money')!;
 let moneyShown = farm.money;
 let bagShown = '';
 const icon = (id: string) => `<svg viewBox="0 0 32 32" aria-hidden="true">${itemIcon[id]}</svg>`;
-// 작물·물고기 줄은 앞에 그림을 붙인다
+// 줄 앞의 그림: 작물·물고기·갑옷·기계는 게임 속 모습(tools/item-pictures.mjs), 나머지는 아이콘
+const photo = (src: string, name = '') => Object.assign(document.createElement('img'), { src, alt: '', draggable: false, decoding: 'sync', className: name });
 const pic = (id: string, div: HTMLElement) => {
-  div.insertAdjacentHTML('afterbegin', icon(id));
+  if (id in names || /^(tractor|barn|tower|armor[123])$/.test(id)) div.prepend(photo(`./items/${id}.webp`, 'item'));
+  else div.insertAdjacentHTML('afterbegin', icon(id));
   return div;
 };
+const price = (n: number) => { const s = pic('coin', el('span', n.toLocaleString())); s.className = 'price'; return s; };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, ...inside: (Node | string)[]) => {
   const e = document.createElement(tag);
   e.append(...inside);
@@ -883,6 +877,7 @@ const strolling = () => !shopEl.hidden && win === 'bag' && !isTouch;
 const openShop = (open: boolean, kind: Win = win) => {
   win = kind;
   asking = '';
+  if (shopEl.hidden) shownWin = '';
   if (open) relock = locked() || (!shopEl.hidden && relock);
   shopEl.hidden = !open;
   document.body.classList.toggle('shopping', open);
@@ -894,18 +889,55 @@ const openShop = (open: boolean, kind: Win = win) => {
     renderShop();
   } else if (relock) canvas.requestPointerLock()?.catch?.(() => {});
 };
-const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTMLElement[]], kind = '') => {
-  const close = el('button', keyText(ko.close));
+// 창 머리: 그 장소의 문장, 이름, (대장간의) 갈래, 가진 돈, 닫기
+const emblems: Partial<Record<Win, string>> = { shop: 'w_shop', smith: 'w_smith', enchant: 'w_smith', bank: 'w_bank', lands: 'w_lands', tower: 'w_tower', story: 'w_book', log: 'w_book', dex: 'w_book', set: 'w_set', bag: 'w_bag', skin: 'w_skin' };
+let shownWin = '';
+// 다시 그려도 보던 자리를 지킨다. 다른 창이나 갈래로 바뀌면 맨 위부터
+const scrolls = (of: string) => (shownWin === win + (win === 'smith' ? bench : '') ? [...shopEl.querySelectorAll(of)].map((x) => x.scrollTop) : []);
+const head = (title: string, ...tabs: HTMLElement[]) => {
+  const close = el('button'), badge = el('i'), bar = el('header', badge, el('h3', title));
+  badge.innerHTML = icon(emblems[win]!);
+  if (tabs.length) bar.append(el('nav', ...tabs));
+  if (!['story', 'log', 'dex', 'set'].includes(win)) { const purse = price(farm.money); purse.classList.add('purse'); purse.append(el('u', ko.won)); bar.append(purse); }
+  close.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9l14 14M23 9L9 23" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
+  close.className = 'close';
+  close.setAttribute('aria-label', keyText(ko.close));
   close.onclick = () => openShop(false);
+  bar.append(close);
+  shopEl.dataset.win = win; // 장소마다 다른 꾸밈(window.css)
+  shownWin = win + (win === 'smith' ? bench : '');
+  return bar;
+};
+const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTMLElement[]], kind = '', ...tabs: HTMLElement[]) => {
   const empty = el('div', ko.nothingHere);
   empty.className = 'empty';
-  const cols = el('div', ...[left, right].map(([h, rows]) => el('section', el('h4', h), ...(rows.length ? rows : [empty.cloneNode(true)]))));
+  const cols = el('div', ...[left, right].map(([h, rows]) => el('section', ...(h ? [el('h4', h)] : []), ...(rows.length ? rows : [empty.cloneNode(true)]))));
   cols.className = `cols ${kind}`; // 칸 너비를 정하는 이름은 보던 자리를 되돌리기 전에 붙인다. 뒤에 붙이면 줄 높이가 바뀌어 목록이 튄다
-  // 다시 그려도 보던 자리를 지킨다
-  const at = [...shopEl.querySelectorAll('.cols,section')].map((x) => x.scrollTop);
-  shopEl.replaceChildren(el('header', el('h3', title), close), cols);
+  const at = scrolls('.cols,section');
+  shopEl.replaceChildren(head(title, ...tabs), cols);
   shopEl.querySelectorAll('.cols,section').forEach((x, i) => (x.scrollTop = at[i] ?? 0));
 };
+// 가방 칸처럼 생긴 물건 하나. 칸 전체가 단추다. count: 오른쪽 위 개수, foot: 아래 띠, tier: 등급 색
+const tile = (picture: HTMLElement, name: string, act: () => unknown, o: { count?: number; foot?: Node | string; note?: string; tier?: number; mark?: string; label?: string; on?: boolean } = {}) => {
+  const b = button(['', true, act, `tile${o.on ? ' on' : ''}`]);
+  b.append(picture, el('b', name));
+  if (o.note) b.append(el('small', o.note));
+  if (o.foot) b.append(el('footer', o.foot));
+  if (o.count) b.append(el('i', `×${o.count.toLocaleString()}`));
+  if (o.mark) b.append(el('em', o.mark));
+  if (o.tier) b.dataset.tier = String(o.tier);
+  b.setAttribute('aria-label', o.label ?? name);
+  return b;
+};
+const tiles = (...list: HTMLElement[]) => { const div = el('div', ...list); div.className = 'tiles'; return div; };
+const picOf = (id: string) => pic(id, el('span')).firstElementChild as HTMLElement;
+// 똑같은 장비는 한 칸에 모아 개수로 보여 준다(입은 것은 따로)
+const piles = (list: Item[]) => {
+  const map = new Map<string, Item[]>();
+  for (const i of list) { const key = wearing(farm, i.id) ? i.id : JSON.stringify([i.kind, i.tier, i.found, i.slots]); map.set(key, [...(map.get(key) ?? []), i]); }
+  return [...map.values()];
+};
+const gearPic = (it: { kind: Kind; tier: number }) => (it.kind === 'armor' ? picOf(it.kind + it.tier) : gunPic(it.kind, it.tier));
 // 대장간: 장비 사기(사면 비어 있는 자리에 바로 입는다), 입기·벗기
 function armName(a: { kind: Kind; tier: number }) { return (a.tier ? itemName(a.kind, a.tier) : `${ko.oldArm} ${ko.items[a.kind]}`); }
 function itemName(kind: Kind, tier: number, found?: true) { return `${found ? `${ko.found} ` : ''}${ko.items[kind]} ${tier}${ko.tier}`; }
@@ -927,7 +959,7 @@ const charmPic = (it: Item, k: number) => {
 const charmLine = (it: Item) => it.slots.map(readSlot).flatMap((e) => (e ? [charmText(e.id, [e.level])] : [])).join(' · ');
 const gearName = (it: Item) => { const n = it.slots.filter(readSlot).length; return itemName(it.kind, it.tier, it.found) + (n ? ` ✦${n}` : ''); };
 // 무기는 게임 속 모습 그대로의 그림, 갑옷은 아이콘
-const gunPic = (k: Kind, t: number) => Object.assign(el('img'), { src: `./guns/${k}${t}.webp`, alt: '', draggable: false, className: 'gun' });
+const gunPic = (k: Kind, t: number) => photo(`./guns/${k}${t}.webp`, 'gun');
 const armPic = (k: Kind, t: number, div: HTMLElement) => (k === 'armor' ? pic(k + t, div) : (div.prepend(gunPic(k, t)), div));
 // 결투 중에 가방 속 무기로 바꿔 든다. 남은 총알은 총마다 그대로다(바꿨다 되돌려 재장전을 건너뛰지 못한다)
 const drawn = new Set<string>(), mags = new Map<string, number>();
@@ -944,21 +976,20 @@ const drawArm = (it: Item) => {
   openShop(false);
 };
 // 장비 한 줄: 입기·벗기. 결투 중에는 무기만 바꿔 들 수 있다(쓰러지기 전에 벗어 잃지 않는 꾀를 막는다)
-const gearRow = (it: Item, sell: boolean) => {
+const gearRow = (it: Item) => {
   const on = farm.equip[slotOf(it.kind)] === it.id;
   const div = armPic(it.kind, it.tier, row(`${itemName(it.kind, it.tier, it.found)}\n${power(it.kind, it.tier, it.slots)}${on ? ` · ${ko.wearing}` : ''}`, isArena(place) ? (on ? ko.wearing : ko.draw) : on ? ko.takeOff : ko.wear, !isArena(place) || (!on && it.kind !== 'armor'), () => {
     if (isArena(place)) return drawArm(it);
     if (on) unequip(farm, slotOf(it.kind)); else equipItem(farm, it.id);
     dress();
-  }, ...(sell ? [[on ? ko.sellOne : `${ko.sellOne} ${won(sellPriceOf(it))}`, !on, () => sellItem(farm, it.id)] as Act, // 입은 것은 벗어야 판다
-    [ko.enchant, true, () => { charm = { id: it.id, slot: 0, pick: null }; shownCharm = ''; win = 'enchant'; }] as Act] : [])));
+  }));
   const charms = el('div', ...it.slots.map((_, k) => charmPic(it, k)));
   charms.className = 'charms';
   div.querySelector('span')!.append(charms, el('small', charmLine(it)));
   return div;
 };
 // 스킨: 모습과 농사·낚시 이득만 바뀐다(전투 능력은 그대로)
-const skinPic = (id: SkinId | 'none') => Object.assign(el('img'), { src: `./skins/${id}.webp`, alt: '', draggable: false });
+const skinPic = (id: SkinId | 'none') => photo(`./skins/${id}.webp`);
 const perkText = (id: SkinId) => {
   const { harvest, wait, rare, land } = skinOf(id), pct = String(Math.round((harvest ?? wait ?? rare ?? 0) * 100));
   return `${land ? ko.places[land as LandId] : ''} ${(harvest ? ko.perkHarvest : wait ? ko.perkWait : ko.perkRare).replace('#', pct)}`.trim();
@@ -966,20 +997,14 @@ const perkText = (id: SkinId) => {
 const wear = (id: SkinId | null) => { wearSkin(farm, id); dress(); };
 const renderSkin = () => {
   const card = (id: SkinId | null) => {
-    const on = farm.skin === id, mine = !id || farm.skins.includes(id), b = el('button', on ? ko.wearing : mine ? ko.wear : won(skinOf(id!).price));
-    b.disabled = on || (!mine && farm.money < skinOf(id!).price);
-    b.onclick = () => {
+    const on = farm.skin === id, mine = !id || farm.skins.includes(id), b = button([on ? ko.wearing : mine ? ko.wear : skinOf(id!).price, !on && (mine || farm.money >= skinOf(id!).price), () => {
       if (mine) wear(id); else if (buySkin(farm, id!)) dress();
-      sound.coin();
-      save();
-      renderShop();
-    };
+    }]);
     return el('div', skinPic(id ?? 'none'), el('b', id ? ko.skins[id] : ko.skinNone), el('small', id ? perkText(id) : ''), b);
   };
-  const close = el('button', keyText(ko.close)), cards = el('div', card(null), ...skinIds.map(card)), at = shopEl.querySelector('.skins')?.scrollTop ?? 0;
-  close.onclick = () => openShop(false);
+  const cards = el('div', card(null), ...skinIds.map(card)), at = shopEl.querySelector('.skins')?.scrollTop ?? 0;
   cards.className = 'skins';
-  shopEl.replaceChildren(el('header', el('h3', `${ko.buildings.skin} · ${ko.money} ${won(farm.money)}`), close), cards);
+  shopEl.replaceChildren(head(ko.buildings.skin), cards);
   cards.scrollTop = at;
 };
 // 가방: 장비를 갈아입고, 가진 작물·물고기·씨앗을 한눈에 본다
@@ -994,42 +1019,75 @@ const renderBag = () => {
   const duel = isArena(place), risky = duel && place !== 'easy' && document.body.classList.contains('spare');
   // 결투 중에는 바꿔 들 수 있는 무기부터
   const gear = duel ? [...farm.items].sort((a, b) => +(a.kind === 'armor' || wearing(farm, a.id)) - +(b.kind === 'armor' || wearing(farm, b.id))) : farm.items;
-  frame(`${ko.bag} · ${ko.money} ${won(farm.money)}`, [ko.myGear, [...(risky ? [note(ko.drawnFall)] : []), ...gear.map((it) => gearRow(it, false)), ...(duel && farm.items.length ? [note(ko.noChange)] : []),
+  frame(ko.bag, [ko.myGear, [...(risky ? [note(ko.drawnFall)] : []), ...gear.map(gearRow), ...(duel && farm.items.length ? [note(ko.noChange)] : []),
       ...farm.skins.map((id) => { const r = row(`${ko.skins[id]}\n${perkText(id)}`, farm.skin === id ? ko.takeOff : ko.wear, !isArena(place), () => wear(farm.skin === id ? null : id)); r.prepend(skinPic(id)); return r; })]],
     [ko.goodsAll, [...(goods.length ? [cards(goods.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}${sellPrice(id) ? ` · ${won(sellPrice(id))}` : ''}`]))] : []),
       ...(seeds.length ? [el('h4', ko.seed), cards(seeds.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}`]))] : [])]]);
 };
 const packEl = document.getElementById('pack')!;
 packEl.onclick = () => { packEl.blur(); if (!voyage && !growing) openShop(true, 'bag'); };
+// 대장간의 갈래: 사기, 내 장비, 인챈트
+let bench: 'buy' | 'mine' = 'buy', chosen = '';
+const smithTabs = () => ([['buy', ko.buy], ['mine', ko.myGear], ['enchant', ko.enchant]] as const).map(([id, name]) => {
+  const on = win === 'enchant' ? id === 'enchant' : bench === id;
+  const b = button([name, id !== 'enchant' || farm.items.length > 0, () => {
+    if (id === 'enchant') openCharm(farm.items.find((i) => i.id === chosen) ?? farm.items[0]);
+    else (win = 'smith'), (bench = id);
+  }, on ? 'on' : '']);
+  if (on) b.setAttribute('aria-current', 'page');
+  return b;
+});
+const openCharm = (it: Item, slot = 0) => { charm = { id: it.id, slot, pick: null }; shownCharm = ''; win = 'enchant'; };
+// 내 장비: 왼쪽 칸에서 고르면 오른쪽에 크게 보이고, 거기서 입고 팔고 인챈트한다
+const renderGear = () => {
+  const list = [...farm.items].sort((a, b) => +wearing(farm, b.id) - +wearing(farm, a.id)), all = piles(list);
+  if (!list.some((i) => i.id === chosen)) chosen = list[0]?.id ?? '';
+  const it = list.find((i) => i.id === chosen), slot = it && slotOf(it.kind), on = it && farm.equip[slot!] === it.id;
+  const cells = tiles(...all.map((p) => tile(gearPic(p[0]), ko.items[p[0].kind], () => (chosen = p[0].id), { tier: p[0].tier, count: p.length > 1 ? p.length : 0, on: p.some((i) => i.id === chosen), note: p[0].found && ko.found,
+    mark: wearing(farm, p[0].id) ? ko.worn : p[0].slots.some(Boolean) ? `✦${p[0].slots.filter(Boolean).length}` : '', label: `${gearName(p[0])}${wearing(farm, p[0].id) ? ` ${ko.wearing}` : ''}` })));
+  const detail = () => {
+    const look = el('div', gearPic(it!)), charms = el('div', ...it!.slots.map((_, k) => { const b = button(['', k < openSlots(it!), () => openCharm(it!, k)]); b.append(charmPic(it!, k)); b.setAttribute('aria-label', `${ko.enchant} ${k + 1}${ko.slotOf}`); return b; }));
+    const facts = el('p', ...power(it!.kind, it!.tier, it!.slots).split(' · ').map((t) => el('span', t))), line = charmLine(it!), pay = sellPriceOf(it!), twins = all.find((p) => p.includes(it!))!;
+    const acts = el('footer', button([on ? ko.takeOff : ko.wear, true, () => { if (on) unequip(farm, slot!); else equipItem(farm, it!.id); dress(); }]),
+      button([ko.enchant, true, () => openCharm(it!), 'alt']), button([pay, !on, () => { sellItem(farm, it!.id); chosen = twins.find((i) => i !== it)?.id ?? ''; }, 'gold'], ko.sellOne)); // 입은 것은 벗어야 판다. 같은 것이 더 있으면 이어서 고른다
+    acts.lastElementChild!.prepend(ko.sellOne);
+    look.className = 'look';
+    look.dataset.tier = String(it!.tier);
+    charms.className = 'charms';
+    const div = el('div', look, el('h5', itemName(it!.kind, it!.tier, it!.found)), facts, charms, ...(line ? [el('small', line)] : []), acts);
+    div.className = 'detail';
+    return div;
+  };
+  frame(ko.buildings.smith, ['', it ? [cells] : []], ['', it ? [detail()] : []], 'gear', ...smithTabs());
+};
 const renderSmith = () => {
-  const mine = farm.items.map((it) => gearRow(it, true));
+  if (bench === 'mine') return renderGear();
   const guns = Object.values(weapons.guns), blow = (g: { damage: number; pellets?: number }) => g.damage * (g.pellets ?? 1), most = (f: (g: (typeof guns)[number]) => number) => Math.max(...guns.map(f));
   // 막대: 한 발의 피해, 연사, 거리. 가장 센 총을 가득으로 본다
   const bars = (k: Kind): [string, number][] => {
-    const g = k === 'armor' ? null : gunOf(k) ?? { damage: weapons.knife.damage, rate: 1 / weapons.knife.cooldown, range: [0, weapons.knife.range] };
-    return g ? [[ko.barHit, blow(g) / most(blow)], [ko.barRate, g.rate / most((x) => x.rate)], [ko.barFar, g.range[1] / most((x) => x.range[1])]] : [];
+    if (k === 'armor') return [[ko.defense, 1]];
+    const g = gunOf(k) ?? { damage: weapons.knife.damage, rate: 1 / weapons.knife.cooldown, range: [0, weapons.knife.range] };
+    return [[ko.barHit, blow(g) / most(blow)], [ko.barRate, g.rate / most((x) => x.rate)], [ko.barFar, g.range[1] / most((x) => x.range[1])]];
   };
   const shelf = el('div', ...([...weapons.main, ...weapons.sub, 'armor'] as Kind[]).map((k) => {
-    const best = ([3, 2, 1] as const).find((t) => farm.money >= priceOf(t)) ?? 1, look = armPic(k, best, el('div'));
+    const best = ([3, 2, 1] as const).find((t) => farm.money >= priceOf(t)) ?? 1, look = el('div', gearPic({ kind: k, tier: best }));
     const buys = ([1, 2, 3] as const).map((t) => {
-      const b = el('button', el('small', `${t}${ko.tier}`), won(priceOf(t)));
-      b.setAttribute('aria-label', `${itemName(k, t)} ${won(priceOf(t))}`);
-      b.disabled = farm.money < priceOf(t);
-      b.onpointerenter = () => look.replaceChildren(...armPic(k, t, el('div')).childNodes); // 등급마다 다른 모습
-      b.onclick = () => {
+      const b = button([priceOf(t), farm.money >= priceOf(t), () => {
         const it = buyItem(farm, k, t);
+        if (it) chosen = it.id;
         if (it && !worn(farm, slotOf(k))) equipItem(farm, it.id), dress();
-        sound.coin();
-        save();
-        renderShop();
-      };
+      }], itemName(k, t));
+      b.prepend(el('small', `${t}${ko.tier}`));
+      b.dataset.tier = String(t);
+      b.onpointerenter = () => { look.replaceChildren(gearPic({ kind: k, tier: t })); look.dataset.tier = String(t); }; // 등급마다 다른 모습
       return b;
     });
     look.className = 'look';
+    look.dataset.tier = String(best);
     return el('div', look, el('b', ko.items[k]), el('p', ko.gearAbout[k]), ...bars(k).map(([name, v]) => { const i = el('i'); i.style.setProperty('--v', `${Math.round(Math.max(0.04, v) * 100)}%`); return el('label', name, i); }), el('footer', ...buys));
   }));
   shelf.className = 'arms';
-  frame(`${ko.buildings.smith} · ${ko.money} ${won(farm.money)}`, [ko.myGear, mine], [ko.buy, [shelf]], `smith${mine.length ? '' : ' solo'}`); // 가진 것이 없으면 빈 칸 대신 진열대를 넓게
+  frame(ko.buildings.smith, ['', [shelf]], ['', []], 'solo', ...smithTabs());
 };
 // 인챈트: 왼쪽에서 장비의 칸을 고르고, 오른쪽에서 효과 → 단계를 골라 값을 내면 바로 붙는다
 let charm: { id: string; slot: number; pick: EnchantId | null; sure?: boolean } = { id: '', slot: 0, pick: null }, shownCharm = '';
@@ -1045,7 +1103,7 @@ const renderEnchant = () => {
       return b;
     }));
     slots.className = 'charms';
-    const div = armPic(i.kind, i.tier, el('div', el('span', itemName(i.kind, i.tier, i.found), slots)));
+    const div = armPic(i.kind, i.tier, el('div', el('span', el('b', itemName(i.kind, i.tier, i.found)), slots)));
     div.className = 'row';
     return div;
   });
@@ -1063,35 +1121,29 @@ const renderEnchant = () => {
     ? row(ko.stripLost, charm.sure ? ko.stripSure : ko.strip, true, () => { // 되돌릴 수 없어 한 번 더 묻는다
       if (charm.sure && strip(farm, it.id, charm.slot)) fight.setGear(stats(farm)), (charm = { id: it.id, slot: charm.slot, pick: null }); else charm.sure = true;
     }) : row(ko.otherPick, ko.back, true, () => (charm.pick = null))];
-  frame(`${ko.enchant} · ${ko.money} ${won(farm.money)}`, [ko.myGear, mine], [it ? `${itemName(it.kind, it.tier)} · ${charm.slot + 1}${ko.slotOf}${pick ? ` · ${ko.enchants[pick][0]}` : ''}` : ko.enchant, right], 'enchant');
-  const back = el('button', ko.toSmith);
-  back.className = 'to';
-  back.onclick = () => openShop(true, 'smith');
-  shopEl.querySelector('header')!.insertBefore(back, shopEl.querySelector('header button'));
+  frame(ko.buildings.smith, [ko.myGear, mine], [it ? `${itemName(it.kind, it.tier)} · ${charm.slot + 1}${ko.slotOf}${pick ? ` · ${ko.enchants[pick][0]}` : ''}` : ko.enchant, right], 'enchant', ...smithTabs());
   const show = [charm.id, charm.slot, pick].join(); // 다른 것을 고르면 오른쪽은 맨 위부터, 왼쪽은 고른 장비가 보이게
-  if (show !== shownCharm) (shopEl.querySelectorAll('section')[1].scrollTop = 0), shopEl.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  if (show !== shownCharm) (shopEl.querySelectorAll('section')[1].scrollTop = 0), shopEl.querySelector('.cols .on')?.scrollIntoView({ block: 'nearest' });
   shownCharm = show;
 };
 // 은행: 왼쪽은 가진 것(돈·입지 않은 장비·작물·물고기)을 맡기고, 오른쪽은 맡긴 것을 찾는다
 const renderBank = () => {
-  // 돈은 한 줄에 버튼 여러 개로 두어, 아래 보관함이 바로 보인다. 가진 것보다 큰 금액은 못 누른다
-  const cash = (have: number, act: (a: number) => unknown) => {
-    const [first, ...more] = [...shopCfg.bankAmounts.map((a): Act => [won(a), have >= a, () => act(a)]), [ko.allMoney, have > 0, () => act(have)] as Act];
-    return pic('coin', row(ko.money, ...first, ...more));
+  // 맨 위 명판에 돈과 금액 단추를 둔다. 가진 것보다 큰 금액은 못 누른다
+  const cash = (name: string, have: number, act: (a: number) => unknown) => {
+    const div = el('div', el('small', name), price(have), el('footer', ...shopCfg.bankAmounts.map((a) => button([a < 1e4 ? `${a / 1e3}${ko.thousand}` : `${a / 1e4}${ko.tenK}`, have >= a, () => act(a)])), button([ko.allMoney, have > 0, () => act(have)])));
+    div.className = 'plate';
+    return div;
   };
-  const goods = (from: Record<string, number>, what: string, act: (k: string) => unknown) => {
-    const kinds = Object.entries(from).filter(([, n]) => n > 0);
-    return [...kinds.length > 1 ? [pic(kinds[0][0], row(ko.goodsAll, `${ko.allMoney} ${what}`, true, () => kinds.forEach(([k]) => act(k))))] : [],
-      ...kinds.map(([k, n]) => pic(k, row(`${names[k]} ${n}${ko.count}`, what, true, () => act(k))))];
+  // 물건은 칸을 누르면 옮겨 간다. 장비는 하나씩, 작물·물고기는 종류째로
+  const things = (gear: Item[], from: Record<string, number>, what: string, move: (id: string) => unknown, act: (k: string) => unknown) => {
+    const kinds = Object.entries(from).filter(([, n]) => n > 0), title = kinds.length || gear.length ? el('h4', what, el('small', ko.tapTile)) : el('h4', ko.nothingHere);
+    if (kinds.length > 1) title.append(button([`${ko.goodsAll} ${ko.allMoney} ${what}`, true, () => kinds.forEach(([k]) => act(k)), 'alt']));
+    return [title, tiles(...piles(gear).map((p) => tile(gearPic(p[0]), ko.items[p[0].kind], () => move(p[0].id), { tier: p[0].tier, count: p.length > 1 ? p.length : 0, note: p[0].found && ko.found, mark: p[0].slots.some(Boolean) ? `✦${p[0].slots.filter(Boolean).length}` : '', label: `${gearName(p[0])} ${what}` })),
+      ...kinds.map(([k, n]) => tile(picOf(k), names[k], () => act(k), { count: n, label: `${names[k]} ${n}${ko.count} ${what}` })))];
   };
-  const bag = farm.items.filter((i) => !wearing(farm, i.id));
-  frame(`${ko.buildings.bank} · ${ko.money} ${won(farm.money)} · ${ko.banked} ${won(farm.bank)}`,
-    [ko.bagSide, [cash(farm.money, (a) => deposit(farm, a)),
-      ...bag.map((i) => pic(i.kind + i.tier, row(gearName(i), ko.deposit, true, () => storeItem(farm, i.id)))),
-      ...goods(farm.inventory, ko.deposit, (k) => storeGoods(farm, k))]],
-    [ko.storeSide, [cash(farm.bank, (a) => withdraw(farm, a)),
-      ...farm.storage.items.map((i) => pic(i.kind + i.tier, row(gearName(i), ko.withdraw, true, () => takeItem(farm, i.id)))),
-      ...goods(farm.storage.goods, ko.withdraw, (k) => takeGoods(farm, k))]]);
+  frame(ko.buildings.bank,
+    ['', [cash(ko.onHand, farm.money, (a) => deposit(farm, a)), ...things(farm.items.filter((i) => !wearing(farm, i.id)), farm.inventory, ko.deposit, (id) => storeItem(farm, id), (k) => storeGoods(farm, k))]],
+    ['', [cash(ko.banked, farm.bank, (a) => withdraw(farm, a)), ...things(farm.storage.items, farm.storage.goods, ko.withdraw, (id) => takeItem(farm, id), (k) => takeGoods(farm, k))]]);
 };
 // 땅 목록(탐험선): 왼쪽은 열어 둔 땅으로 가기, 오른쪽은 아직 안 연 땅과 들어가는 조건
 const goLand = (id: LandId) => {
@@ -1121,8 +1173,7 @@ const showGoal = (now: number) => {
     : g.kind === 'open' ? `${ko.places[g.land]} ${ko.goalOpen}` : `${ko.places[g.land]} ${ko.goalExpand} ${g.stage}${ko.goalStage}`;
   const count = !g || g.kind === 'clear' || g.kind === 'flower' ? '' : g.have >= g.n ? ` · ${ko.goalReady[g.kind === 'dig' && g.land === place ? 'digHere' : g.kind as 'open']}`
     : ` ${g.have.toLocaleString()}/${g.n.toLocaleString()}${g.kind === 'give' || (g.kind === 'tower' && g.id) ? ko.count : g.kind === 'dex' ? '' : ko.won}`;
-  const left = trialLeft();
-  setText('goal', left ? `${ko.onlyShards} ${clock(left)}` : what && `${ko.goal}: ${what}${count}`);
+  setText('goal', what && `${ko.goal}: ${what}${count}`);
   goalEl.style.setProperty('--p', `${g ? Math.min(100, Math.floor((g.have / g.n) * 100)) : 0}%`);
 };
 const needText = (needs: Need[]) => needs.map((q) => {
@@ -1143,13 +1194,13 @@ const renderLands = () => {
     card(id, row(`${ko.places[id]} · ${ko.landsAbout[id]}\n${needText(needsOf(farm, id))}\n${ko.digLater} ${ko.dig[id as 'desert']} ${won(digCost(id))}`, ko.open, canOpen(farm, id), () => {
       if (openLand(farm, id)) [message, messageLeft] = [`${ko.places[id]} ${ko.opened}`, 3];
     })));
-  frame(`${ko.lands} · ${ko.money} ${won(farm.money)}`, [ko.landsOpen, open], [ko.landsNew, fresh]);
+  frame(ko.lands, [ko.landsOpen, open], [ko.landsNew, fresh]);
 };
 // 등대: 다음 층에 낼 것과 지금의 힘
 const renderTower = () => {
   const power = (floors: number) => `${Math.round((1 - pace(farm, floors)) * 100)}%`, top = farm.tower === towerTop;
-  frame(`${ko.tower} ${farm.tower}/${towerTop}${ko.floor} · ${ko.money} ${won(farm.money)}`,
-    [ko.towerPower, [pic('tower', el('div', el('span', farm.tower ? `${ko.allCrops} ${power(farm.tower)} ${ko.faster}\n${top ? ko.towerFull : `${ko.nextFloor} ${power(farm.tower + 1)}`}` : `${ko.eachFloor} ${ko.allCrops} ${power(1)} ${ko.faster}`)))]],
+  frame(`${ko.tower} ${farm.tower}/${towerTop}${ko.floor}`,
+    [ko.towerPower, [pic('tower', el('div', el('span', ...lines(farm.tower ? `${ko.allCrops} ${power(farm.tower)} ${ko.faster}\n${top ? ko.towerFull : `${ko.nextFloor} ${power(farm.tower + 1)}`}` : `${ko.eachFloor} ${ko.allCrops} ${power(1)} ${ko.faster}`))))]],
     [ko.nextFloor, top ? [] : [row(needText(towerNeeds(farm)), `${farm.tower + 1}${ko.floorUp}`, canRaise(farm), buildTower)]], 'tower');
   shopEl.querySelector('.tower section div')!.classList.add('row');
 };
@@ -1172,7 +1223,10 @@ const renderPage = () => {
   body.className = 'page';
   body.prepend(picture(pageOpen));
   body.onclick = () => performance.now() - openedAt > cfg.story.hold * 1000 && openShop(false); // 글 아무 데나 눌러도 넘어간다
-  shopEl.replaceChildren(el('header', el('h3', p.title), ok), body);
+  const bar = head(p.title);
+  ok.className = 'go';
+  bar.lastElementChild!.replaceWith(ok);
+  shopEl.replaceChildren(bar, body);
 };
 // 설정: 고른 것은 이 기기에만 기억한다(진행 저장과 따로)
 const OPTION_KEY = 'island-options';
@@ -1232,16 +1286,15 @@ const renderSet = () => {
   slide.setAttribute('aria-label', ko.lookSpeed);
   slide.oninput = () => {
     changeOption({ look: tidy(look.min * Math.exp(+slide.value * wide)) });
-    lookRow.firstElementChild!.textContent = `${ko.lookSpeed} ${Math.round(options.look * 100)}%`;
+    lookRow.querySelector('b')!.textContent = `${ko.lookSpeed} ${Math.round(options.look * 100)}%`;
   };
   slide.onchange = () => renderShop(); // 끝까지 밀면 − +도 맞춘다
   lookRow.firstElementChild!.after(slide);
   const toggle = (name: string, key: 'buzz' | 'fps') => row(name, options[key] ? ko.turnOff : ko.turnOn, true, () => changeOption({ [key]: !options[key] }));
   const full = row(ko.full, reallyFull() ? ko.turnOff : ko.turnOn, true, toggleFull);
   full.querySelector('button')!.dataset.full = '1'; // 첫 터치 때 저절로 켜는 것과 겹치지 않게
-  const version = el('div', trialLeft() ? ko.onlyShards : `${ko.title} ${ko.version} ${__VERSION__}`);
+  const version = el('div', `${ko.title} ${ko.version} ${__VERSION__}`);
   version.className = 'empty';
-  version.onclick = tapTrial;
   const move = row(carried || ko.carry.send, ko.carry.make, !trying, carry);
   const mouse = el('div', ko.mouse);
   mouse.className = 'keys';
@@ -1347,8 +1400,8 @@ const pressSite = () => {
 // 아직 안 연 땅이나 등대의 다음 층에 내야 하는 물건이면 팔기 전에 알려 준다
 const keepFor = (id: string) => {
   const land = landIds.find((l) => !fieldOf(farm, l) && needsOf(farm, l).some((q) => q.kind === 'give' && q.id === id));
-  if (land) return `\n${ko.places[land]} ${ko.keep}`;
-  return canTower(farm) && towerNeeds(farm).some((q) => q.id === id) ? `\n${ko.tower} ${farm.tower + 1}${ko.towerKeep}` : '';
+  if (land) return `${ko.places[land]} ${ko.keep}`;
+  return canTower(farm) && towerNeeds(farm).some((q) => q.id === id) ? `${ko.tower} ${farm.tower + 1}${ko.towerKeep}` : '';
 };
 // 자동화: 화산섬을 연 뒤부터 가게에 나온다(그 전에는 너무 먼 값이라 보여 주지 않는다)
 const autoRows = () => {
@@ -1356,10 +1409,10 @@ const autoRows = () => {
   const T = autoCfg.tractor, H = autoCfg.harvester, now = Date.now();
   return [
     pic('tractor', farm.tractor ? row(`${ko.tractor}\n${ko.tractorOwned}`, ko.owned, false, () => 0)
-      : row(`${ko.tractor} ${won(T.price)}\n${canTractor(farm) ? ko.tractorWhat : ko.tractorNeed}`, ko.buy, canTractor(farm) && farm.money >= T.price, () => buyTractor(farm))),
+      : row(`${ko.tractor}\n${canTractor(farm) ? ko.tractorWhat : ko.tractorNeed}`, T.price, canTractor(farm) && farm.money >= T.price, () => buyTractor(farm))),
     pic('barn', farm.harvester !== null ? row(`${ko.barn} ${barnCount(farm)}/${barnCap(farm)}${ko.count}\n${barnCount(farm) >= barnCap(farm) ? ko.barnFull : `${ko.barnNext} ${clock(Math.ceil(nextAuto(farm, now) / 1000))}`}`, ko.barnTake, barnCount(farm) > 0, () => emptyBarn(farm))
-      : row(`${ko.harvester} ${won(H.price)}\n${ko.harvesterWhat}`, ko.buy, farm.money >= H.price, () => buyHarvester(farm, now))),
-    ...(farm.harvester !== null ? [pic('barn', row(`${ko.barnUp} ${won(barnPrice(farm))}\n${barnCap(farm).toLocaleString()} → ${(barnCap(farm) * autoCfg.barn.times).toLocaleString()}${ko.count}`, ko.buy, farm.money >= barnPrice(farm), () => growBarn(farm)))] : []),
+      : row(`${ko.harvester}\n${ko.harvesterWhat}`, H.price, farm.money >= H.price, () => buyHarvester(farm, now))),
+    ...(farm.harvester !== null ? [pic('barn', row(`${ko.barnUp}\n${barnCap(farm).toLocaleString()} → ${(barnCap(farm) * autoCfg.barn.times).toLocaleString()}${ko.count}`, barnPrice(farm), farm.money >= barnPrice(farm), () => growBarn(farm)))] : []),
   ];
 };
 const renderShop = () => {
@@ -1374,39 +1427,54 @@ const renderShop = () => {
   if (win === 'skin') return renderSkin();
   if (win === 'enchant') return renderEnchant();
   if (win === 'story') return renderPage();
-  const close = el('button', keyText(ko.close));
-  close.onclick = () => openShop(false);
   const next = fishCfg.rods[farm.rod + 1];
   const fd = field(), landCost = expandCost(here, fd.land);
   const goods = Object.entries(farm.inventory).filter(([id, c]) => c > 0 && sellPrice(id)).map(([id, c]) =>
-    pic(id, row(`${names[id]} ${c}${ko.count} × ${won(sellPrice(id))}\n= ${won(c * sellPrice(id))}${keepFor(id)}`, ko.sellAll, true, () => sellAll(farm, id))));
+    tile(picOf(id), names[id], () => sellAll(farm, id), { count: c, foot: price(c * sellPrice(id)), note: keepFor(id), label: `${names[id]} ${c}${ko.count} ${ko.sellAll} ${won(c * sellPrice(id))}` }));
   // 두 가지가 넘으면 한 번에 판다. 뱃길에 낼 물건은 남긴다
   const free = Object.keys(farm.inventory).filter((id) => farm.inventory[id] > 0 && sellPrice(id) && !keepFor(id));
-  if (free.length > 1) goods.unshift(pic('coin', row(`${ko.sellRest}\n= ${won(free.reduce((n, id) => n + farm.inventory[id] * sellPrice(id), 0))}`, ko.allMoney, true, () => free.forEach((id) => sellAll(farm, id)))));
+  const rest = button([free.reduce((n, id) => n + farm.inventory[id] * sellPrice(id), 0), true, () => free.forEach((id) => sellAll(farm, id)), 'gold wide'], ko.sellRest);
+  rest.prepend(ko.sellRest);
   // 주문: 다 모은 것은 맨 위에 두어 그냥 팔아 버리지 않게 하고, 나머지는 아래에 둔다
-  const orders = ordersOf(farm, Date.now()).map((o) => ({ ok: !o.done && (farm.inventory[o.id] ?? 0) >= o.n, div: pic(o.id, row(`${ko.order} ${names[o.id]} ${Math.min(o.n, o.done ? o.n : farm.inventory[o.id] ?? 0)}/${o.n}${ko.count}\n${won(o.pay)} (${ko.orderPlain} ${won(o.n * sellPrice(o.id))})`,
-    o.done ? ko.orderDone : ko.orderGive, !o.done && (farm.inventory[o.id] ?? 0) >= o.n, () => deliver(farm, o.id, Date.now()))) }));
-  goods.unshift(...orders.filter((o) => o.ok).map((o) => o.div));
+  const orders = ordersOf(farm, Date.now()).map((o) => {
+    const have = Math.min(o.n, o.done ? o.n : farm.inventory[o.id] ?? 0), ok = !o.done && have >= o.n;
+    const div = pic(o.id, row(`${ko.order} ${names[o.id]} ${have}/${o.n}${ko.count}`, o.done ? ko.orderDone : ko.orderGive, ok, () => deliver(farm, o.id, Date.now()))), gauge = el('i'), pay = price(o.pay);
+    gauge.style.setProperty('--v', `${(have / o.n) * 100}%`);
+    pay.append(el('small', `${ko.orderPlain} ${won(o.n * sellPrice(o.id))}`));
+    div.querySelector('span')!.append(gauge, pay);
+    div.classList.add('ticket');
+    return { ok, div };
+  });
   const empty = el('div', ko.nothingToSell);
   empty.className = 'empty';
+  // 씨앗은 작물마다 카드 한 장
+  const seedCard = (c: (typeof cropIds)[number]) => {
+    const { seedPrice, growSeconds, sellPrice: pay } = crops[c], n = farmCfg.expandTiles, own = farm.seeds[c] ?? 0;
+    const buy = (k: number) => { const b = button([`×${k}`, farm.money >= seedPrice * k, () => buySeed(farm, c, k)]); b.setAttribute('aria-label', `${ko.crops[c]} ${ko.seed} ${k}${ko.count} ${ko.buy} ${won(seedPrice * k)}`); return b; };
+    const div = el('div', picOf(c), el('b', `${ko.crops[c]} ${ko.seed}`), price(seedPrice), el('small', `${+((growSeconds * pace(farm)) / 60).toFixed(1)}${ko.each} ${won(pay)}`),
+      el('footer', buy(1), buy(n))); // 한 번 넓힌 만큼 한꺼번에
+    if (own) div.append(el('i', `${own}${ko.have}`));
+    div.className = 'row seed';
+    return div;
+  };
+  const seeds = el('div', ...cropIds.map(seedCard));
+  seeds.className = 'seeds';
   const cols = el('div',
-    el('section', el('h4', ko.sell), ...(goods.length ? goods : [empty]), el('h4', `${ko.orders} · ${Math.ceil(nextOrders(Date.now()) / 60e3)}${ko.ordersNew}`), ...orders.filter((o) => !o.ok).map((o) => o.div)),
-    el('section', el('h4', ko.buy),
-      ...cropIds.map((c) => pic(c, row(`${ko.crops[c]} ${ko.seed} ${won(crops[c].seedPrice)}\n${+((crops[c].growSeconds * pace(farm)) / 60).toFixed(1)}${ko.each} ${won(crops[c].sellPrice)} · ${farm.seeds[c] ?? 0}${ko.have}`, ko.buy, farm.money >= crops[c].seedPrice, () => buySeed(farm, c),
-        [`×${farmCfg.expandTiles}`, farm.money >= crops[c].seedPrice * farmCfg.expandTiles, () => buySeed(farm, c, farmCfg.expandTiles)]))), // 한 번 넓힌 만큼 한꺼번에
-      pic('rod', next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel} ${won(next.price)}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}${next.goldMul > 1 ? ` · ${ko.rodGold} ${next.goldMul}${ko.times}` : ''}`, ko.buy, farm.money >= next.price, () => buyRod(farm))
-        : row(`${ko.rod} ${ko.maxRod}`, ko.buy, false, () => 0)),
+    el('section', ...orders.filter((o) => o.ok).map((o) => o.div), el('h4', ko.sell, ...(goods.length ? [el('small', ko.tapTile)] : [])), ...(free.length > 1 ? [rest] : []), goods.length ? tiles(...goods) : empty,
+      el('h4', `${ko.orders} · ${Math.ceil(nextOrders(Date.now()) / 60e3)}${ko.ordersNew}`), ...orders.filter((o) => !o.ok).map((o) => o.div)),
+    el('section', el('h4', ko.seed), seeds, el('h4', ko.upgrades),
+      pic('rod', next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}${next.goldMul > 1 ? ` · ${ko.rodGold} ${next.goldMul}${ko.times}` : ''}`, next.price, farm.money >= next.price, () => buyRod(farm))
+        : row(`${ko.rod}\n${ko.maxRod}`, '', false, () => 0)),
       // 땅 넓히기는 그 땅의 가판대에서만(로비 상점에는 없다)
       ...!isFarm(place) ? [] : landCost !== undefined
-        ? [pic('field', row(`${ko.places[here]} ${ko.land} ${fd.land + 1}${ko.rodLevel} (+${farmCfg.expandTiles}${ko.tile}) ${won(landCost)}`, ko.buy, farm.money >= landCost && isReady(fd, Date.now()), () => {
+        ? [pic('field', row(`${ko.places[here]} ${ko.land} ${fd.land + 1}${ko.rodLevel} \n+${farmCfg.expandTiles}${ko.tile}`, landCost, farm.money >= landCost && isReady(fd, Date.now()), () => {
           if (expand(farm, here)) growIsland();
         }))]
-        : [pic('field', row(`${ko.land} ${ko.landMax}`, ko.buy, false, () => 0))],
+        : [pic('field', row(`${ko.land}\n${ko.landMax}`, '', false, () => 0))],
       ...autoRows()));
   cols.className = 'cols';
-  // 다시 그려도 보던 자리를 지킨다
-  const at = [...shopEl.querySelectorAll('section')].map((x) => x.scrollTop);
-  shopEl.replaceChildren(el('header', el('h3', `${ko.shopTitle} · ${ko.money} ${won(farm.money)}`), close), cols);
+  const at = scrolls('section');
+  shopEl.replaceChildren(head(ko.shopTitle), cols);
   shopEl.querySelectorAll('section').forEach((x, i) => (x.scrollTop = at[i] ?? 0));
 };
 

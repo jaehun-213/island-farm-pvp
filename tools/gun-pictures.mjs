@@ -26,7 +26,6 @@ const list = await p.evaluate(async ([W, H]) => {
   r.setPixelRatio(1);
   r.setSize(W * 3, H * 3, false);
   r.toneMapping = 4;
-  r.setClearColor('#46515a', 1);
   for (const kind of ['rifle', 'smg', 'shotgun', 'sniper', 'pistol', 'knife']) for (const tier of [1, 2, 3]) {
     const { root } = gunModel(kind, tier);
     scene.add(root);
@@ -36,10 +35,16 @@ const list = await p.evaluate(async ([W, H]) => {
     const mid = lo.clone().add(hi).multiplyScalar(0.5), size = hi.clone().sub(lo), t = Math.tan((10 * Math.PI) / 180), d = Math.max(size.z / 2 / 0.92 / t / (W / H), size.y / 2 / 0.86 / t) + 0.05;
     cam.position.copy(mid).add(new V(d * 0.97, d * 0.13, d * 0.2));
     cam.lookAt(mid);
-    r.render(scene, cam);
-    const c = small.getContext('2d');
+    // 검은 바탕과 흰 바탕의 차이로 투명한 곳을 구한다
+    const c = small.getContext('2d', { willReadFrequently: true });
     c.imageSmoothingQuality = 'high';
-    c.drawImage(r.domElement, 0, 0, W, H);
+    const [a, b] = ['#000000', '#ffffff'].map((color) => { r.setClearColor(color, 1); r.render(scene, cam); c.drawImage(r.domElement, 0, 0, W, H); return c.getImageData(0, 0, W, H); });
+    for (let i = 0; i < a.data.length; i += 4) {
+      const t = 1 - (b.data[i] - a.data[i] + b.data[i + 1] - a.data[i + 1] + b.data[i + 2] - a.data[i + 2]) / 765;
+      for (let k = 0; k < 3; k++) a.data[i + k] = t > 0.02 ? Math.min(255, a.data[i + k] / t) : 0;
+      a.data[i + 3] = t * 255;
+    }
+    c.putImageData(a, 0, 0);
     out.push([kind + tier, small.toDataURL('image/webp', 0.86).split(',')[1]]);
     scene.remove(root);
   }

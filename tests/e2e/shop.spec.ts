@@ -21,14 +21,14 @@ test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로
   await page.keyboard.press('KeyE');
   const shop = page.locator('#shop');
   await expect(shop).toBeVisible();
-  await expect(shop.getByRole('button', { name: '사기' }).first()).toBeDisabled(); // 0원
+  await expect(shop.getByRole('button', { name: '당근 씨앗 1개' })).toBeDisabled(); // 0원
 
-  await shop.locator('.row', { hasText: '밀 3개' }).getByRole('button').click();
+  await shop.getByRole('button', { name: /^밀 3개/ }).click();
   await expect(shop).toContainText('21원');
-  await shop.locator('.row', { hasText: '황금물고기' }).getByRole('button').click();
+  await shop.getByRole('button', { name: /^황금물고기/ }).click();
   await expect(shop).toContainText('2,021원');
 
-  await shop.locator('.row', { hasText: '당근 씨앗' }).getByRole('button', { name: '사기' }).click();
+  await shop.getByRole('button', { name: '당근 씨앗 1개' }).click();
   await expect(shop).toContainText('1,971원');
   await expect(shop.locator('.row', { hasText: '낚싯대 2단계' }).getByRole('button')).toBeDisabled(); // 1,971 < 2,000
 
@@ -60,7 +60,7 @@ test('상점·은행: 작물과 물고기를 한 번에 팔고 맡기되, 뱃길
   const shop = page.locator('#shop'), farm = () => page.evaluate(() => (window as any).game.farm);
   await expect(page.locator('#ripe')).toHaveText('다 자람: 사막 2칸'); // 떠나 있어도 거둘 때를 안다
   await open('shop');
-  await shop.locator('.row', { hasText: '한 번에 팔기' }).getByRole('button').click();
+  await shop.getByRole('button', { name: /한 번에 팔기/ }).click();
   expect(await farm()).toMatchObject({ money: 45, inventory: { wheat: 0, carp: 0, goldfish: 1 } }); // 황금물고기는 남극 뱃길에 쓴다
   await page.keyboard.press('Escape');
   await expect(shop).toBeHidden();

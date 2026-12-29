@@ -1,5 +1,5 @@
 {
   "range": 1.2,
   "cornerRadius": 1.05,
-  "bankAmounts": [1000, 10000]
+  "bankAmounts": [1000, 10000, 100000]
 }
