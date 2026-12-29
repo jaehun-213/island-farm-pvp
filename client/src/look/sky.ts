@@ -110,7 +110,7 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
   const uniforms = { uClouds: { value: target.texture }, uSpin: { value: 0 }, ...shared };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, defines: LITE ? { LITE: 1 } : {}, depthWrite: false,
-    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }', // 늘 가장 먼 곳
     fragmentShader: /* glsl */ `
       uniform sampler2D uClouds; uniform float uSpin; uniform vec3 uSun, uTint; uniform float uTime, uStorm, uBow, uFlash; varying vec3 vD;
       ${skyGLSL}
@@ -151,7 +151,7 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
         #include <colorspace_fragment>
       }`,
   }));
-  dome.renderOrder = -10;
+  dome.renderOrder = 10; // 땅과 물건을 먼저 그려, 가려진 하늘은 계산하지 않는다
   dome.frustumCulled = false;
   scene.add(dome);
 

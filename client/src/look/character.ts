@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import palette from '../../../data/palette.json';
-import { discard, join, paint, rng, shared, solid, type Bit } from './common';
+import { C, discard, join, paint, rng, solid, type Bit } from './common';
 import { localFish } from '../../../shared/fish';
 import type { Outfit } from './skins';
 import { hairColor, hairOf } from './hair';
 import heroes from '../../../data/heroes.json';
 import { plainFace, type Face } from '../../../shared/heroes';
 import { gunModel } from './guns';
+import { fuse, type BodyMat, type Piece } from './rig';
 import { gunOf } from '../../../shared/combat';
 import type { Arm } from '../../../shared/items';
 
@@ -22,7 +23,6 @@ export type Pose = { act: Act | null; at: number; walk: number; phase: number };
 const FIGHT: Act[] = ['hurt', 'roll', 'die'];
 export type V3 = [number, number, number];
 
-export const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const v3 = (a: V3) => new THREE.Vector3(...a);
 export const ball = (n = 20, d = seg(n)) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
 export const rbox = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
@@ -60,25 +60,35 @@ export const strand = (pts: V3[], w: number, flat = 0.55, tip = 0.05, up: V3 = [
 };
 
 // 역광에서도 윤곽이 살아나게 가장자리에 하늘빛을 얹는다
-const rimmed = (m: THREE.MeshStandardMaterial, power: number) => {
+const rimmed = (m: THREE.MeshStandardMaterial, power: string) => {
   const before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       { float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
-        outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * vec3(1.0, 0.82, 0.62) * rim * ${power.toFixed(2)}; }
+        outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * vec3(1.0, 0.82, 0.62) * rim * ${power}; }
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `rim${power}${m.metalness}`;
   return m;
 };
-export const cloth = rimmed(paint({ side: THREE.DoubleSide, roughness: 0.86 }), 0.9);
-const skinMat = rimmed(paint({ roughness: 0.62 }), 0.8);
-const hairMat = rimmed(paint({ roughness: 0.5 }), 1.1);
-export const metal = rimmed(paint({ roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide }), 0.8);
+export const cloth = rimmed(paint({ side: THREE.DoubleSide, roughness: 0.86 }), '0.9');
+export const metal = rimmed(paint({ roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide }), '0.8');
+// 캐릭터의 몸은 재질을 둘만 쓴다(양면·앞면). 천·쇠·살갗·머리카락·눈의 차이는 꼭짓점에 싣는다
+const bodyMat = (side: THREE.Side) => {
+  const m = rimmed(paint({ side }), 'vLook.z'), before = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 look; varying vec3 vLook;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLook = look;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLook;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLook.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLook.y;');
+  };
+  return m;
+};
+const outer = bodyMat(THREE.DoubleSide), inner = bodyMat(THREE.FrontSide);
+const CLOTH = { body: outer, look: [0.86, 0, 0.9] }, METAL = { body: outer, look: [0.3, 0.85, 0.8] }, SKIN = { body: inner, look: [0.62, 0, 0.8] }, HAIR = { body: inner, look: [0.5, 0, 1.1] }, EYE = { body: inner, look: [0.18, 0, 0] };
 const glows = new Map<string, THREE.MeshStandardMaterial>(); // 가슴 보석의 빛
 const glowOf = (c: string) => glows.get(c) ?? glows.set(c, std({ color: C(c).lerp(C('#ffffff'), 0.35), emissive: c, emissiveIntensity: 1.3, roughness: 0.25 })).get(c)!;
-const eyeMat = std({ vertexColors: true, roughness: 0.18 });
 
 export const linen = C('#f3e6cb'), leather = C('#7b4a2b');
 const dark = C('#4a2c1b'), brass = C('#e0a63c');
@@ -321,27 +331,41 @@ export const fishModel = (id: string) => {
 
 // 바람과 움직임에 휘날리는 스카프 두 갈래
 const DOWN = new THREE.Vector3(0, -1, 0), BACK = new THREE.Euler(-1.15, 0, -0.35, 'ZXY');
+const scarfMat = rimmed(paint({ side: THREE.DoubleSide, roughness: 0.8 }, 0.35), '0.7');
 const createScarf = (color: THREE.ColorRepresentation, body: THREE.Object3D) => {
-  const N = 9, gap = 0.072;
-  const mat = rimmed(paint({ side: THREE.DoubleSide, roughness: 0.8 }, 0.35), 0.7);
+  const N = 9, gap = 0.072, col: number[] = [], idx: number[] = [], geo = new THREE.BufferGeometry();
   const tails = [{ from: v3([-0.115, 0.50, -0.06]), w: 0.066, n: N }, { from: v3([-0.07, 0.505, -0.10]), w: 0.056, n: N - 2 }].map(({ from, w, n }) => {
-    const geo = new THREE.BufferGeometry();
-    const rows = (n - 1) * 4 + 1, count = rows * 2, col: number[] = [], idx: number[] = [];
+    const rows = (n - 1) * 4 + 1, at = col.length / 3; // 마디 사이를 넷으로 나눠 부드럽게 잇는다
     for (let i = 0; i < rows; i++) {
       const c = C(color);
       if (Math.abs(i - (rows - 6)) < 2) c.copy(linen); // 끝에 흰 줄무늬
       for (let k = 0; k < 2; k++) col.push(c.r, c.g, c.b);
-      if (i < rows - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      if (i < rows - 1) idx.push(...[0, 1, 2, 1, 3, 2].map((k) => at + i * 2 + k));
     }
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setAttribute('sway', new THREE.Float32BufferAttribute(new Float32Array(count).fill(0.0002), 1));
-    geo.setIndex(idx);
-    const mesh = solid(geo, mat);
-    mesh.frustumCulled = false;
-    return { from, w, n, rows, curve: new THREE.CatmullRomCurve3(), geo, mesh, p: Array.from({ length: n }, () => new THREE.Vector3()), q: Array.from({ length: n }, () => new THREE.Vector3()), fresh: true };
+    return { from, w, n, at, p: Array.from({ length: n }, () => new THREE.Vector3()), q: Array.from({ length: n }, () => new THREE.Vector3()), fresh: true };
   });
+  const a = new THREE.BufferAttribute(new Float32Array(col.length), 3);
+  geo.setAttribute('position', a);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('sway', new THREE.Float32BufferAttribute(new Float32Array(col.length / 3).fill(0.0002), 1));
+  geo.setIndex(idx);
+  const mesh = solid(geo, scarfMat);
+  mesh.frustumCulled = false;
   const root = new THREE.Vector3(), d = new THREE.Vector3(), side = new THREE.Vector3(), local = new THREE.Vector3(), inv = new THREE.Matrix4();
+  // 마디 i와 i+1 사이 u 지점의 자리(local)와 방향(d): THREE.CatmullRomCurve3(centripetal)와 같은 식을 한 번에 푼다
+  const ends = [new THREE.Vector3(), new THREE.Vector3()];
+  const gapOf = (a: THREE.Vector3, b: THREE.Vector3, or: number) => { const t = a.distanceToSquared(b) ** 0.25; return t < 1e-4 ? or : t; }; // 두 마디가 겹쳐도 0으로 나누지 않는다
+  const bend = (p: THREE.Vector3[], i: number, u: number) => {
+    const [b, c] = [p[i], p[i + 1]], a = p[i - 1] ?? ends[0].copy(b).multiplyScalar(2).sub(c), e = p[i + 2] ?? ends[1].copy(c).multiplyScalar(2).sub(b);
+    const t1 = gapOf(b, c, 1), t0 = gapOf(a, b, t1), t2 = gapOf(c, e, t1);
+    for (const x of ['x', 'y', 'z'] as const) {
+      const m1 = ((b[x] - a[x]) / t0 - (c[x] - a[x]) / (t0 + t1) + (c[x] - b[x]) / t1) * t1, m2 = ((c[x] - b[x]) / t1 - (e[x] - b[x]) / (t1 + t2) + (e[x] - c[x]) / t2) * t1;
+      const c2 = -3 * b[x] + 3 * c[x] - 2 * m1 - m2, c3 = 2 * b[x] - 2 * c[x] + m1 + m2;
+      local[x] = b[x] + u * (m1 + u * (c2 + u * c3));
+      d[x] = m1 + u * (2 * c2 + u * 3 * c3);
+    }
+    d.normalize();
+  };
   const update = (dt: number, t: number) => {
     body.updateWorldMatrix(true, false);
     inv.copy(body.matrixWorld).invert();
@@ -378,27 +402,23 @@ const createScarf = (color: THREE.ColorRepresentation, body: THREE.Object3D) => 
           s.p[i].y = Math.max(s.p[i].y, 0.06);
         }
       }
-      const a = s.geo.attributes.position as THREE.BufferAttribute;
-      s.curve.points = s.p;
-      for (let i = 0; i < s.rows; i++) {
-        const k = i / (s.rows - 1);
-        s.curve.getPoint(k, local);
-        s.curve.getTangent(k, d);
+      for (let i = 0, rows = (s.n - 1) * 4; i <= rows; i++) {
+        const k = i / rows;
+        bend(s.p, Math.min(s.n - 2, i >> 2), i === rows ? 1 : (i % 4) / 4);
         side.set(0, 1, 0).addScaledVector(d, -d.y);
         side.x += 0.12; // 똑바로 늘어졌을 때도 폭 방향이 정해지게
         side.addScaledVector(d, -side.dot(d)).normalize();
         side.multiplyScalar(s.w * (0.72 + 0.28 * Math.min(1, k * 4)));
-        a.setXYZ(i * 2, local.x + side.x, local.y + side.y, local.z + side.z);
-        a.setXYZ(i * 2 + 1, local.x - side.x, local.y - side.y, local.z - side.z);
+        a.setXYZ(s.at + i * 2, local.x + side.x, local.y + side.y, local.z + side.z);
+        a.setXYZ(s.at + i * 2 + 1, local.x - side.x, local.y - side.y, local.z - side.z);
       }
-      a.needsUpdate = true;
-      s.geo.computeVertexNormals();
     }
+    a.needsUpdate = true;
+    geo.computeVertexNormals();
   };
-  return { meshes: tails.map((s) => s.mesh), update };
+  return { mesh, update };
 };
 
-const hollow = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.ColorRepresentation; keeper?: { hair: string[]; vest: string[] } } = {}) => {
   const face = opts.face ?? plainFace, tone1 = C(heroes.skins[face.skin]); // 피부색
   const color = opts.color ?? heroes.scarves[face.scarf], armor = opts.top ?? 0, legging = opts.pants ?? 0, tall = !!opts.arms;
@@ -416,77 +436,78 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     parent.add(g);
     return g;
   };
-  const put = (parent: THREE.Object3D, bits: Bit[], m: THREE.MeshStandardMaterial) => {
-    if (!bits.length) return null;
-    const o = solid(join(bits), m);
-    parent.add(o);
-    return o;
-  };
+  const pieces: Piece[] = [];
+  const put = (bone: THREE.Object3D, bits: Bit[], m: Piece['m'] | BodyMat) => void (bits.length && pieces.push({ bone, g: join(bits), m }));
   const legs = [-1, 1].map((s) => {
     const g = group(body, s * 0.1, tall ? TALL.hip : 0.5, 0);
     if (tall) g.scale.y = TALL.leg;
-    put(g, [...legBits(s, pants, C(fit?.boot ?? boot)), ...(full?.leg?.(s) ?? [])], cloth);
-    put(g, low.leg(s), legging >= 2 ? metal : cloth);
-    put(g, low.legSoft(s), cloth);
+    put(g, [...legBits(s, pants, C(fit?.boot ?? boot)), ...(full?.leg?.(s) ?? [])], CLOTH);
+    put(g, low.leg(s), legging >= 2 ? METAL : CLOTH);
+    put(g, low.legSoft(s), CLOTH);
     return g;
   });
   const torso = group(body, 0, tall ? TALL.hip : 0.5, 0);
   if (tall) torso.scale.setScalar(TALL.torso);
-  put(torso, [{ g: ball(24), c: pants, s: [0.182, 0.13, 0.15], p: [0, 0.01, 0] }, ...torsoBits(shirt, tone1), ...(full ? full.torso() : armor ? [] : keeper ? vestBits(...keeper.vest) : [...vestBits(), ...packBits()]), ...gear.torso, ...low.hip], cloth);
-  put(torso, [...gear.torsoMetal, ...low.hipMetal], metal);
-  for (const at of gear.gems) { const g = new THREE.Mesh(ball(16), glowOf(gear.gem)); g.scale.set(0.042, 0.042, 0.022); g.position.set(...at); torso.add(g); }
+  put(torso, [{ g: ball(24), c: pants, s: [0.182, 0.13, 0.15], p: [0, 0.01, 0] }, ...torsoBits(shirt, tone1), ...(full ? full.torso() : armor ? [] : keeper ? vestBits(...keeper.vest) : [...vestBits(), ...packBits()]), ...gear.torso, ...low.hip], CLOTH);
+  put(torso, [...gear.torsoMetal, ...low.hipMetal], METAL);
+  put(torso, gear.gems.map((p) => ({ g: ball(16), c: '#ffffff', s: [0.042, 0.042, 0.022], p })), glowOf(gear.gem));
   // 목에 두른 스카프
   const wrap = C(color);
   put(torso, [
     { g: new THREE.TorusGeometry(0.112, 0.048, seg(14, 4), seg(34)), c: (_x, y) => wrap.clone().multiplyScalar(0.7 + 0.35 * THREE.MathUtils.smoothstep(y, 0.45, 0.55)), s: [1.05, 0.96, 1], p: [0, 0.500, 0.0], r: [Math.PI / 2 + 0.10, 0.06, 0] },
     { g: new THREE.TorusGeometry(0.100, 0.040, seg(14, 4), seg(34)), c: wrap.clone().multiplyScalar(1.05), s: [1.05, 0.96, 1], p: [0, 0.545, 0.006], r: [Math.PI / 2 - 0.08, -0.08, 0] },
     { g: ball(14), c: wrap.clone().multiplyScalar(0.9), s: [0.052, 0.046, 0.04], p: [-0.095, 0.505, -0.085] },
-  ], cloth);
+  ], CLOTH);
   const arms = [-1, 1].map((s) => {
     const g = group(torso, s * 0.212, 0.405, 0);
-    put(g, [...armBits(s, shirt, C(fit?.hand ?? tone1), tone1), ...(full?.arm?.(s) ?? [])], cloth);
-    put(g, gear.arm(s), armor >= 2 ? metal : cloth);
-    put(g, gear.armSoft(s), cloth);
+    put(g, [...armBits(s, shirt, C(fit?.hand ?? tone1), tone1), ...(full?.arm?.(s) ?? [])], CLOTH);
+    put(g, gear.arm(s), armor >= 2 ? METAL : CLOTH);
+    put(g, gear.armSoft(s), CLOTH);
     return g;
   });
   const head = group(torso, 0, 0.545, 0);
   if (tall) head.scale.setScalar(TALL.head);
-  put(head, headBits(tone1), skinMat);
-  if (tall) put(head, maskBits(C(color)), cloth);
-  if (tall && !armor) put(torso, rigBits(), cloth);
-  put(head, [...hair.low, ...((full ? full.bangs === false : armor === 2) ? [] : hair.bangs), ...(armor === 2 || full ? [] : hair.top)], hairMat); // 모자 안에 들어가는 머리는 뺀다
-  if (full) put(head, full.hat(), cloth);
-  put(head, gear.head, cloth);
-  put(head, gear.headMetal, metal);
+  put(head, headBits(tone1), SKIN);
+  if (tall) put(head, maskBits(C(color)), CLOTH);
+  if (tall && !armor) put(torso, rigBits(), CLOTH);
+  put(head, [...hair.low, ...((full ? full.bangs === false : armor === 2) ? [] : hair.bangs), ...(armor === 2 || full ? [] : hair.top)], HAIR); // 모자 안에 들어가는 머리는 뺀다
+  if (full) put(head, full.hat(), CLOTH);
+  put(head, gear.head, CLOTH);
+  put(head, gear.headMetal, METAL);
   const eyes = [-1, 1].map((s) => {
     const g = group(head, s * 0.118, 0.272, 0.272);
     g.rotation.y = s * 0.36;
     g.rotation.x = -0.03;
-    put(g, eyeBits(s, heroes.eyes[face.eye], face.girl), eyeMat);
+    put(g, eyeBits(s, heroes.eyes[face.eye], face.girl), EYE);
     return g;
   });
   // 활짝 웃을 때는 눈이 둥근 ^ 모양이 된다
   const joy = [-1, 1].map((s) => {
     const g = group(head, s * 0.118, 0.272, 0.292);
     g.rotation.y = s * 0.36;
-    put(g, [{ g: strand([[-0.052, -0.018, -0.006], [-0.028, 0.022, 0.004], [0.028, 0.022, 0.004], [0.052, -0.018, -0.006]], 0.0125, 0.8, 0.35), c: '#2c1810' }], cloth);
+    put(g, [{ g: strand([[-0.052, -0.018, -0.006], [-0.028, 0.022, 0.004], [0.028, 0.022, 0.004], [0.052, -0.018, -0.006]], 0.0125, 0.8, 0.35), c: '#2c1810' }], CLOTH);
     g.visible = false;
     return g;
   });
   const brows = [-1, 1].map((s) => {
     const g = group(head, s * 0.118, 0.375, 0.283);
-    put(g, [{ g: strand([[-0.045, -s * 0.004 - 0.004, -0.008], [0, 0.008, 0.004], [0.045, s * 0.004 - 0.004, -0.008]], face.girl ? 0.0085 : 0.013, 0.7, 0.3), c: hairs[0] }], cloth);
+    put(g, [{ g: strand([[-0.045, -s * 0.004 - 0.004, -0.008], [0, 0.008, 0.004], [0.045, s * 0.004 - 0.004, -0.008]], face.girl ? 0.0085 : 0.013, 0.7, 0.3), c: hairs[0] }], CLOTH);
     return g;
   });
-  const smile = put(head, [{ g: strand([[-0.046, 0.180, 0.278], [-0.02, 0.163, 0.289], [0.02, 0.163, 0.289], [0.046, 0.180, 0.278]], 0.0085, 0.9, 0.35), c: '#8e3a2c' }], cloth)!;
-  const laugh = put(head, [
+  const smile = group(head, 0, 0, 0), laugh = group(head, 0, 0, 0);
+  put(smile, [{ g: strand([[-0.046, 0.180, 0.278], [-0.02, 0.163, 0.289], [0.02, 0.163, 0.289], [0.046, 0.180, 0.278]], 0.0085, 0.9, 0.35), c: '#8e3a2c' }], CLOTH);
+  put(laugh, [
     { g: ball(18), c: '#7a2a24', s: [0.052, 0.040, 0.014], p: [0, 0.166, 0.280], r: [0.2, 0, 0] }, { g: ball(12), c: '#f07a6a', s: [0.030, 0.018, 0.012], p: [0, 0.148, 0.286], r: [0.2, 0, 0] }, { g: rbox(0.062, 0.015, 0.01, 0.005), c: '#fffaf0', p: [0, 0.188, 0.287] },
-  ], cloth)!;
+  ], CLOTH);
   laugh.visible = false;
 
   // 주무기와 보조무기. 든 것은 두 손이 잡고, 안 든 주무기는 등에 멘다
   const guns = (opts.arms ?? []).map((a) => ({ ...gunModel(a.kind, a.tier), kind: a.kind }));
   for (const g of guns) g.root.scale.x = -1, torso.add(g.root); // 몸을 뒤집어 그리므로 총은 한 번 더 뒤집어 바로 세운다
+  for (const { root: bone } of guns) for (const o of [...bone.children] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[]) {
+    if (o.isMesh) o.updateMatrix(), pieces.push({ bone, g: o.geometry.applyMatrix4(o.matrix), m: o.material });
+    bone.remove(o);
+  }
   // 손이 정해진 자리에 닿게 팔을 뻗는다
   const reach = (arm: THREE.Object3D, x: number, y: number, z: number) => {
     const d = new THREE.Vector3(x, y, z).sub(arm.position), len = d.length();
@@ -527,20 +548,18 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   // 총구 자리(화면의 번쩍임과 총알 자국이 시작하는 곳)
   const muzzle = (slot: number, out: THREE.Vector3) => guns[slot].root.localToWorld(out.set(...guns[slot].marks.muzzle));
   // 등에 멘 괭이. 갈아엎을 때는 손으로 옮긴다
-  const hoeBack = solid(join(hoeBits()), cloth), hoeHand = solid(join(keeper ? hammerBits() : hoeBits()), cloth);
-  hoeBack.position.set(0.045, 0.33, ['long', 'wave', 'half'].includes(heroes.hairs[face.hair]) ? -0.44 : -0.345); // 긴 머리 바깥으로
+  const hoeBack = group(torso, 0.045, 0.33, ['long', 'wave', 'half'].includes(heroes.hairs[face.hair]) ? -0.44 : -0.345), hoeHand = group(arms[1], 0, -0.33, 0.30); // 등의 괭이는 긴 머리 바깥으로
+  if (ownHoe) put(hoeBack, hoeBits(), CLOTH);
+  if (!tall) put(hoeHand, keeper ? hammerBits() : hoeBits(), CLOTH); // 결투장에서는 괭이를 쓰지 않는다
   hoeBack.rotation.set(0.05, 0, -0.62);
   hoeBack.visible = ownHoe;
-  hoeHand.position.set(0.0, -0.33, 0.30);
   hoeHand.rotation.set(keeper ? 2.4 : 1.35, 0, 0);
   hoeHand.visible = false;
-  torso.add(hoeBack);
-  arms[1].add(hoeHand);
   const prize = group(root, 0, 1.98, 0.12);
 
-  const scarf = createScarf(color, torso);
-  scene.add(root, ...scarf.meshes);
-  const all = [root, ...scarf.meshes];
+  const scarf = createScarf(color, torso), rig = fuse(root, pieces);
+  const all = [root, ...rig.meshes, scarf.mesh];
+  scene.add(...all);
   all.forEach((o) => o.traverse((c) => c.layers.enable(1)));
 
   let veiled = false;
@@ -627,11 +646,11 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     brows.forEach((b, i) => { b.position.y = (tall ? 0.338 : 0.375) + happy * 0.02 + tug * 0.008; b.rotation.z = (i ? -1 : 1) * (act === 'miss' ? 0.32 * on : tall ? -0.3 : -0.22 * tug); }); // 결투장에서는 눈썹에 힘을 준다
     laugh.visible = !tall && happy > 0.5; smile.visible = !tall && !laugh.visible;
     root.updateMatrixWorld(true);
+    rig.follow();
     scarf.update(dt, t);
   };
-  void shared;
   // 장비를 바꾸거나 결투장을 떠날 때 옛 모습을 그래픽 메모리에서도 치운다
-  const dispose = () => all.forEach(discard);
+  const dispose = () => (all.forEach(discard), rig.free());
   // 물에 비칠 수 없는 섬 안쪽에서는 비침 그림에서 뺀다(겉모습은 같다)
   let mirrored = true;
   const mirror = (on: boolean) => {
@@ -641,13 +660,13 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   };
   // 1인칭: 몸은 화면에서만 지우고 그림자는 남긴다. 거둔 작물은 눈앞에 들어 보인다
   const veil = (on: boolean) => {
-    if (!on && !veiled) return;
+    if (on === veiled) return;
     veiled = on;
-    all.forEach((o) => o.traverse((c) => {
-      if (!(c instanceof THREE.Mesh) || c.userData.shown) return;
-      if (on && c.material !== hollow) [c.userData.own, c.material] = [c.material, hollow];
-      else if (!on && c.material === hollow) c.material = c.userData.own;
-    }));
+    for (const o of [...rig.meshes, scarf.mesh]) {
+      const show = (n: number) => () => o.geometry.setDrawRange(0, n);
+      show(on ? 0 : Infinity)();
+      [o.onBeforeShadow, o.onAfterShadow] = on ? [show(Infinity), show(0)] : [() => {}, () => {}];
+    }
   };
-  return { root, parts: all, animate, play, dispose, mirror, veil, muzzle, pose: (): Pose => ({ act, at, walk, phase }) };
+  return { root, parts: all, body: rig.meshes, animate, play, dispose, mirror, veil, muzzle, pose: (): Pose => ({ act, at, walk, phase }) };
 };

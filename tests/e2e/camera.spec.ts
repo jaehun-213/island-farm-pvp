@@ -134,7 +134,7 @@ test('붙어 싸울 때 내 몸이 상대를 가리면 비쳐 보였다가, 옆�
   }, [dx, dz]);
   const faded = () => page.evaluate(() => {
     let is = false;
-    (window as any).game.player.traverse((o: any) => (is ||= !!o.userData.ghost && o.material === o.userData.ghost));
+    (window as any).game.scene.traverse((o: any) => (is ||= !!o.isSkinnedMesh && !!o.userData.ghost && o.material === o.userData.ghost));
     return is;
   });
   await expect.poll(async () => { await put(0, -1.4); return faded(); }, { timeout: 30_000 }).toBe(true);

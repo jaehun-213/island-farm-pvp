@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { armorBits, ball, C, cloth, cyl, leather, linen, metal, rbox, turned, type Duel, type Look, type Pose } from './character';
-import { discard, join, solid, type Bit } from './common';
+import { armorBits, ball, cloth, cyl, leather, linen, metal, rbox, turned, type Duel, type Look, type Pose } from './character';
+import { C, discard, join, solid, type Bit } from './common';
 import { gunModel } from './guns';
 import heroes from '../../../data/heroes.json';
 import { plainFace } from '../../../shared/heroes';

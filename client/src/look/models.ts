@@ -3,13 +3,13 @@ import { LITE, seg, std } from './lite';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import palette from '../../../data/palette.json';
 import crops from '../../../data/crops.json';
-import { fbm, join, paint, rng, solid, type Bit } from './common';
+import { Crowd } from './crowd';
+import { fuse, type Piece } from './rig';
+import { C, fbm, join, paint, rng, solid, type Bit } from './common';
 
 const sphere = (n = 18, d = seg(n)) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
-const capsule = (r: number, l: number) => new THREE.CapsuleGeometry(r, l, 6, 14);
 const rbox = (x: number, y: number, z: number, r = 0.03) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
 const cyl = (a: number, b: number, h: number, s = 12) => new THREE.CylinderGeometry(a, b, h, seg(s, 3));
-const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const main = paint();
 const leafy = paint({ roughness: 0.62, side: THREE.DoubleSide }, 0.5);
 
@@ -299,7 +299,7 @@ const cropBits = (crop: string, stage: number): Bit[] => {
 // 밭의 작물: 모양이 같은 것은 한 번에 그린다. 바뀐 것이 있을 때만 draw를 부른다
 export type Crop = { crop: string; stage: number; x: number; z: number; wide: number; tall: number };
 export const createCropField = () => {
-  const group = new THREE.Group(), meshes = new Map<string, THREE.InstancedMesh>(), m = new THREE.Matrix4();
+  const group = new THREE.Group(), meshes = new Map<string, Crowd>(), m = new THREE.Matrix4();
   const draw = (crops: Crop[]) => {
     const kinds = new Map<string, Crop[]>();
     for (const c of crops) {
@@ -310,19 +310,17 @@ export const createCropField = () => {
     for (const [key, list] of kinds) {
       if (!cropGeos.has(key)) cropGeos.set(key, join(cropBits(list[0].crop, list[0].stage)));
       let o = meshes.get(key);
-      if (!o || o.instanceMatrix.count < list.length) {
+      if (!o || o.instanceMatrix.count < list.length) { // 자리가 모자랄 때만 새로 만든다
         if (o) group.remove(o), o.dispose();
-        meshes.set(key, o = new THREE.InstancedMesh(cropGeos.get(key)!, leafy, list.length));
+        meshes.set(key, o = new Crowd(cropGeos.get(key)!, leafy, list.length));
         Object.assign(o, { castShadow: true, receiveShadow: true, customDepthMaterial: leafy.userData.depth });
         group.add(o);
       }
-      o.count = list.length;
+      o.total = list.length;
       list.forEach((c, i) => o.setMatrixAt(i, m.makeScale(c.wide, c.tall, c.wide).setPosition(c.x, 0, c.z)));
-      o.instanceMatrix.needsUpdate = true;
-      o.computeBoundingSphere();
     }
   };
-  return { group, draw };
+  return { group, draw, cull: (camera: THREE.Camera, sun: THREE.DirectionalLight) => meshes.forEach((o) => o.cull(camera, sun)) };
 };
 
 // 상점 가판대
@@ -438,22 +436,20 @@ export const cropPrize = (crop: string) => {
 
 // 갈매기
 export const createGulls = (scene: THREE.Scene, count = 5) => {
-  const mat = paint({ side: THREE.DoubleSide });
+  const m = paint({ side: THREE.DoubleSide }), pieces: Piece[] = [], all = new THREE.Group();
   const wing = (s: number) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.12, s * 0.5, 0.05, -0.1, 0, 0, 0.12, s * 0.5, 0.05, -0.1, s * 0.5, 0.05, 0.07, 0, 0, 0.12, s * 0.5, 0.05, -0.1, s * 1.15, -0.03, 0.12, s * 0.5, 0.05, 0.07], 3));
     g.computeVertexNormals();
-    return new THREE.Mesh(join([{ g, c: (x) => C(Math.abs(x) > 0.9 ? '#3a3a40' : '#e9edf0') }]), mat);
+    return join([{ g, c: (x) => C(Math.abs(x) > 0.9 ? '#3a3a40' : '#e9edf0') }]);
   };
   const birds = Array.from({ length: count }, (_, i) => {
-    const b = new THREE.Group();
-    b.add(new THREE.Mesh(join([{ g: sphere(10), c: '#f4f6f7', s: [0.09, 0.08, 0.3] }, { g: new THREE.ConeGeometry(0.02, 0.1, 6), c: palette.orange, p: [0, 0, 0.33], r: [Math.PI / 2, 0, 0] }]), mat));
-    const [l, r] = [wing(-1), wing(1)];
-    b.add(l, r);
-    b.name = 'moving';
-    scene.add(b);
+    const [b, l, r] = [0, 1, 2].map(() => new THREE.Group());
+    pieces.push({ bone: b, m, g: join([{ g: sphere(10), c: '#f4f6f7', s: [0.09, 0.08, 0.3] }, { g: new THREE.ConeGeometry(0.02, 0.1, 6), c: palette.orange, p: [0, 0, 0.33], r: [Math.PI / 2, 0, 0] }]) }, { bone: l, m, g: wing(-1) }, { bone: r, m, g: wing(1) });
+    all.add(b.add(l, r));
     return { b, l, r, a: i * 1.3, R: 12 + i * 4, y: 7 + (i % 3) * 1.8, sp: 0.16 - i * 0.012 };
   });
+  scene.add(all, ...fuse(all, pieces, 1e4).meshes.map((o) => Object.assign(o, { castShadow: false, receiveShadow: false }))); // 다섯 마리를 한 번에 그린다
   return (t: number) => birds.forEach(({ b, l, r, a, R, y, sp }, i) => {
     const k = a + t * sp;
     b.position.set(Math.cos(k) * R + 3, y + Math.sin(t * 0.7 + i) * 0.5, Math.sin(k) * R - 26);

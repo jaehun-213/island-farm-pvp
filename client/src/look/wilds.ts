@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import type { LandId } from '../../../shared/lands';
-import { fbm, join, noise2, paint, rippleGLSL, rng, shared, solid, type Bit } from './common';
+import { C, fbm, join, noise2, paint, rippleGLSL, rng, shared, solid, type Bit } from './common';
 import { LITE, seg, std } from './lite';
 
 // 다른 땅의 뒤편: 섬 뒤로 이어지는 큰 땅(사막 모래 바다, 화산섬 용암 벌판, 남극 얼음 벌판, 폭풍섬 바다 절벽)과 먼 지형. 갈 수 없는 배경이다
-const C = (c: THREE.ColorRepresentation) => new THREE.Color(c);
 const ss = THREE.MathUtils.smoothstep;
 const ridge = (x: number, z: number) => 1 - Math.abs(noise2(x, z) * 2 - 1);
 
@@ -139,7 +138,7 @@ export const mesaModel = (seed: number, R: number, H: number) => {
     p.setXYZ(i, x * k, y, z * k * 0.7);
   }
   g.computeVertexNormals();
-  const bands = ['#a4532c', '#c9743f', '#e0a068', '#b8602f', '#d98d55', '#8f4526'].map(C);
+  const bands = ['#a4532c', '#c9743f', '#e0a068', '#b8602f', '#d98d55', '#8f4526'].map((c) => C(c));
   return { g, c: (x: number, y: number, z: number) => {
     const f = (y / H) * 17 + fbm(x * 0.12, z * 0.12, 2) * 1.6, i = Math.max(0, Math.floor(f));
     return bands[i % 6].clone().lerp(bands[(i + 1) % 6], ss(f - i, 0.8, 1)).multiplyScalar(0.8 + 0.4 * fbm(x * 0.5 + z * 0.5, y * 0.12, 3)).lerp(C('#c98d4e'), 1 - ss(y / H, 0.22, 0.42));

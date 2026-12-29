@@ -28,6 +28,7 @@ import weapons from '../../data/weapons.json';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
 import { type Item, type CropId, type Farm, type Field, expand, fixClock, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { discard, join, patternTexture, shared, solid, sunDir } from './look/common';
+import { Crowd } from './look/crowd';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
 import { createFarIslands, createLand, homeDecor, type Shape } from './look/land';
@@ -76,9 +77,10 @@ const setText = (id: string, text: string) => {
   if (el.textContent !== text) el.textContent = text;
 };
 
+const first = look.quality[pickLevel().level];
 const renderer = (() => {
   try {
-    return new THREE.WebGLRenderer({ antialias: !LITE, powerPreference: 'high-performance' });
+    return new THREE.WebGLRenderer({ antialias: !LITE && !first.post, powerPreference: 'high-performance' });
   } catch (e) {
     document.getElementById('loading')!.textContent = ko.no3d; // 3D를 못 여는 브라우저에서 불러오는 화면에 멈춰 있지 않게
     throw e;
@@ -97,7 +99,6 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(cfg.camera.fov, innerWidth / innerHeight, 0.1, 2000);
 
 const pattern = patternTexture();
-const first = look.quality[pickLevel(renderer).level];
 const sky = createSky(renderer, scene, first);
 const water = createWater(cfg.waterLevel, sky.uniforms, pattern, first.detail);
 scene.add(water.mesh);
@@ -132,7 +133,7 @@ const mesh = (geo: THREE.BufferGeometry, c: Color) => {
 };
 const geos = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(1, 14, 10) };
 // 키 1.8m. 장비를 바꾸면 dress()로 모습을 새로 만든다
-let { root: player, animate, play, dispose, mirror, veil, pose, muzzle } = createPlayer(scene);
+let { root: player, body, animate, play, dispose, mirror, veil, pose, muzzle } = createPlayer(scene);
 let hands: ReturnType<typeof createHands> | null = null; // 1인칭으로 볼 때만 만든다
 const keepers = createKeepers(scene);
 const critters = createCritters(scene), leap = createLeaper(scene, puffs);
@@ -198,7 +199,7 @@ const dress = () => {
   made.root.rotation.copy(player.rotation);
   for (const c of [...player.children]) if (c.userData.keep) made.root.add(c);
   dispose();
-  ({ root: player, animate, play, dispose, mirror, veil, pose, muzzle } = made);
+  ({ root: player, body, animate, play, dispose, mirror, veil, pose, muzzle } = made);
   fight.setGear(s);
   document.body.classList.toggle('spare', farm.items.some((i) => !isArmor(i.kind) && !wearing(farm, i.id))); // 바꿔 들 무기가 가방에 있다
   fillArms();
@@ -230,7 +231,7 @@ let here: LandId = 'home';
 const field = () => fieldOf(farm, here)!;
 let cropIds = cropsOf(here);
 let seed: CropId = cropIds[0];
-const cropModels: (Crop & { key: string; pop: number })[] = []; // key가 비면 빈 칸
+const cropModels: (Crop & { pop: number })[] = []; // crop이 비면 빈 칸
 const cropField = createCropField();
 scene.add(cropField.group);
 const stall = stallModel();
@@ -241,20 +242,22 @@ scene.add(stall);
 const land = createLand(scene, pattern, cfg.waterLevel, first.detail);
 let coords: [number, number][] = [], n = 0, limit = 0;
 let shape: Shape;
-let wetRocks: THREE.Vector3[] = [], blockers: THREE.Object3D[] = [];
+let wetRocks: THREE.Vector3[] = [], blockers: THREE.Object3D[] = [], split: (fading: Set<THREE.Object3D>) => void = () => {};
+const hides = new Set<THREE.Object3D>(), fading = new Set<THREE.Object3D>(); // 카메라를 가리는 것, 비쳐 보이는 중인 것
 let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [], flames: THREE.Object3D[] = [], tick: ((time: number) => boolean | void) | undefined;
 // 밭 섬 오른쪽 탐험선: 타면 땅 목록 창이 열리고, 고른 땅으로 떠난다
 let explorer: Dock = { to: 'home', x: 0, z: 0, ox: 1, oz: 0 };
 let doors: { id: string; x: number; z: number }[] = [];
 const lobby = lobbyLayout(cfg.player.radius), arena = arenaLayout(cfg.player.radius);
-let soil: THREE.InstancedMesh | null = null, cover: THREE.InstancedMesh | null = null;
+let soil: Crowd | null = null, cover: THREE.InstancedMesh | null = null;
 const coverGeo = new THREE.BoxGeometry(0.98, 0.2, 0.98).translate(0, 0.1, 0);
 const soilGeo = soilGeometry();
 let landSize = 1, landTex: THREE.Texture;
 const setLand = (made: ReturnType<typeof land.rebuild>) => {
   shape = made.shape;
   wetRocks = made.wetRocks;
-  blockers = made.blockers;
+  [blockers, split] = [made.blockers, made.split];
+  split(fading);
   boats = made.boats;
   smoke = made.smoke;
   flames = made.flames;
@@ -303,7 +306,7 @@ const layout = () => {
   blocks = (here === 'home' ? [-1] : [-1, 1]).map((s) => ({ x: s * n / 2, z: -n / 2, r: shopCfg.cornerRadius }));
   doors = [];
   if (soil) scene.remove(soil), soil.dispose();
-  soil = new THREE.InstancedMesh(soilGeo, soilMaterial, coords.length);
+  soil = new Crowd(soilGeo, soilMaterial, coords.length);
   coords.forEach(([x, z], i) => soil!.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, z)));
   soil.receiveShadow = true;
   scene.add(soil);
@@ -317,7 +320,7 @@ const layout = () => {
   }
   while (cropModels.length < coords.length) {
     const [x, z] = coords[cropModels.length];
-    cropModels.push({ key: '', crop: '', stage: 0, x, z, wide: 1, tall: 1, pop: 1 });
+    cropModels.push({ crop: '', stage: 0, x, z, wide: 1, tall: 1, pop: 1 });
   }
   showCritters();
 };
@@ -422,19 +425,21 @@ const labels = [...lobby.buildings.map((b) => ({ x: b.x, y: cfg.lobbyTag.buildin
     const tag = document.createElement('div');
     tag.className = `tag ${l.kind}`;
     document.getElementById('tags')!.append(tag);
-    return { ...l, tag, w: 0 };
+    return { ...l, tag, said: '', w: 0 };
   });
 const tagAt = new THREE.Vector3();
 const showLabels = () => {
-  const T = cfg.lobbyTag, shown: { x: number; y: number; w: number }[] = [];
+  const T = cfg.lobbyTag, shown: { x: number; y: number; w: number }[] = [], off = place !== 'lobby' || !!voyage || !shopEl.hidden;
   for (const l of labels) {
+    if (off) { l.tag.hidden = true; continue; }
     tagAt.set(l.x, l.y, l.z).project(camera);
-    l.tag.hidden = place !== 'lobby' || !!voyage || !shopEl.hidden || tagAt.z > 1 || Math.hypot(l.x - player.position.x, l.z - player.position.z) < T.near;
+    l.tag.hidden = tagAt.z > 1 || Math.hypot(l.x - player.position.x, l.z - player.position.z) < T.near;
     if (l.tag.hidden) continue;
-    if (l.tag.textContent !== l.text()) l.tag.textContent = l.text(), l.w = l.tag.offsetWidth;
+    const text = l.text();
+    if (l.said !== text) l.tag.textContent = l.said = text, l.w = l.tag.offsetWidth;
     // 위쪽 단추·목표 글자보다 아래에 두고, 다른 이름과 겹치면 한 줄 내린다
-    const x = ((tagAt.x + 1) / 2) * document.body.clientWidth;
-    let y = Math.max(T.top, ((1 - tagAt.y) / 2) * document.body.clientHeight);
+    const x = ((tagAt.x + 1) / 2) * full.w;
+    let y = Math.max(T.top, ((1 - tagAt.y) / 2) * full.h);
     if (helpBox && x - l.w / 2 < helpBox.right) y = Math.max(y, helpBox.bottom + T.row);
     for (const o of shown) if (Math.abs(o.x - x) < (o.w + l.w) / 2 && Math.abs(o.y - y) < T.row) y = o.y + T.row;
     shown.push({ x, y, w: l.w });
@@ -573,7 +578,6 @@ const showGrow = (dt: number) => {
       dust(i);
     }
   }
-  soil!.instanceMatrix.needsUpdate = true;
   if (at === 1) {
     growing = null;
     document.body.classList.remove('growing');
@@ -1630,7 +1634,7 @@ const reap = (i: number) => {
     if (crop === 'iceflower') did('iceflower');
     const at = new THREE.Vector3(coords[i][0], 0.35, coords[i][1]);
     puffs.burst({ at, count: 34, color: crops[crop].color, size: 0.075, speed: 1.5, up: 2.6, life: 0.85, gravity: 6, spread: 0.6 });
-    if (got > 1) puffs.burst({ at, count: 30, color: '#ffd86b', size: 0.07, speed: 1.6, up: 3, life: 1, gravity: 5, spread: 0.5 }); // 스킨 덕에 하나 더
+    if (got > 1) puffs.burst({ at, count: 30, color: '#ffd86b', size: 0.07, speed: 1.6, up: 3, life: 1, gravity: 5, spread: 0.5 }); // 능력 덕에 하나 더
     puffs.burst({ at, count: 14, color: '#8fcf4f', size: 0.06, speed: 1.2, up: 2.0, life: 0.8, gravity: 5, spread: 0.6 });
   }
   return got;
@@ -1884,14 +1888,14 @@ const keepSize = () => {
   const left = screen.orientation?.angle === 270 ? big.w - w : 0;
   for (const [s, v] of [['--kw', big.w], ['--kh', big.h], ['--kx', -left], ['--ky', h - big.h]] as const) css.setProperty(s, `${v}px`);
 };
-let fitted = '';
+const full = { w: 0, h: 0 }; // 화면 크기. 매 장면 물으면 그때마다 배치를 다시 셈한다
 let behind = 0; // 창 뒤 배경을 몇 번째 건너뛰는 중인지
 const fit = () => {
   turnScreen();
   keepSize();
   const [w, h] = [document.body.clientWidth, document.body.clientHeight];
-  if (fitted === `${w}x${h}`) return; // 크기가 그대로면 다시 만들지 않는다
-  fitted = `${w}x${h}`;
+  if (full.w === w && full.h === h) return; // 크기가 그대로면 다시 만들지 않는다
+  Object.assign(full, { w, h });
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   view.resize(w, h);
@@ -2075,18 +2079,20 @@ canvas.addEventListener('wheel', (e) => {
 // (카메라를 당기거나 들면 결투 중 시점이 흔들리고, 큰 건물 앞에서는 지붕이나 머리만 보인다)
 let ruinList: THREE.Object3D[] = [];
 const findBoxes = () => {
+  hides.clear();
   ruinList = isFarm(place) ? [stall, tower.root, ...blockers] : blockers;
 };
 // 비쳐 보이게 하는 재질은 처음 가릴 때 물체마다 하나씩 만든다
 const seeThru = (o: THREE.Mesh, hides: boolean, dt: number, to: number) => {
   const u = o.userData as { solid?: THREE.Material; ghost?: THREE.Material };
-  if (!hides && !u.ghost) return;
+  if (!hides && (!u.ghost || o.material === u.solid)) return false;
   if (!u.ghost) {
     const m = (u.solid = o.material as THREE.Material);
     u.ghost = Object.assign(m.clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey, transparent: true, depthWrite: false }); // 깊이를 남기면 너머의 물결이 지워진다
   }
   u.ghost.opacity += ((hides ? to : 1) - u.ghost.opacity) * Math.min(1, cfg.camera.ghostSpeed * dt);
   o.material = u.ghost.opacity > 0.98 ? u.solid! : u.ghost;
+  return true;
 };
 findBoxes();
 let selfHid = false; // 내 몸이 상대를 가려 비쳐 보이는 중
@@ -2179,7 +2185,7 @@ const showLost = (on: boolean) => {
   const behind = lostAt.z > 0, side = Math.sign(lostAt.x) || 1;
   lostAt.applyMatrix4(camera.projectionMatrix);
   const x = behind ? side : lostAt.x, edge = Math.abs(x) > cfg.lost.edge;
-  const [W, H] = [document.body.clientWidth, document.body.clientHeight];
+  const { w: W, h: H } = full;
   const px = ((THREE.MathUtils.clamp(x, -cfg.lost.edge, cfg.lost.edge) + 1) / 2) * W, py = edge ? cfg.lost.side * H : THREE.MathUtils.clamp((1 - lostAt.y) / 2, cfg.lost.top, cfg.lost.bottom) * H;
   const text = `${bot ? `${ko.lostBy} ${bot.name}` : mine ? ko.lost : ko.foeNear} ${Math.round(far)}m${bot || !mine ? '' : ` · ${Math.ceil(pvpCfg.dropSeconds - (t - mine.at))}${ko.sec}`}`;
   lostEl.hidden = !!mine && !bot && far < cfg.lost.close; // 바로 옆에 있을 때는 상대 이름을 가리기만 한다
@@ -2331,6 +2337,59 @@ for (const e of ['pointerdown', 'pointermove', 'keydown']) addEventListener(e, (
 const lookedAt = { yaw: turn.yaw, pitch: turn.pitch }; // 앞 장면의 시점
 fight.setMuzzle((slot, out) => (eyeK > 0.5 && hands ? hands : { muzzle }).muzzle(slot, out));
 const stoodAt = new THREE.Vector3(); // 앞 장면에서 서 있던 자리
+// 안내·목표·돈·가방 글자. 눈으로는 알 수 없을 만큼만 띄엄띄엄 다시 셈한다(look.hudGap)
+let hudIn = 0;
+const showHud = (now: number, fd: ReturnType<typeof field>) => {
+  const i = tileUnder();
+  const st = stageOf(fd.tiles[i], now, pace(farm)), clearing = !isReady(fd, now);
+  const pack = fight.me.alive && fight.dropNear(places.range); // 꾸러미 위에서는 줍기 안내가 먼저
+  const around = voyage && !voyage.fast ? ko.hintFast : voyage || !fight.me.alive ? ''
+    : riding ? ko.hintOff
+    : nearStall() ? ko.hintShop
+    : nearDock() === explorer ? ko.hintLands
+    : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${!canEnter(farm, nearDock()!.to) ? ` (${won(pvpCfg.hardEntry)}↑)` : restLeft(nearDock()!) ? ` (${restLeft(nearDock()!)}${ko.restLeft})` : ''}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : mine ? `\n${ko.leaveLoot}` : ''}`
+    : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
+    : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
+    : nearMachine(tractor.root, autoCfg.tractor.range) ? ko.hintRide
+    : nearMachine(barn.root, autoCfg.harvester.range) ? `${ko.hintBarn} ${barnCount(farm)}/${barnCap(farm)}${ko.count}`
+    : nearMachine(tower.root, towerCfg.range) ? `${farm.tower < towerTop ? ko.hintTower : ko.hintTowerTop} ${farm.tower}/${towerTop}${ko.floor}`
+    : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
+    : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
+    : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
+    : castSpot() ? ko.hintFish
+    : isTouch && isArena(place) && fightTip > 0 ? ko.touchHint : '';
+  // 쏘거나 맞는 동안은 배 타기 안내와 버튼을 치운다(재장전 바로 옆이라 잘못 누른다). 핸드폰은 버튼에 적혀 있어 글은 늘 뺀다. 짐을 두고 떠나면 잃는다는 말은 늘 보인다
+  const busy = inFight(), calmDock = !(isArena(place) && nearDock() && !mine && (isTouch || busy));
+  const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting) : pack ? `${ko.pick} · ${lootText(pack.loot)}` : messageLeft > 0 ? message : calmDock ? around : '';
+  // 핸드폰 버튼: E에는 지금 할 일을 적고, 할 수 없는 버튼은 흐리게
+  const todo = /E: ([^·→\d\n(]+)/.exec(pack ? ko.pick : around)?.[1].trim() ?? '';
+  keyLabel('KeyE', todo, !!todo && (!busy || !!pack));
+  keyLabel('KeyF', ko.fishing, !riding && (!!fishing || !!castSpot()));
+  keyLabel('KeyR', ko.plow, !riding && i >= 0 && !!fd.tiles[i]);
+  showGoal(now);
+  showRipe(now);
+  const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0);
+  const bagKey = JSON.stringify(bag);
+  if (bagKey !== bagShown) {
+    const had = Object.fromEntries(JSON.parse(bagShown || '[]')); // 방금 늘어난 것은 톡 튄다
+    bagShown = bagKey;
+    bagEl.setAttribute('aria-label', bag.length ? `${ko.bag} ${bag.map(([id, c]) => `${names[id]} ${c}`).join(' · ')}` : '');
+    bagEl.innerHTML = bag.map(([id, c]) => `<span${c > (had[id] ?? 0) ? ' class="up"' : ''}>${icon(id)}${c}</span>`).join('');
+  }
+  if (farm.money > moneyShown) moneyEl.classList.remove('up'), void moneyEl.offsetWidth, moneyEl.classList.add('up');
+  moneyShown = farm.money;
+  setText('money', `${ko.money} ${farm.money.toLocaleString()}${ko.won}`);
+  setText('seed', `${ko.seed} ${ko.crops[seed]} ${farm.seeds[seed] ?? 0}${ko.count}`);
+  setText('hint', shopEl.hidden ? keyText(hint) : '');
+  cropIds.forEach((c, k) => {
+    const count = String(farm.seeds[c] ?? 0);
+    for (const b of [slots[k], seedKeys[k]]) {
+      b.classList.toggle('on', c === seed);
+      if (b.lastElementChild!.textContent !== count) b.lastElementChild!.textContent = count;
+    }
+  });
+};
+
 renderer.setAnimationLoop((t) => {
   if (keys.size || stick.x || stick.z || fishing || voyage || growing || isArena(place)) touchedAt = t;
   idle = isTouch && t - touchedAt > look.idle.after * 1000;
@@ -2418,7 +2477,7 @@ renderer.setAnimationLoop((t) => {
   crossEl.hidden = !fighting || scoped;
   scopeEl.hidden = !scoped;
   if (fighting) {
-    const half = document.body.clientHeight / 2 / Math.tan((camera.fov * RAD) / 2), ray = { ...eyeOf(me), dx: Math.sin(face) * Math.cos(aim), dy: Math.sin(aim), dz: Math.cos(face) * Math.cos(aim) };
+    const half = full.h / 2 / Math.tan((camera.fov * RAD) / 2), ray = { ...eyeOf(me), dx: Math.sin(face) * Math.cos(aim), dy: Math.sin(aim), dz: Math.cos(face) * Math.cos(aim) };
     crossEl.style.setProperty('--gap', `${(gun ? 3 + Math.tan(spreadOf(me) * RAD) * half : 0).toFixed(1)}px`);
     crossEl.style.setProperty('--line', String(gun ? 1 - aimK : 0));
     crossEl.classList.toggle('foe', !!trace(fight.w, me, ray, gun ? gun.range[1] * 1.5 : armOf(me).reach + 0.4).to);
@@ -2505,7 +2564,8 @@ renderer.setAnimationLoop((t) => {
     // 캐릭터에서 카메라의 가운데와 상하좌우까지 5줄. 캐릭터 쪽은 한 점이라 옆에 있는 처마에는 걸리지 않는다
     camSide.set(cosY, 0, -sinY).multiplyScalar(cfg.camera.radius);
     camUp.crossVectors(back, camSide).setLength(cfg.camera.radius);
-    const hides = new Set<THREE.Object3D>();
+    const turnOf = ruinList.filter((_, i) => i % 3 === frames % 3); // 가리는지 살피는 일은 세 장면에 나눠 한다
+    for (const r of turnOf) hides.delete(r);
     const sides = [zero, camSide, camUp, camSide.clone().negate(), camUp.clone().negate()];
     // 낚시하는 동안에는 찌를 가리는 것도 본다
     for (const [o, to] of [...sides.map((o) => [o, pivot] as const), ...(fishing ? sides.map((o) => [o, bobber.position] as const) : [])]) {
@@ -2516,10 +2576,15 @@ renderer.setAnimationLoop((t) => {
       // 면은 앞쪽에서만 맞으므로, 지붕 밑에 서 있을 때를 위해 양쪽에서 본다
       for (const inward of [true, false]) {
         caster.set(inward ? from : to, inward ? toMe : back.copy(toMe).negate());
-        for (const r of ruinList) if (r.visible && !hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
+        for (const r of turnOf) if ((r !== tower.root || r.visible) && !hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
       }
     }
-    for (const r of ruinList) r.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, hides.has(r) && !inside, dt, cfg.camera.ghost); });
+    for (const r of new Set([...hides, ...fading])) {
+      let busy = false;
+      r.traverse((o) => { if (o instanceof THREE.Mesh && seeThru(o, hides.has(r) && !inside, dt, cfg.camera.ghost)) busy = true; });
+      if (busy) fading.add(r); else fading.delete(r);
+    }
+    split(fading);
   }
   // 붙어 싸울 때 내 몸이 상대를 가리면 내 몸을 비쳐 보이게: 상대가 휘두르는 것이 보여야 막고 피한다
   const foe = fighting && !inside ? fight.bots().map((b) => b.f).filter((f) => f.alive).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0] : null;
@@ -2530,7 +2595,7 @@ renderer.setAnimationLoop((t) => {
     from.set(foe.x, foe.y + 1.1, foe.z).sub(camera.position);
     selfHid = from.addScaledVector(toMe, -from.dot(toMe)).length() < wide;
   }
-  player.traverse((o) => { if (o instanceof THREE.Mesh) seeThru(o, selfHid, dt, cfg.camera.ghostSelf); });
+  for (const o of body) seeThru(o, selfHid, dt, cfg.camera.ghostSelf);
   camera.position.y = Math.max(camera.position.y, cfg.camera.floor);
   const show = showGrow(real);
   if (show) {
@@ -2588,7 +2653,7 @@ renderer.setAnimationLoop((t) => {
   }
 
   camera.updateMatrixWorld();
-  fight.label(simDt);
+  fight.label(simDt, full.w, full.h);
   showLost(isArena(place) && !voyage);
 
   const now = Date.now();
@@ -2597,12 +2662,12 @@ renderer.setAnimationLoop((t) => {
   showCover(fd, now);
   const grown = isReady(fd, now); // 개간 중에는 덮개 아래라 작물이 안 보인다
   let redraw = false;
+  const speed = pace(farm);
   cropModels.forEach((c, i) => { // 밭이 더 작은 섬으로 오면 남는 자리의 작물도 지운다
-    const tile = (grown && fd.tiles[i]) || null, stage = stageOf(tile, now, pace(farm));
-    const key = tile ? `${tile.crop}${stage}` : '';
-    if (c.key === key) return;
-    c.pop = c.key ? 0 : 1;
-    Object.assign(c, { key, crop: tile?.crop, stage, wide: 1, tall: 1 });
+    const tile = (grown && fd.tiles[i]) || null, stage = stageOf(tile, now, speed), crop = tile?.crop ?? '';
+    if (c.crop === crop && c.stage === stage) return;
+    c.pop = c.crop ? 0 : 1;
+    Object.assign(c, { crop, stage, wide: 1, tall: 1 });
     redraw = true;
   });
   // 자라거나 수확할 때 통통 튀는 효과
@@ -2613,7 +2678,7 @@ renderer.setAnimationLoop((t) => {
     c.tall = c.pop === 1 ? 1 : THREE.MathUtils.clamp(k, 0.05, 1.4);
     redraw = true;
   }
-  if (redraw) cropField.draw(cropModels.filter((c) => c.key));
+  if (redraw) cropField.draw(cropModels.filter((c) => c.crop));
   if (fishing && 'wait' in fishing && (fishing.wait -= dt) <= 0)
   {
     fishing = { id: fishing.id, pos: 0, dir: 1, zone: Math.random() * (1 - fishCfg.zoneWidth) };
@@ -2653,55 +2718,8 @@ renderer.setAnimationLoop((t) => {
   }
   if (!title && !draft) messageLeft -= dt;
 
-  const i = tileUnder();
-  const st = stageOf(fd.tiles[i], now, pace(farm)), clearing = !isReady(fd, now);
-  const pack = fight.me.alive && fight.dropNear(places.range); // 꾸러미 위에서는 줍기 안내가 먼저
-  const around = voyage && !voyage.fast ? ko.hintFast : voyage || !fight.me.alive ? ''
-    : riding ? ko.hintOff
-    : nearStall() ? ko.hintShop
-    : nearDock() === explorer ? ko.hintLands
-    : nearDock() ? `${ko.sail} ${ko.places[place === 'lobby' && nearDock()!.to === 'home' ? here : nearDock()!.to]}${!canEnter(farm, nearDock()!.to) ? ` (${won(pvpCfg.hardEntry)}↑)` : restLeft(nearDock()!) ? ` (${restLeft(nearDock()!)}${ko.restLeft})` : ''}${nearDock()!.to in ko.risk ? `\n${ko.risk[nearDock()!.to as 'hard']}` : mine ? `\n${ko.leaveLoot}` : ''}`
-    : nearDoor() ? `E: ${ko.buildings[nearDoor()!.id as keyof typeof ko.buildings]}`
-    : nearSite() && fd.readyAt === null ? `E: ${ko.dig[here as 'desert']} ${won(digCost(here))}`
-    : nearMachine(tractor.root, autoCfg.tractor.range) ? ko.hintRide
-    : nearMachine(barn.root, autoCfg.harvester.range) ? `${ko.hintBarn} ${barnCount(farm)}/${barnCap(farm)}${ko.count}`
-    : nearMachine(tower.root, towerCfg.range) ? `${farm.tower < towerTop ? ko.hintTower : ko.hintTowerTop} ${farm.tower}/${towerTop}${ko.floor}`
-    : i >= 0 && fd.readyAt === null ? ko.digFirst[here as 'desert']
-    : (i >= 0 || nearSite()) && clearing ? `${ko.clearing[here as 'desert']} · ${clock(Math.ceil((fd.readyAt! - now) / 1000))} ${ko.left}`
-    : i >= 0 ? (st < 0 ? (farm.seeds[seed] ? ko.hintPlant : ko.noSeed) : tileHint(fd.tiles[i]!, st, now))
-    : castSpot() ? ko.hintFish
-    : isTouch && isArena(place) && fightTip > 0 ? ko.touchHint : '';
-  // 쏘거나 맞는 동안은 배 타기 안내와 버튼을 치운다(재장전 바로 옆이라 잘못 누른다). 핸드폰은 버튼에 적혀 있어 글은 늘 뺀다. 짐을 두고 떠나면 잃는다는 말은 늘 보인다
-  const busy = inFight(), calmDock = !(isArena(place) && nearDock() && !mine && (isTouch || busy));
-  const hint = fishing ? ('pos' in fishing ? ko.fishBite : ko.fishWaiting) : pack ? `${ko.pick} · ${lootText(pack.loot)}` : messageLeft > 0 ? message : calmDock ? around : '';
-  // 핸드폰 버튼: E에는 지금 할 일을 적고, 할 수 없는 버튼은 흐리게
-  const todo = /E: ([^·→\d\n(]+)/.exec(pack ? ko.pick : around)?.[1].trim() ?? '';
-  keyLabel('KeyE', todo, !!todo && (!busy || !!pack));
-  keyLabel('KeyF', ko.fishing, !riding && (!!fishing || !!castSpot()));
-  keyLabel('KeyR', ko.plow, !riding && i >= 0 && !!fd.tiles[i]);
   fightTip -= dt;
-  showGoal(now);
-  showRipe(now);
-  const bag = Object.entries(farm.inventory).filter(([, c]) => c > 0);
-  const bagKey = JSON.stringify(bag);
-  if (bagKey !== bagShown) {
-    const had = Object.fromEntries(JSON.parse(bagShown || '[]')); // 방금 늘어난 것은 톡 튄다
-    bagShown = bagKey;
-    bagEl.setAttribute('aria-label', bag.length ? `${ko.bag} ${bag.map(([id, c]) => `${names[id]} ${c}`).join(' · ')}` : '');
-    bagEl.innerHTML = bag.map(([id, c]) => `<span${c > (had[id] ?? 0) ? ' class="up"' : ''}>${icon(id)}${c}</span>`).join('');
-  }
-  if (farm.money > moneyShown) moneyEl.classList.remove('up'), void moneyEl.offsetWidth, moneyEl.classList.add('up');
-  moneyShown = farm.money;
-  setText('money', `${ko.money} ${farm.money.toLocaleString()}${ko.won}`);
-  setText('seed', `${ko.seed} ${ko.crops[seed]} ${farm.seeds[seed] ?? 0}${ko.count}`);
-  setText('hint', shopEl.hidden ? keyText(hint) : '');
-  cropIds.forEach((c, k) => {
-    const count = String(farm.seeds[c] ?? 0);
-    for (const b of [slots[k], seedKeys[k]]) {
-      b.classList.toggle('on', c === seed);
-      if (b.lastElementChild!.textContent !== count) b.lastElementChild!.textContent = count;
-    }
-  });
+  if ((hudIn -= real) <= 0) (hudIn = look.hudGap / 1000), showHud(now, fd);
 
   frames++;
   fpsTime += real;
@@ -2717,5 +2735,7 @@ renderer.setAnimationLoop((t) => {
   // 가만히 서 있으면 그림자도 두 장면에 한 번만 새로 그린다
   renderer.shadowMap.autoUpdate = !(renderer.shadowMap.autoUpdate && real * 1000 < look.halfGap && !isArena(place) && player.position.equals(stoodAt));
   stoodAt.copy(player.position);
-  if (!behind) view.render();
+  if (behind) return;
+  if (isFarm(place)) soil!.cull(camera, sun), cropField.cull(camera, sun);
+  view.render();
 });

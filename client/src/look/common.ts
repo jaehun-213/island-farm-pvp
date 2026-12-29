@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { std } from './lite';
 import look from '../../../data/look.json';
+import { rand as rng } from '../../../shared/place';
 
 // 모든 셰이더가 같이 쓰는 값(시간, 해, 플레이어 위치)
 export const sunDir = new THREE.Vector3().fromArray(look.sunDir).normalize();
@@ -59,12 +60,7 @@ vec2 ripple(vec2 p, float dist){
 }`;
 
 // 난수: 새로고침해도 같은 섬이 나오게 씨앗을 고정한다
-export const rng = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
+export { rng };
 const hash = (x: number, y: number) => {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -194,12 +190,30 @@ export const join = (bits: Bit[]) => {
       nor.push(v.x, v.y, v.z);
     }
   }
+  return weld(new Map([['position', pos], ['normal', nor], ['color', col], ['sway', sw]]), idx);
+};
+// 자리·방향·색이 똑같은 꼭짓점은 하나만 남긴다(모양은 그대로, 그래픽카드가 계산할 점은 몇 분의 일)
+const weld = (from: Map<string, number[]>, idx: number[]) => {
+  const n = from.get('sway')!.length, lists = [...from.values()], wide = lists.map((l) => l.length / n), W = wide.reduce((a, b) => a + b, 0);
+  const all = new Float32Array(n * W), bits = new Int32Array(all.buffer), size = 2 ** Math.ceil(Math.log2(n * 2 + 2)), slots = new Int32Array(size).fill(-1), to = new Int32Array(n);
+  let kept = 0;
+  for (let i = 0; i < n; i++) {
+    let at = kept * W, h = 0; // 남길 자리에 먼저 적어 보고, 같은 것이 있으면 다음 점이 덮어쓴다
+    lists.forEach((l, j) => { for (let k = 0; k < wide[j]; k++) all[at++] = l[i * wide[j] + k] + 0; });
+    for (let k = kept * W; k < at; k++) h = Math.imul(h ^ bits[k], 16777619) ^ (h >>> 13);
+    const same = (o: number) => { for (let k = 0; k < W; k++) if (bits[o * W + k] !== bits[kept * W + k]) return false; return true; };
+    for (h &= size - 1; slots[h] >= 0 && !same(slots[h]); h = (h + 1) & (size - 1));
+    to[i] = slots[h] < 0 ? (slots[h] = kept++) : slots[h];
+  }
   const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  out.setAttribute('sway', new THREE.Float32BufferAttribute(sw, 1));
-  out.setIndex(idx);
+  let off = 0;
+  [...from.keys()].forEach((name, j) => {
+    const a = new Float32Array(kept * wide[j]);
+    for (let i = 0; i < a.length; i++) a[i] = all[Math.floor(i / wide[j]) * W + off + (i % wide[j])];
+    out.setAttribute(name, new THREE.BufferAttribute(a, wide[j]));
+    off += wide[j];
+  });
+  out.setIndex(idx.map((i) => to[i]));
   return out;
 };
 
@@ -243,6 +257,10 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
   m.userData.depth = depth;
   return m;
 };
+// 소품 파일들이 함께 쓰는 색과 재질. 재질이 같아야 한 번에 묶어 그린다
+export const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
+export const main = paint({ side: THREE.DoubleSide });
+export const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: 2.6 });
 
 // 화면에서 빼면서 모양을 그래픽 메모리에서도 내린다(다시 쓰면 저절로 다시 올라간다)
 export const discard = (o: THREE.Object3D) => {

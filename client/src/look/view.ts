@@ -1,11 +1,9 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import look from '../../../data/look.json';
 import { shared, sunDir } from './common';
+import { gpu, LITE } from './lite';
 
 export type Level = keyof typeof look.quality;
 const order: Level[] = ['min', 'low', 'mid', 'high'];
@@ -13,85 +11,112 @@ const order: Level[] = ['min', 'low', 'mid', 'high'];
 // 처음 화질: ?q=high|mid|low|min 로 고정할 수 있고, 다음은 지난번에 버튼으로 고른 것, 아니면 그래픽카드 이름을 보고 고른다
 const KEY = 'island-quality';
 export const forgetLevel = () => { try { localStorage.removeItem(KEY); } catch {} };
-export const pickLevel = (renderer: THREE.WebGLRenderer): { level: Level; fixed: boolean } => {
+export const pickLevel = (): { level: Level; fixed: boolean } => {
   const asked = new URLSearchParams(location.search).get('q') as Level;
   if (order.includes(asked)) return { level: asked, fixed: true };
   let kept: Level | null = null;
   try { kept = localStorage.getItem(KEY) as Level; } catch {}
   if (kept && order.includes(kept)) return { level: kept, fixed: true };
-  const gl = renderer.getContext();
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
-  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return { level: 'min', fixed: false };
+  if (LITE) return { level: 'min', fixed: false };
   const phone = matchMedia('(pointer: coarse)').matches;
-  return { level: phone || /intel.*(hd|uhd)/i.test(name) ? 'mid' : 'high', fixed: false };
+  return { level: phone || /intel.*(hd|uhd)/i.test(gpu) ? 'mid' : 'high', fixed: false };
 };
 
-// 빛줄기: 해 쪽으로 밝은 화소를 번지게 한다
-const rays = {
-  uniforms: { tDiffuse: { value: null }, uAt: { value: new THREE.Vector2(0.5, 0.5) }, uPower: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform vec2 uAt; uniform float uPower; varying vec2 vUv;
-    // 계산이 깨진 화소(NaN)가 하나라도 있으면 빛 번짐이 그것을 퍼뜨려 화면 전체가 검게 된다. 여기서 걸러 낸다
-    vec3 safe(vec3 c){ return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : clamp(c, 0.0, 100.0); }
+// 마무리: 빛줄기 → 빛 번짐 → 색 다듬기. 앞의 둘은 절반 크기로 그리고, 화면 전체는 마지막에 한 번만 칠한다
+const quadVert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+// 계산이 깨진 화소(NaN)가 하나라도 있으면 빛 번짐이 그것을 퍼뜨려 화면 전체가 검게 된다. 여기서 걸러 낸다
+const safe = 'vec3 safe(vec3 c){ return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : clamp(c, 0.0, 100.0); }';
+const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: boolean) => {
+  const flat = { type: THREE.HalfFloatType, depthBuffer: false };
+  const shot = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false }), beams = new THREE.WebGLRenderTarget(1, 1, flat);
+  const uniforms = { tDiffuse: { value: shot.texture }, uBeams: { value: beams.texture }, uAt: { value: new THREE.Vector2() }, uPower: { value: 0 }, uBloom: { value: null as THREE.Texture | null } };
+  // 해 쪽으로 밝은 화소를 번지게 한다
+  const rays = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform vec2 uAt; varying vec2 vUv; ${safe}
     void main(){
-      vec4 base = vec4(safe(texture2D(tDiffuse, vUv).rgb), 1.0);
       vec3 sum = vec3(0.0);
-      if (uPower > 0.001) {
-        vec2 stepv = (uAt - vUv) * 0.85 / 22.0;
-        float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453), w = 1.0;
-        for (int i = 0; i < 22; i++) {
-          vec2 q = vUv + stepv * (float(i) + j);
-          vec3 c = safe(texture2D(tDiffuse, clamp(q, 0.0, 1.0)).rgb);
-          float near = 1.0 - smoothstep(0.02, 0.34, length((q - uAt) * vec2(1.6, 1.0)));
-          sum += min(max(c - 0.70, 0.0), vec3(1.2)) * near * smoothstep(uAt.y - 0.24, uAt.y - 0.12, q.y) * w;
-          w *= 0.965;
-        }
+      vec2 stepv = (uAt - vUv) * 0.85 / 22.0;
+      float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453), w = 1.0;
+      for (int i = 0; i < 22; i++) {
+        vec2 q = vUv + stepv * (float(i) + j);
+        float k = (1.0 - smoothstep(0.02, 0.34, length((q - uAt) * vec2(1.6, 1.0)))) * smoothstep(uAt.y - 0.24, uAt.y - 0.12, q.y) * w;
+        if (k > 0.0) sum += min(max(safe(textureLod(tDiffuse, clamp(q, 0.0, 1.0), 0.0).rgb) - 0.70, 0.0), vec3(1.2)) * k;
+        w *= 0.965;
       }
-      gl_FragColor = vec4(base.rgb + sum / 22.0 * uPower * vec3(1.0, 0.80, 0.55), base.a);
-    }`,
-};
-
-const grade = {
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; varying vec2 vUv;
+      gl_FragColor = vec4(sum / 22.0 * vec3(1.0, 0.80, 0.55), 1.0);
+    }` });
+  const last = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse, uBeams, uBloom; uniform float uPower; varying vec2 vUv; ${safe}
     void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      gl_FragColor = vec4(safe(texture2D(tDiffuse, vUv).rgb), 1.0);
+      ${post ? 'gl_FragColor.rgb += texture2D(uBeams, vUv).rgb * uPower + texture2D(uBloom, vUv).rgb;' : ''}
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      ${post ? `
+      vec3 c = gl_FragColor.rgb;
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(l), c, 1.06);
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
       c += mix(vec3(-0.004, 0.004, 0.016), vec3(0.018, 0.006, -0.014), smoothstep(0.15, 0.9, l));
       vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.38;
-      gl_FragColor = vec4(c, 1.0);
-    }`,
+      gl_FragColor.rgb = c;` : ''}
+    }` });
+  const bloom = new UnrealBloomPass(new THREE.Vector2(), look.bloom.strength, look.bloom.radius, look.bloom.threshold);
+  const { materialHighPassFilter: bright, compositeMaterial: mix, renderTargetBright, renderTargetsHorizontal: H, renderTargetsVertical: V } = bloom;
+  Object.assign(bright.uniforms, uniforms);
+  bright.fragmentShader = `uniform sampler2D uBeams; uniform float uPower; ${safe}` + bright.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'vec4(safe(texture2D(tDiffuse, vUv).rgb) + texture2D(uBeams, vUv).rgb * uPower, 1.0)');
+  mix.uniforms.bloomStrength.value = bloom.strength;
+  mix.uniforms.bloomRadius.value = bloom.radius;
+  uniforms.uBloom.value = H[0].texture;
+  const quad = new FullScreenQuad();
+  const run = (m: THREE.Material, to: THREE.WebGLRenderTarget | null) => {
+    quad.material = m;
+    renderer.setRenderTarget(to);
+    quad.render(renderer);
+  };
+  return {
+    setSize(w: number, h: number) {
+      shot.setSize(w, h);
+      beams.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+      bloom.setSize(w, h);
+    },
+    draw(scene: THREE.Scene, camera: THREE.Camera, at: THREE.Vector3, power: number) {
+      renderer.setRenderTarget(shot);
+      renderer.render(scene, camera);
+      if (post) {
+        uniforms.uAt.value.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5);
+        uniforms.uPower.value = power;
+        if (power > 0) run(rays, beams); // 해가 보이지 않으면 건너뛴다
+        run(bright, renderTargetBright);
+        bloom.separableBlurMaterials.forEach((m, i) => {
+          for (const [from, to, x] of [[i ? V[i - 1] : renderTargetBright, H[i], 1], [H[i], V[i], 0]] as const) {
+            m.uniforms.colorTexture.value = from.texture;
+            m.uniforms.direction.value.set(x, 1 - x);
+            run(m, to);
+          }
+        });
+        run(mix, H[0]);
+      }
+      run(last, null);
+    },
+    dispose() { for (const o of [shot, beams, rays, last, bloom, quad]) o.dispose(); }, // 남으면 화질을 바꿀 때마다 그래픽 메모리에 쌓인다
+  };
 };
 
 export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, onLevel: (l: Level) => void, water: { setMirror(w: number, h: number): void; drawMirror(r: THREE.WebGLRenderer, s: THREE.Scene, c: THREE.PerspectiveCamera): void }) => {
-  let rayPass: ShaderPass | null = null;
-  const at = new THREE.Vector3();
-  let { level, fixed } = pickLevel(renderer);
+  const at = new THREE.Vector3(), size = new THREE.Vector2();
+  let { level, fixed } = pickLevel();
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = look.exposure;
-  let composer: EffectComposer | null = null;
+  const smooth = LITE || renderer.getContextAttributes()?.antialias; // 화면 자체가 계단을 다듬는지. 아니면 낮은 화질도 마무리를 거쳐 다듬는다
+  let finish: ReturnType<typeof createFinish> | null = null;
+  scene.matrixWorldAutoUpdate = false;
   let [w, h] = [1, 1], drawn = false;
   const apply = () => {
     const q = look.quality[level];
     renderer.setPixelRatio(q.pixelRatio < 1 ? q.pixelRatio : Math.min(devicePixelRatio, q.pixelRatio));
-    composer?.passes.forEach((p) => p.dispose()); // 빛 번짐이 쓰던 그래픽 메모리까지 내린다. 남으면 화질을 바꿀 때마다 쌓인다
-    composer?.dispose();
-    composer = rayPass = null;
-    if (q.post) {
-      composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: q.msaa }));
-      composer.addPass(new RenderPass(scene, camera));
-      rayPass = new ShaderPass(rays);
-      composer.addPass(rayPass);
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), look.bloom.strength, look.bloom.radius, look.bloom.threshold));
-      composer.addPass(new OutputPass());
-      composer.addPass(new ShaderPass(grade));
-    }
+    finish?.dispose();
+    finish = q.post || !smooth ? createFinish(renderer, q.msaa, q.post) : null;
     onLevel(level);
     resize(w, h);
   };
@@ -99,21 +124,20 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     [w, h] = [nw, nh];
     renderer.setSize(w, h);
     shared.uDot.value = renderer.getPixelRatio() / look.quality.high.pixelRatio;
-    composer?.setPixelRatio(renderer.getPixelRatio());
-    composer?.setSize(w, h);
+    renderer.getDrawingBufferSize(size);
+    finish?.setSize(size.x, size.y);
     const m = look.quality[level].mirror;
     water.setMirror(m && w * m, m && h * m);
     if (drawn) render(); // 크기나 화질을 바꾸면 화면이 지워진다. 빈 화면이 나가기 전에 바로 그린다
   };
   const render = () => {
     drawn = true;
+    scene.updateMatrixWorld(); // 물에 비친 그림과 화면이 함께 쓴다. 그릴 때마다 다시 하지 않는다
     water.drawMirror(renderer, scene, camera);
-    if (!composer) return renderer.render(scene, camera);
+    if (!finish) return renderer.render(scene, camera);
     at.copy(camera.position).addScaledVector(sunDir, 500).project(camera);
     const seen = at.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(at.x), Math.abs(at.y)) - 0.9) * 2) : 0;
-    rayPass!.uniforms.uAt.value.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5);
-    rayPass!.uniforms.uPower.value = seen * look.rays;
-    composer.render();
+    finish.draw(scene, camera, at, seen * look.rays);
   };
   let slow = 0, wait = 0;
   return {

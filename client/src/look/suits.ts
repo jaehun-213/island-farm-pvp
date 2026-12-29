@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SkinId } from '../../../shared/skins';
-import { ball, C, cyl, grow, rbox, strand, tone, turned, Z, type Armor, type Suit, type V3 } from './character';
-import { type Bit } from './common';
+import { ball, cyl, grow, rbox, strand, tone, turned, Z, type Armor, type Suit, type V3 } from './character';
+import { C, type Bit } from './common';
 import { seg } from './lite';
 
 // 스킨을 입은 채 갑옷을 입은 모습: 스킨 6종 x 갑옷 3등급. 스킨의 모자·옷·등에 멘 것은 그대로 두고 그 위에 덧입는다

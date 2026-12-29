@@ -1,15 +1,11 @@
 import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
 import palette from '../../../data/palette.json';
-import { bevel, join, paint, rng, solid, type Bit } from './common';
+import { bevel, C, join, lamp, main, paint, rng, solid, type Bit } from './common';
 import { boatModel } from './props';
 
 // 로비 섬 건물(상점·대장간·은행·스킨샵), 부두, 분수, PvP 섬 폐허. 앞면이 +z를 본다
-const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
-const main = paint({ side: THREE.DoubleSide });
 const mast = paint({ side: THREE.DoubleSide }, 0.01); // 카메라 바로 앞에 오면 비워 화면을 가리지 않는다
-const cloth = paint({ side: THREE.DoubleSide, roughness: 0.9 }, 0.25);
-export const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: 2.6 });
 const fire = std({ color: '#ffc04a', emissive: '#ff8a1a', emissiveIntensity: 2.4 });
 // 불꽃: 물방울 모양 혀 여러 개가 휘어 오른다. 뿌리는 밝은 노랑, 끝은 붉은 주황
 const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.9, 1.9, 1.9) });

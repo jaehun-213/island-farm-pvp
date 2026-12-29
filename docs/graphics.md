@@ -17,6 +17,8 @@
 | lobby.ts | 로비 건물 4채(상점·대장간·은행·스킨샵), 부두(깃발·등불·매어 둔 배), 분수, 등불 기둥, 의자, 글자 간판, PvP 폐허(무너진 벽·기둥·화로·마른 나무) |
 | places.ts | 장소별 소품 배치: 로비(`lobbyDecor`), PvP 섬(`arenaDecor`). 자리는 shared/place.ts에서 받는다 |
 | character.ts | 주인공, 갑옷 3등급, 총 드는 자세, 스카프 흔들림, 동작, 물고기 5종 |
+| rig.ts | 캐릭터의 조각들을 재질마다 한 덩어리로 묶는 `fuse()`. 조각은 저마다 뼈 하나를 따라 움직인다 |
+| crowd.ts | 화면 밖 작물·흙칸을 빼고 그리는 `Crowd` |
 | hair.ts | 머리 모양 16가지(`hairOf`, 남자 8·여자 8. 나누는 목록은 data/heroes.json `sexes`). 주소 뒤에 `?lineup=hair`를 붙이면 나란히 보인다. 고르는 칸의 그림은 `node tools/item-pictures.mjs hair`로 다시 찍는다 |
 | headshot.ts | 캐릭터 목록에 넣을 얼굴 사진을 게임 안에서 찍는다 |
 | hands.ts | 1인칭에서 보이는 두 팔과 무기, 반동·재장전·칼질 동작 |
@@ -47,6 +49,13 @@
 - 물 셰이더에서 경계선이 보이면 물 아래 바닥이 끝나 하늘이 비치는 것이다. `water.ts`의 바다 바닥 판(`bed`)을 지우지 않는다.
 - 새 물체를 물에 비치게 하려면 `layers.enable(1)`을 켠다. 풀처럼 수가 많은 것은 켜지 않는다.
 - 소품은 `rebuild` 끝에서 같은 재질끼리 구역(look.json `batch.cell`)별로 한 덩어리로 합쳐 그린다. 움직이거나 따로 찾아야 하는 것(blockers·boats·flames)만 따로 둔다. 풀은 `grass.cell` 구역으로 나눠 화면 밖은 그리지 않는다. 지름이 `batch.mirrorSize`보다 크고 물가에서 `batch.mirrorInland` 안쪽인 것만 물에 비치고(캐릭터는 places.json `arena.shore` 안쪽일 때만), `batch.shadowSize`보다 작은 것은 그림자를 드리우지 않는다. 로비·이지 섬 그리기 횟수 상한은 tests/e2e/perf.spec.ts가 지킨다.
+- 속도 규칙(2026-12-29 최적화):
+  - 캐릭터에 붙이는 조각은 `put()`으로만 더한다. 끝에서 `fuse()`가 재질마다 한 덩어리로 묶는다. 조각을 감추려면 그 뼈(Object3D)의 `visible`을 끈다.
+  - 소품의 색·재질은 되도록 common.ts의 `main`을 함께 쓴다. 재질이 다르면 따로 그린다.
+  - blockers도 평소에는 한 덩어리로 그리고, 카메라를 가려 비쳐 보일 때만 `split()`이 조각으로 되돌린다.
+  - 자리 계산은 `view.render()`가 장면마다 한 번만 한다(`matrixWorldAutoUpdate`를 껐다). 지은 뒤에 움직이는 소품은 boats·flames에 넣거나 이름을 'moving'으로 한다. 아니면 움직여도 제자리에 그려진다.
+  - 마무리 효과는 절반 크기로 그리고 화면 전체는 마지막에 한 번만 칠한다(`createFinish`). 화면 전체를 다시 칠하는 단계를 더하지 않는다.
+  - 화면 글자는 `showHud()`가 look.json `hudGap`(1000분의 60초)마다 다시 셈한다. 장면마다 `clientWidth` 같은 크기를 묻지 않고 `full`을 쓴다.
 - 결투장 상대(봇)는 `data/look.json`의 `botDetail`만큼 곡면을 덜 쪼개 만든다(한 명 약 5.6만 → 2.6만 삼각형). 내 캐릭터는 그대로다.
 - 카메라를 가리는 큰 물체는 `land.ts`의 `blockers`에 넣는다. 카메라는 그 물체의 실제 모양에 굵은 광선 5줄을 쏴 보고, 막히면 위로 들어 넘겨 본다(`main.ts`의 `clearAt`, 수치는 scene.json camera의 `radius`·`liftStep`·`liftSpeed`).
 - 최저 화질은 그림자 지도를 끄는 대신 캐릭터 발밑에 둥근 그림자를 깐다(look.json `blob`). 작게 그린 화면을 직접 부드럽게 늘리는 방법(FXAA 등)은 그래픽카드 없는 PC에서 FPS가 절반 이하로 떨어져 쓰지 않는다.

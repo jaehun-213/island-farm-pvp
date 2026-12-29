@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { seg, std } from './lite';
-import { ball, C, cloth, cyl, rbox, strand, turned, type V3 } from './character';
-import { join, solid, type Bit } from './common';
+import { ball, cloth, cyl, rbox, strand, turned, type V3 } from './character';
+import { C, join, solid, type Bit } from './common';
 
 // 자동화 기계(명세 7단계): 타고 다니는 트랙터와 자동 수확기(풍차 달린 창고)
 const red = C('#c8402f'), cream = C('#f1dfb8'), iron = C('#4c5359'), tyre = C('#2b2725'), brass = C('#d9a441'), wood = C('#9a6a3f');

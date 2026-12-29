@@ -65,7 +65,7 @@
     },
     "low": {
       "pixelRatio": 0.8,
-      "msaa": 0,
+      "msaa": 4,
       "post": false,
       "grass": 0.2,
       "sky": 1024,
@@ -76,7 +76,7 @@
     },
     "min": {
       "pixelRatio": 0.33,
-      "msaa": 0,
+      "msaa": 4,
       "post": false,
       "grass": 0.04,
       "sky": 512,
@@ -97,6 +97,7 @@
   "windowEvery": 3,
   "touchGap": 10,
   "halfGap": 22,
+  "hudGap": 60,
   "idle": { "after": 20, "gap": 28 },
   "holdSeconds": 3,
   "rays": 0.42,

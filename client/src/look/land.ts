@@ -124,7 +124,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   let grass: THREE.InstancedMesh[] = [], flowers: THREE.InstancedMesh | null = null;
 
   const leafMat = paint({ roughness: 0.6, side: THREE.DoubleSide }, 0.55);
-  const paintMat = paint();
+  const paintMat = paint(), flowerMat = paint(); // 한 번에 찍어 그리는 들꽃이 재질을 나눠 쓰면 매 장면 다시 준비하느라 느리다
   const rockGeo = makeRock(true), bareGeo = makeRock(false);
   const palmGeos = [makePalm(3, 4.4, 1.3), makePalm(8, 3.6, -1.0), makePalm(12, 5.0, 0.8)];
   const flowerGeo = join([
@@ -221,7 +221,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     // 들꽃
     const fl = spots.filter(([x, z, d]) => d < 0.2 && noise2(x * 2.3 + 90, z * 2.3) > 0.62).filter((_, i) => i % 38 === 0).slice(0, 120);
     flowers?.dispose();
-    flowers = new THREE.InstancedMesh(flowerGeo, paintMat, Math.max(1, fl.length));
+    flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, Math.max(1, fl.length));
     flowers.count = LITE ? Math.floor(fl.length / 3) : fl.length;
     fl.forEach(([x, z], i) => {
       const s = 0.75 + r() * 0.6;
@@ -278,7 +278,9 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     for (const b of made.blockers ?? []) batch(b, new Set(moving)); // 건물은 카메라가 피해야 하므로 건물마다 따로 합친다
     // 파도가 부딪히는 바위: 물보라가 튀는 자리
     const wetRocks = rocks.filter(([x, z]) => shape.height(x, z) < level - 0.1).map(([x, z, s]) => new THREE.Vector3(x, level + s * 0.3, z));
-    return { shape, tex: landTex, size, wetRocks, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], flames: made.flames ?? [], tick: made.tick };
+    group.traverse((o) => { if (o instanceof THREE.Mesh && !within(o, group, new Set(moving))) o.updateMatrix(), (o.matrixAutoUpdate = false); }); // 움직이지 않는 것은 자리를 매 장면 다시 계산하지 않는다
+    const split = pack(group, made.blockers ?? [], new Set(moving));
+    return { shape, tex: landTex, size, wetRocks, split, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], flames: made.flames ?? [], tick: made.tick };
   };
   return { rebuild, setGrass, stretch };
 };
@@ -287,13 +289,31 @@ const LOOK = look.batch;
 // 같은 재질의 소품을 구역별로 한 덩어리로 합쳐 한 번에 그린다(그리기 횟수가 줄어 핸드폰에서 빨라진다).
 // keep에 든 것(카메라가 피하는 건물, 떠나는 배, 흔들리는 불꽃)과 그 안쪽은 따로 둔다
 const batch = (group: THREE.Object3D, keep: Set<THREE.Object3D>) => {
+  for (const list of merge(group, [group], keep).values()) for (const o of list) o.removeFromParent();
+};
+// 카메라가 피하는 건물과 바위도 평소에는 합쳐 그리고, 비쳐 보이게 할 것이 낀 덩어리만 원래 조각으로 되돌린다
+const pack = (group: THREE.Object3D, blockers: THREE.Object3D[], keep: Set<THREE.Object3D>) => {
+  const owner = new Map<THREE.Object3D, THREE.Object3D>();
+  for (const b of blockers) b.traverse((o) => owner.set(o, b));
+  const parts = [...merge(group, blockers, keep)].map(([one, list]) => ({ one, list, of: list.map((o) => owner.get(o)!) }));
+  return (fading: Set<THREE.Object3D>) => {
+    for (const { one, list, of } of parts) {
+      const apart = fading.size > 0 && of.some((b) => fading.has(b));
+      if (one.visible !== apart && list[0].visible === apart) continue;
+      one.visible = !apart;
+      for (const o of list) o.visible = apart;
+    }
+  };
+};
+const within = (o: THREE.Object3D | null, group: THREE.Object3D, some: Set<THREE.Object3D>): boolean => !!o && o !== group && (some.has(o) || within(o.parent, group, some));
+// from 아래의 물체를 재질과 구역이 같은 것끼리 합친 덩어리 → 그 조각들
+const merge = (group: THREE.Object3D, from: THREE.Object3D[], keep: Set<THREE.Object3D>) => {
   group.updateMatrixWorld(true);
   const inv = group.matrixWorld.clone().invert();
-  const kept = (o: THREE.Object3D | null): boolean => !!o && o !== group && (keep.has(o) || kept(o.parent));
-  const bins = new Map<string, THREE.Mesh[]>();
+  const bins = new Map<string, THREE.Mesh[]>(), made = new Map<THREE.Mesh, THREE.Mesh[]>();
   const at = new THREE.Vector3();
-  group.traverse((o) => {
-    if (o === group || !(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || Array.isArray(o.material) || kept(o)) return;
+  for (const f of from) f.traverse((o) => {
+    if (o === group || !(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || Array.isArray(o.material) || within(o, group, keep)) return;
     const g = o.geometry as THREE.BufferGeometry;
     at.setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv);
     const key = [o.material.uuid, o.castShadow, o.receiveShadow, o.layers.mask, !!g.index, Object.keys(g.attributes).sort().join(), Math.floor(at.x / LOOK.cell), Math.floor(at.z / LOOK.cell)].join('|');
@@ -308,9 +328,10 @@ const batch = (group: THREE.Object3D, keep: Set<THREE.Object3D>) => {
     const one = new THREE.Mesh(merged, first.material);
     Object.assign(one, { castShadow: first.castShadow, receiveShadow: first.receiveShadow, customDepthMaterial: first.customDepthMaterial });
     one.layers.mask = first.layers.mask;
-    for (const o of list) o.removeFromParent();
     group.add(one);
+    made.set(one, list);
   }
+  return made;
 };
 
 const makeRock = (mossy: boolean) => {

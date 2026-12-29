@@ -1,6 +1,5 @@
 import C from '../data/combat.json';
 import W from '../data/weapons.json';
-import items from '../data/items.json';
 import { bodyOf, damage, gunOf, type Arm, type Body, type Gun, type GunKind } from './items';
 import { seeThrough, step } from './move';
 import type { Block } from './place';

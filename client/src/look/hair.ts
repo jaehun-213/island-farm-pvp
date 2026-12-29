@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { ball, C, strand, type V3 } from './character';
-import { rng, type Bit } from './common';
+import { ball, strand, type V3 } from './character';
+import { C, rng, type Bit } from './common';
 
 // 머리 모양 16가지(남자 8, 여자 8). low: 모자나 투구 아래로 보이는 머리, bangs: 앞머리, top: 모자를 쓰면 빼는 머리(윗머리와, 모자를 뚫고 나올 높이 묶은 머리)
 export type Hair = { low: Bit[]; bangs: Bit[]; top: Bit[] };

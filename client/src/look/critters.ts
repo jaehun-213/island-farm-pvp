@@ -3,7 +3,7 @@ import cfg from '../../../data/scene.json';
 import palette from '../../../data/palette.json';
 import { fishTable } from '../../../shared/fish';
 import { fishModel } from './character';
-import { type Bit, discard, join, paint, solid } from './common';
+import { type Bit, C, discard, join, paint, solid } from './common';
 import type { createPuffs } from './fx';
 import { seg } from './lite';
 
@@ -14,7 +14,6 @@ const ball = (n = 12) => new THREE.SphereGeometry(1, seg(n), Math.round(seg(n) *
 const cone = (r: number, h: number) => new THREE.ConeGeometry(r, h, seg(8));
 const both = (make: (s: number) => Bit): Bit[] => [make(-1), make(1)];
 const eyes = (x: number, y: number, z: number, r: number) => both((s) => ({ g: ball(8), c: palette.eye, p: [x * s, y, z], s: r }));
-const C = (c: string) => new THREE.Color(c);
 
 const bits: Record<Kind, () => Bit[]> = {
   crab: () => [
