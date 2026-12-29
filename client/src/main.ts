@@ -921,6 +921,15 @@ const head = (title: string, ...tabs: HTMLElement[]) => {
   shownWin = win + (win === 'smith' ? bench : draft ? 'draft' : '');
   return bar;
 };
+// 시험용(사용자 요청, 2026-12-29): 설정 맨 아래 버전 글자를 다섯 번 누를 때마다 돈을 받는다. 시험이 끝나면 지운다
+let giftTaps = 0;
+const tapGift = (shown: HTMLElement) => {
+  if (++giftTaps % farmCfg.gift.taps) return;
+  farm.money += farmCfg.gift.money;
+  save();
+  sound.coin();
+  shown.textContent = `+${won(farmCfg.gift.money)} → ${won(farm.money)}`;
+};
 const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTMLElement[]], kind = '', ...tabs: HTMLElement[]) => {
   const empty = el('div', ko.nothingHere);
   empty.className = 'empty';
@@ -1416,6 +1425,7 @@ const renderSet = () => {
   full.querySelector('button')!.dataset.full = '1'; // 첫 터치 때 저절로 켜는 것과 겹치지 않게
   const version = el('div', `${ko.title} ${ko.version} ${__VERSION__}`);
   version.className = 'empty';
+  version.onclick = () => tapGift(version);
   const move = row(carried || ko.carry.send, ko.carry.make, !trying, carry);
   const mouse = el('div', ko.mouse);
   mouse.className = 'keys';
