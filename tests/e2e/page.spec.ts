@@ -175,3 +175,23 @@ test('타이틀: 누르기 전에는 단추가 안 보이고 움직이지 않으
   await expect(page.locator('#title')).toBeHidden();
   await expect(page.locator('#set')).toBeVisible();
 });
+
+test('시험용: 설정의 버전을 다섯 번 누를 때마다 100만 원이 생기고, 다시 열어도 남는다', async ({ page }) => {
+  await page.goto('/?q=min');
+  const ready = () => page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  const money = () => page.evaluate(() => (window as any).game.farm.money as number);
+  await ready();
+  const start = await money();
+  await page.locator('#set').click();
+  const version = page.locator('#shop .empty').last();
+  for (let i = 0; i < 4; i++) await version.click();
+  expect(await money()).toBe(start);
+  await version.click();
+  expect(await money()).toBe(start + 1_000_000);
+  await expect(version).toContainText('1,000,000원');
+  for (let i = 0; i < 5; i++) await version.click();
+  expect(await money()).toBe(start + 2_000_000);
+  await page.reload();
+  await ready();
+  expect(await money()).toBe(start + 2_000_000);
+});
