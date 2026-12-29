@@ -17,7 +17,7 @@ const towerGoal = (f: Farm): Goal => {
 export const goalOf = (f: Farm, now: number): Goal | null => {
   // 결투장에 다녀왔는데 주무기가 없으면 첫 총부터. 섬을 다 넓힌 뒤에는 농사만 하는 사람을 붙잡지 않는다
   const gun = (i: { kind: string }) => W.main.includes(i.kind);
-  if (f.land < L.home.expandCosts.length && f.story.deeds.some((d) => d === 'kill' || d === 'down') && ![...f.items, ...f.storage.items].some(gun)) return { kind: 'gun', land: 'home', n: priceOf(1), have: f.money };
+  if (f.land < L.home.expandCosts.length && f.story.deeds.some((d) => d === 'kill' || d === 'down') && ![...f.items, ...f.storage.items].some(gun)) return { kind: 'gun', land: 'home', n: priceOf(1, 'rifle'), have: f.money };
   for (const land of landIds) {
     if (land === 'storm') {
       if (!f.story.deeds.includes('iceflower')) return { kind: 'flower', land: 'polar', id: 'iceflower', n: 1, have: 0 };

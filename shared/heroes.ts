@@ -18,7 +18,7 @@ export function useHero(f: Farm, k: number) {
   if (!to || to === now) return false;
   Object.assign(now, { equip: f.equip, skin: f.skin });
   [f.hero, f.equip, f.skin] = [k, { ...to.equip }, to.skin];
-  for (const s of ['main', 'sub', 'armor'] as const) if (!worn(f, s)) delete f.equip[s]; // 쉬는 동안 팔거나 맡기거나 잃은 장비
+  for (const s of ['main', 'sub', 'top', 'pants'] as const) if (!worn(f, s)) delete f.equip[s]; // 쉬는 동안 팔거나 맡기거나 잃은 장비
   return true;
 }
 // 새 캐릭터를 만들어 바로 쓴다. 첫 캐릭터는 지금까지의 장비와 스킨을 그대로 이어받는다

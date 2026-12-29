@@ -1,16 +1,15 @@
-import items from '../data/items.json';
 import { botThink, newBrain, type Skill } from './bot';
 import { newFighter, stepWorld, type Fighter, type World } from './combat';
 import type { Item } from './farm';
-import { armOfTier, bodyOf, type Arm } from './items';
+import { armOfTier, bodyOf, fullDefense, type Arm } from './items';
 import { arenaLayout, rand } from './place';
 
 // 균형 검사용 모의 대결(게임은 쓰지 않는다)
 export type Kind = Arm['kind'];
 export type Slots = Item['slots'];
-export type Charms = { main?: Slots; sub?: Slots; armor?: Slots };
+export type Charms = { main?: Slots; sub?: Slots; armor?: Slots }; // armor: 상의와 하의에 붙인 것을 모두
 export const gear = (tier: number, main: Kind = 'rifle', sub: Kind = 'knife', on: Charms = {}) => ({
-  arms: [armOfTier(main, tier, on.main), armOfTier(sub, tier, on.sub)], defense: tier ? items.tiers[tier - 1].defense : 0, body: bodyOf(tier, on.armor),
+  arms: [armOfTier(main, tier, on.main), armOfTier(sub, tier, on.sub)], defense: fullDefense(tier), body: bodyOf(fullDefense(tier), on.armor),
 });
 export const world = (fighters: Fighter[], seed = 1, peace = false): World => ({ fighters, blocks: [], limit: 40, time: 0, peace, rand: rand(seed) });
 
@@ -34,4 +33,4 @@ export const fair = (a: Side, b: Side, n: number) => (winRate(a, b, n) + 1 - win
 
 // 인챈트 균형(명세 7-1단계). 총마다 가장 센 조합은 18가지를 모두 붙여 보고 고른 것이다. 보조무기와 갑옷도 Ⅲ단계로 꽉 채운다
 const best: Record<string, string[]> = { rifle: ['might:3', 'mag:3', 'barrel:3'], smg: ['rapid:3', 'mag:3', 'barrel:3'], shotgun: ['might:3', 'barrel:3', 'quick:3'], sniper: ['might:3', 'reload:3', 'quick:3'] };
-export const full = (main: string): Charms => ({ main: best[main], sub: ['might:3', 'reload:3', 'mag:3'], armor: ['tough:3', 'aid:3', 'breath:3'] });
+export const full = (main: string): Charms => ({ main: best[main], sub: ['might:3', 'reload:3', 'mag:3'], armor: ['tough:3', 'aid:3', 'breath:3', 'nimble:3', 'sea:3'] });

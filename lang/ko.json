@@ -231,11 +231,12 @@
   "sail": "E: 배 타기 →",
   "skins": { "farmer": "밀짚 농부", "angler": "항구 낚시꾼", "pirate": "바다 해적", "nomad": "사막 유목민", "miner": "화산 광부", "polar": "극지 탐험가" },
   "skinNone": "표류한 탐험가",
+  "skinOver": ["옷만", "1등급 갑옷", "2등급", "3등급"],
   "perkHarvest": "수확 #% 더",
   "perkWait": "입질 #% 빨리",
   "perkRare": "드문 물고기 #% 더",
   "nothingHere": "아직 없어요",
-  "items": { "rifle": "돌격소총", "smg": "기관단총", "shotgun": "산탄총", "sniper": "저격총", "pistol": "권총", "knife": "칼", "armor": "갑옷" },
+  "items": { "rifle": "돌격소총", "smg": "기관단총", "shotgun": "산탄총", "sniper": "저격총", "pistol": "권총", "knife": "칼", "top": "갑옷 상의", "pants": "갑옷 하의" },
   "enchant": "인챈트",
   "enchants": {
     "reload": ["빠른 장전", "재장전 # 빨리"], "mag": ["큰 탄창", "탄창 # 크게"], "kick": ["안정 손잡이", "반동 # 적게"], "barrel": ["긴 총열", "약해지지 않는 거리 # 더"], "quick": ["빠른 손", "바꿔 들기·조준 # 빨리"],
@@ -288,7 +289,8 @@
     "sniper": "머리 한 방",
     "pistol": "보조 · 급할 때",
     "knife": "보조 · 등 뒤 한 방",
-    "armor": "맞을 때 덜 아프다"
+    "top": "가슴과 어깨를 지킨다",
+    "pants": "허리와 다리를 지킨다"
   },
   "aim": "조준",
   "reload": "재장전",

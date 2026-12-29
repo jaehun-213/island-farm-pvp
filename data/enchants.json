@@ -19,11 +19,11 @@
     "light": { "on": "knife", "by": [0.03, 0.05, 0.07] },
     "hush": { "on": "knife", "by": [0.3, 0.45, 0.6] },
     "sharp": { "on": "knife", "by": [0.04, 0.07, 0.1], "power": true },
-    "nimble": { "on": "armor", "by": [0.1, 0.15, 0.2] },
-    "aid": { "on": "armor", "by": [0.2, 0.3, 0.4] },
-    "breath": { "on": "armor", "by": [5, 10, 15] },
-    "sea": { "on": "armor", "by": [0.1, 0.15, 0.2] },
-    "tough": { "on": "armor", "by": [2, 3, 5], "power": true },
-    "solid": { "on": "armor", "by": [3, 5, 7], "power": true }
+    "nimble": { "on": "pants", "by": [0.1, 0.15, 0.2] },
+    "aid": { "on": "top", "by": [0.2, 0.3, 0.4] },
+    "breath": { "on": "top", "by": [5, 10, 15] },
+    "sea": { "on": "pants", "by": [0.1, 0.15, 0.2] },
+    "tough": { "on": "top", "by": [2, 3, 5], "power": true },
+    "solid": { "on": "top", "by": [3, 5, 7], "power": true }
   }
 }

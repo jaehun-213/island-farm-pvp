@@ -28,8 +28,8 @@ type Spot = [number, number, number];
 const hip: Record<string, Spot> = { rifle: [-0.105, -0.175, 0.3], smg: [-0.105, -0.165, 0.3], shotgun: [-0.105, -0.165, 0.3], sniper: [-0.11, -0.185, 0.31], pistol: [-0.095, -0.145, 0.42], knife: [-0.2, -0.17, 0.42] };
 const near: Record<string, number> = { rifle: 0.2, smg: 0.28, shotgun: 0.24, sniper: 0.26, pistol: 0.42 };
 
-export const createHands = (camera: THREE.Camera, { armor = 0, arms = [], outfit, face = plainFace }: Look) => {
-  const root = new THREE.Group(), gear = armorBits(armor), full = armor ? undefined : outfit, duels = arms.length > 0, skin = C(heroes.skins[face.skin]);
+export const createHands = (camera: THREE.Camera, { top: armor = 0, arms = [], outfit, face = plainFace }: Look) => {
+  const root = new THREE.Group(), gear = armor && outfit ? outfit.suit(armor) : armorBits(armor), full = outfit, duels = arms.length > 0, skin = C(heroes.skins[face.skin]);
   root.rotation.y = Math.PI; // 팔은 +z가 앞이고 카메라는 -z를 본다
   camera.add(root);
   const [right, left] = [-1, 1].map((s) => {

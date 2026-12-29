@@ -25,7 +25,7 @@ test('첫 캐릭터는 무료이고 입던 장비와 스킨을 이어받는다. 
 test('캐릭터를 바꾸면 입은 것만 바뀌고 돈과 가진 물건은 함께 쓴다', () => {
   const f = rich();
   addHero(f, '농부', face);
-  const [gun, vest] = [buyItem(f, 'sniper', 3)!, buyItem(f, 'armor', 2)!];
+  const [gun, vest] = [buyItem(f, 'sniper', 3)!, buyItem(f, 'pants', 2)!];
   equipItem(f, gun.id);
   equipItem(f, vest.id);
   addHero(f, '전사', face);
@@ -34,7 +34,7 @@ test('캐릭터를 바꾸면 입은 것만 바뀌고 돈과 가진 물건은 함
   expect(useHero(f, 1)).toBe(false); // 지금 쓰는 캐릭터
   expect(useHero(f, 9)).toBe(false);
   expect(useHero(f, 0)).toBe(true);
-  expect(f.equip).toEqual({ main: gun.id, armor: vest.id });
+  expect(f.equip).toEqual({ main: gun.id, pants: vest.id });
 });
 
 test('쉬는 캐릭터의 장비를 팔아도, 새로 산 다른 장비가 그 자리에 잘못 입혀지지 않는다', () => {

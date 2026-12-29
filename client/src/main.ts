@@ -23,7 +23,7 @@ import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/sto
 import { dex, dexFrom, dexIds, fishTable, goldWidth, rollFish, waitSeconds } from '../../shared/fish';
 import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
 import { type EnchantId, bonus, costOf, cropCount, enchant, enchantOf, enchantsFor, openSlots, readSlot, refusal, strip } from '../../shared/enchant';
-import { type Kind, armOfTier, buyItem, equipItem, priceOf, renew, sellItem, sellPriceOf, slotOf, stats, tierOf, unequip, wearing, worn } from '../../shared/items';
+import { type Kind, armOfTier, buyItem, defenseOf, equipItem, isArmor, priceOf, renew, sellItem, sellPriceOf, slotOf, stats, unequip, wearing, worn } from '../../shared/items';
 import weapons from '../../data/weapons.json';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
 import { type Item, type CropId, type Farm, type Field, expand, fixClock, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
@@ -187,7 +187,7 @@ let draft: { k: number; name: string; face: Face } | null = null; // 만들거�
 const dress = () => {
   const s = stats(farm), outfit = farm.skin && !draft ? outfits[farm.skin] : undefined; // 만드는 동안에는 머리 모양이 보이게 옷과 투구를 벗긴다
   // 스킨을 입으면 결투장 밖에서는 갑옷 대신 스킨 모습을 보여 준다. 결투장에서는 서로 장비를 알아보게 갑옷이 보인다
-  gearLook = { face: draft?.face ?? faceOf(farm), outfit, armor: draft || (outfit && !isArena(place)) ? 0 : s.armor as Armor, arms: isArena(place) ? s.arms : undefined }; // 무기는 결투장에서만 꺼낸다
+  gearLook = { face: draft?.face ?? faceOf(farm), outfit, top: draft ? 0 : s.top as Armor, pants: draft ? 0 : s.pants as Armor, arms: isArena(place) ? s.arms : undefined }; // 무기는 결투장에서만 꺼낸다
   const made = createPlayer(scene, gearLook);
   hands?.dispose();
   hands = null;
@@ -197,7 +197,7 @@ const dress = () => {
   dispose();
   ({ root: player, animate, play, dispose, mirror, veil, pose, muzzle } = made);
   fight.setGear(s);
-  document.body.classList.toggle('spare', farm.items.some((i) => i.kind !== 'armor' && !wearing(farm, i.id))); // 바꿔 들 무기가 가방에 있다
+  document.body.classList.toggle('spare', farm.items.some((i) => !isArmor(i.kind) && !wearing(farm, i.id))); // 바꿔 들 무기가 가방에 있다
   fillArms();
   if (!fight.me.alive) play('die'); // 쓰러져 장비를 떨어뜨린 뒤에도 누운 채로
 };
@@ -856,7 +856,7 @@ const icon = (id: string) => `<svg viewBox="0 0 32 32" aria-hidden="true">${item
 // 줄 앞의 그림: 작물·물고기·갑옷·기계는 게임 속 모습(tools/item-pictures.mjs), 나머지는 아이콘
 const photo = (src: string, name = '') => Object.assign(document.createElement('img'), { src, alt: '', draggable: false, decoding: 'sync', className: name });
 const pic = (id: string, div: HTMLElement) => {
-  if (id in names || /^(tractor|barn|tower|armor[123])$/.test(id)) div.prepend(photo(`./items/${id}.webp`, 'item'));
+  if (id in names || /^(tractor|barn|tower|(top|pants)[123])$/.test(id)) div.prepend(photo(`./items/${id}.webp`, 'item'));
   else div.insertAdjacentHTML('afterbegin', icon(id));
   return div;
 };
@@ -926,11 +926,12 @@ const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTM
   shopEl.replaceChildren(head(title, ...tabs), cols);
   shopEl.querySelectorAll('.cols,section').forEach((x, i) => (x.scrollTop = at[i] ?? 0));
 };
-// 가방 칸처럼 생긴 물건 하나. 칸 전체가 단추다. count: 오른쪽 위 개수, foot: 아래 띠, tier: 등급 색
+// 가방 칸처럼 생긴 물건 하나. 칸 전체가 단추다. count: 오른쪽 위 개수, foot: 아래 띠, tier: 칸 전체를 등급 색으로 칠하고 아래 띠에 등급을 적는다
 const tile = (picture: HTMLElement, name: string, act: () => unknown, o: { count?: number; foot?: Node | string; note?: string; tier?: number; mark?: string; label?: string; on?: boolean } = {}) => {
   const b = button(['', true, act, `tile${o.on ? ' on' : ''}`]);
   b.append(picture, el('b', name));
-  if (o.note) b.append(el('small', o.note));
+  if (o.tier) b.append(el('strong', [`${o.tier}${ko.tier}`, o.note].filter(Boolean).join(' · ')));
+  else if (o.note) b.append(el('small', o.note));
   if (o.foot) b.append(el('footer', o.foot));
   if (o.count) b.append(el('i', `×${o.count.toLocaleString()}`));
   if (o.mark) b.append(el('em', o.mark));
@@ -946,12 +947,12 @@ const piles = (list: Item[]) => {
   for (const i of list) { const key = wearing(farm, i.id) ? i.id : JSON.stringify([i.kind, i.tier, i.found, i.slots]); map.set(key, [...(map.get(key) ?? []), i]); }
   return [...map.values()];
 };
-const gearPic = (it: { kind: Kind; tier: number }) => (it.kind === 'armor' ? picOf(it.kind + it.tier) : gunPic(it.kind, it.tier));
+const gearPic = (it: { kind: Kind; tier: number }) => (isArmor(it.kind) ? picOf(it.kind + it.tier) : gunPic(it.kind, it.tier));
 // 대장간: 장비 사기(사면 비어 있는 자리에 바로 입는다), 입기·벗기
 function armName(a: { kind: Kind; tier: number }) { return (a.tier ? itemName(a.kind, a.tier) : `${ko.oldArm} ${ko.items[a.kind]}`); }
 function itemName(kind: Kind, tier: number, found?: true) { return `${found ? `${ko.found} ` : ''}${ko.items[kind]} ${tier}${ko.tier}`; }
 const power = (k: Kind, t: number, slots: Item['slots'] = []) => {
-  if (k === 'armor') return `${ko.defense} ${tierOf(t).defense + bonus(slots, 'solid')}`;
+  if (isArmor(k)) return `${ko.defense} ${defenseOf(k, t) + bonus(slots, 'solid')}`;
   const { gun: g, attack, boost } = armOfTier(k, t, slots), hit = (n: number) => Math.round((n * attack * boost) / 100);
   return g ? `${ko.attack} ${hit(g.damage)}${g.pellets ? `×${g.pellets}` : ''} · ${ko.rate} ${Math.round(g.rate * 10) / 10} · ${g.mag}${ko.rounds}` : `${ko.attack} ${hit(weapons.knife.damage)}`;
 };
@@ -969,7 +970,7 @@ const charmLine = (it: Item) => it.slots.map(readSlot).flatMap((e) => (e ? [char
 const gearName = (it: Item) => { const n = it.slots.filter(readSlot).length; return itemName(it.kind, it.tier, it.found) + (n ? ` ✦${n}` : ''); };
 // 무기는 게임 속 모습 그대로의 그림, 갑옷은 아이콘
 const gunPic = (k: Kind, t: number) => photo(`./guns/${k}${t}.webp`, 'gun');
-const armPic = (k: Kind, t: number, div: HTMLElement) => (k === 'armor' ? pic(k + t, div) : (div.prepend(gunPic(k, t)), div));
+const armPic = (k: Kind, t: number, div: HTMLElement) => (isArmor(k) ? pic(k + t, div) : (div.prepend(gunPic(k, t)), div));
 // 결투 중에 가방 속 무기로 바꿔 든다. 남은 총알은 총마다 그대로다(바꿨다 되돌려 재장전을 건너뛰지 못한다)
 const drawn = new Set<string>(), mags = new Map<string, number>();
 function undraw() { drawn.clear(); mags.clear(); }
@@ -987,7 +988,7 @@ const drawArm = (it: Item) => {
 // 장비 한 줄: 입기·벗기. 결투 중에는 무기만 바꿔 들 수 있다(쓰러지기 전에 벗어 잃지 않는 꾀를 막는다)
 const gearRow = (it: Item) => {
   const on = farm.equip[slotOf(it.kind)] === it.id;
-  const div = armPic(it.kind, it.tier, row(`${itemName(it.kind, it.tier, it.found)}\n${power(it.kind, it.tier, it.slots)}${on ? ` · ${ko.wearing}` : ''}`, isArena(place) ? (on ? ko.wearing : ko.draw) : on ? ko.takeOff : ko.wear, !isArena(place) || (!on && it.kind !== 'armor'), () => {
+  const div = armPic(it.kind, it.tier, row(`${itemName(it.kind, it.tier, it.found)}\n${power(it.kind, it.tier, it.slots)}${on ? ` · ${ko.wearing}` : ''}`, isArena(place) ? (on ? ko.wearing : ko.draw) : on ? ko.takeOff : ko.wear, !isArena(place) || (!on && !isArmor(it.kind)), () => {
     if (isArena(place)) return drawArm(it);
     if (on) unequip(farm, slotOf(it.kind)); else equipItem(farm, it.id);
     dress();
@@ -998,7 +999,8 @@ const gearRow = (it: Item) => {
   return div;
 };
 // 스킨: 모습과 농사·낚시 이득만 바뀐다(전투 능력은 그대로)
-const skinPic = (id: SkinId | 'none') => photo(`./skins/${id}.webp`);
+const skinPic = (id: SkinId | 'none', tier = 0) => photo(`./skins/${id}${tier || ''}.webp`);
+let over = 0; // 스킨샵에서 보는 갑옷 등급(0은 갑옷 없이)
 const perkText = (id: SkinId) => {
   const { harvest, wait, rare, land } = skinOf(id), pct = String(Math.round((harvest ?? wait ?? rare ?? 0) * 100));
   return `${land ? ko.places[land as LandId] : ''} ${(harvest ? ko.perkHarvest : wait ? ko.perkWait : ko.perkRare).replace('#', pct)}`.trim();
@@ -1009,11 +1011,15 @@ const renderSkin = () => {
     const on = farm.skin === id, mine = !id || farm.skins.includes(id), b = button([on ? ko.wearing : mine ? ko.wear : skinOf(id!).price, !on && (mine || farm.money >= skinOf(id!).price), () => {
       if (mine) wear(id); else if (buySkin(farm, id!)) dress();
     }]);
-    return el('div', skinPic(id ?? 'none'), el('b', id ? ko.skins[id] : ko.skinNone), el('small', id ? perkText(id) : ''), b);
+    return el('div', skinPic(id ?? 'none', over), el('b', id ? ko.skins[id] : ko.skinNone), el('small', id ? perkText(id) : ''), b);
   };
   const cards = el('div', card(null), ...skinIds.map(card)), at = shopEl.querySelector('.skins')?.scrollTop ?? 0;
   cards.className = 'skins';
-  shopEl.replaceChildren(head(ko.buildings.skin), cards);
+  shopEl.replaceChildren(head(ko.buildings.skin, ...ko.skinOver.map((name, t) => {
+    const b = button([name, true, () => { over = t; renderShop(); }, over === t ? 'on' : '']);
+    if (over === t) b.setAttribute('aria-current', 'page');
+    return b;
+  })), cards);
   cards.scrollTop = at;
 };
 // 가방: 장비를 갈아입고, 가진 작물·물고기·씨앗을 한눈에 본다
@@ -1027,7 +1033,7 @@ const renderBag = () => {
   const note = (text: string) => Object.assign(el('div', text), { className: 'empty' });
   const duel = isArena(place), risky = duel && place !== 'easy' && document.body.classList.contains('spare');
   // 결투 중에는 바꿔 들 수 있는 무기부터
-  const gear = duel ? [...farm.items].sort((a, b) => +(a.kind === 'armor' || wearing(farm, a.id)) - +(b.kind === 'armor' || wearing(farm, b.id))) : farm.items;
+  const gear = duel ? [...farm.items].sort((a, b) => +(isArmor(a.kind) || wearing(farm, a.id)) - +(isArmor(b.kind) || wearing(farm, b.id))) : farm.items;
   frame(ko.bag, [ko.myGear, [...(risky ? [note(ko.drawnFall)] : []), ...gear.map(gearRow), ...(duel && farm.items.length ? [note(ko.noChange)] : []),
       ...farm.skins.map((id) => { const r = row(`${ko.skins[id]}\n${perkText(id)}`, farm.skin === id ? ko.takeOff : ko.wear, !isArena(place), () => wear(farm.skin === id ? null : id)); r.prepend(skinPic(id)); return r; })]],
     [ko.goodsAll, [...(goods.length ? [cards(goods.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}${sellPrice(id) ? ` · ${won(sellPrice(id))}` : ''}`]))] : []),
@@ -1139,14 +1145,14 @@ const renderSmith = () => {
   const guns = Object.values(weapons.guns), blow = (g: { damage: number; pellets?: number }) => g.damage * (g.pellets ?? 1), most = (f: (g: (typeof guns)[number]) => number) => Math.max(...guns.map(f));
   // 막대: 한 발의 피해, 연사, 거리. 가장 센 총을 가득으로 본다
   const bars = (k: Kind): [string, number][] => {
-    if (k === 'armor') return [[ko.defense, 1]];
+    if (isArmor(k)) return [[ko.defense, defenseOf(k, 3) / defenseOf('top', 3)]];
     const g = gunOf(k) ?? { damage: weapons.knife.damage, rate: 1 / weapons.knife.cooldown, range: [0, weapons.knife.range] };
     return [[ko.barHit, blow(g) / most(blow)], [ko.barRate, g.rate / most((x) => x.rate)], [ko.barFar, g.range[1] / most((x) => x.range[1])]];
   };
-  const shelf = el('div', ...([...weapons.main, ...weapons.sub, 'armor'] as Kind[]).map((k) => {
-    const best = ([3, 2, 1] as const).find((t) => farm.money >= priceOf(t)) ?? 1, look = el('div', gearPic({ kind: k, tier: best }));
+  const shelf = el('div', ...([...weapons.main, ...weapons.sub, 'top', 'pants'] as Kind[]).map((k) => {
+    const best = ([3, 2, 1] as const).find((t) => farm.money >= priceOf(t, k)) ?? 1, look = el('div', gearPic({ kind: k, tier: best }));
     const buys = ([1, 2, 3] as const).map((t) => {
-      const b = button([priceOf(t), farm.money >= priceOf(t), () => {
+      const b = button([priceOf(t, k), farm.money >= priceOf(t, k), () => {
         const it = buyItem(farm, k, t);
         if (it) chosen = it.id;
         if (it && !worn(farm, slotOf(k))) equipItem(farm, it.id), dress();
@@ -1887,7 +1893,7 @@ const showArms = () => armKeys.forEach((b) => {
   if (b.lastElementChild!.textContent !== text) b.lastElementChild!.textContent = text;
 });
 
-// ?lineup: 장비 3등급과 무기를 입힌 모습을(?lineup=skins면 스킨 6종, hair면 머리 모양 8가지를) 나란히 세워 본다(개발 확인용)
+// ?lineup: 장비 3등급과 무기를 입힌 모습을(?lineup=skins면 스킨 6종, pirate처럼 스킨 이름이면 갑옷 0~3등급에 입힌 모습, hair면 머리 모양 8가지를) 나란히 세워 본다(개발 확인용)
 const asked = new URLSearchParams(location.search).get('lineup');
 const lineup = asked === 'hair' ? heroCfg.hairs.map((_, i) => {
   const p = createPlayer(scene, { face: { girl: i > 3, hair: i, tint: i, skin: (i + 1) % heroCfg.skins.length, eye: i % heroCfg.eyes.length, scarf: i } });
@@ -1897,9 +1903,13 @@ const lineup = asked === 'hair' ? heroCfg.hairs.map((_, i) => {
   const p = createPlayer(scene, { outfit: outfits[id] });
   p.root.position.set((i - 2.5) * 1.15, 0, 1.4);
   return p;
+}) : asked && asked in outfits ? ([0, 1, 2, 3] as const).map((t) => {
+  const p = createPlayer(scene, { outfit: outfits[asked as SkinId], top: t, pants: t });
+  p.root.position.set((t - 1.5) * 1.5, 0, 1.4);
+  return p;
 }) : asked !== null
   ? ([[0, 'pistol', '#f0614c'], [1, 'rifle', '#f2b52c'], [2, 'smg', '#4f8fe0'], [3, 'shotgun', '#a46be0'], [2, 'sniper', '#4fbf6a'], [1, 'knife', '#39c5c8']] as [Armor, 'rifle', string][]).map(([armor, kind, color], i) => {
-    const p = createPlayer(scene, { armor, arms: [armOfTier(kind, armor || 1), armOfTier('knife', armor)], color });
+    const p = createPlayer(scene, { top: armor, pants: armor, arms: [armOfTier(kind, armor || 1), armOfTier('knife', armor)], color });
     p.root.position.set((i - 2.5) * 1.15, 0, 1.4);
     return p;
   })
@@ -2175,7 +2185,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   const bot = fight.fighter(e.to)!;
   let fell: keyof typeof ko.fell = 'none';
   if (bot.bot && (place === 'normal' || place === 'hard')) {
-    const items = !bot.armor ? [] : [armOf(bot).kind, 'armor' as const].filter(() => Math.random() < pvpCfg.botRate)
+    const items = !bot.armor ? [] : [armOf(bot).kind, 'top' as const, 'pants' as const].filter(() => Math.random() < pvpCfg.botRate)
       .map((kind) => ({ id: 'b', kind, tier: bot.armor as 1, slots: [null, null, null], found: true as const }));
     const mineToo = fight.takeBag(bot.id), money = place === 'hard' ? pvpCfg.hardEntry : 0, loot = mergeLoot([...mineToo.map((d) => d.loot), { items, goods: {}, money }]);
     if (items.length || money || mineToo.length) {
@@ -2198,7 +2208,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   const streak = score.run > 1 ? `${score.run}${ko.streak} ${ko.killed}! ` : '';
   if (e.to === 'me') {
     [watch, downAt] = [from.id, fight.w.time];
-    const tips = [...(worn(farm, 'main') ? [] : [`${ko.bareTip} (${won(priceOf(1))})`]), ...(ko.tips[e.kind as 'rifle'] ?? []), ...ko.tips.any];
+    const tips = [...(worn(farm, 'main') ? [] : [`${ko.bareTip} (${won(priceOf(1, 'rifle'))})`]), ...(ko.tips[e.kind as 'rifle'] ?? []), ...ko.tips.any];
     setText('downBy', `${from.name}(${armName(armOf(from))})${ko.downBy}`);
     setText('tip', tips[score.down++ % tips.length]);
     score.run = 0;
