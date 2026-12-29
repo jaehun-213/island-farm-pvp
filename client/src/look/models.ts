@@ -384,10 +384,48 @@ export const cropPrize = (crop: string) => {
     else if (crop === 'cotton') for (let i = 0; i < 6; i++) bits.push({ g: sphere(12), c: (_x, y) => C('#a9bdd8').lerp(C('#ffffff'), THREE.MathUtils.smoothstep(y, -0.05, 0.05)), s: 0.062 + (i % 3) * 0.012, p: [Math.cos(i * 1.26) * (i ? 0.075 : 0), i ? 0 : 0.045, Math.sin(i * 1.26) * (i ? 0.075 : 0)] });
     else if (crop === 'grape') for (let i = 0; i < 16; i++) bits.push({ g: sphere(10), c: (_x, y) => C('#3a1f9a').lerp(C('#a878ff'), THREE.MathUtils.clamp(y * 3 + 0.5, 0, 1)), s: 0.04, p: [Math.cos(i * 2.4) * 0.065 * (1 - i / 18), 0.09 - i * 0.014, Math.sin(i * 2.4) * 0.065 * (1 - i / 18)] });
     else if (crop === 'date') for (let i = 0; i < 6; i++) bits.push({ g: sphere(10), c: C(color).lerp(C('#e0902c'), (i % 3) * 0.2), s: [0.04, 0.055, 0.04], p: [Math.cos(i) * 0.05, -Math.floor(i / 2) * 0.05, Math.sin(i) * 0.05] });
+    else if (crop === 'melon') bits.push({ g: sphere(24), c: (_x, y, z) => C('#1f5a24').lerp(C('#8fcf5a'), Math.abs(Math.sin(Math.atan2(z, y) * 6)) ** 8 * 0.8), s: [0.2, 0.16, 0.16] }, { g: cyl(0.008, 0.014, 0.07, 6), c: '#6d7a34', p: [0.215, 0.02, 0], r: [0, 0, -1.2] });
     else {
-      const size: Record<string, [number, number, number]> = { cactus: [0.07, 0.09, 0.07], melon: [0.2, 0.16, 0.16], pepper: [0.035, 0.13, 0.035], yam: [0.14, 0.07, 0.07], dragon: [0.1, 0.12, 0.1], berry: [0.07, 0.08, 0.07], cabbage: [0.15, 0.14, 0.15], corn: [0.055, 0.15, 0.055] };
-      bits.push({ g: sphere(18), c: crop === 'melon' ? (x: number, y: number, z: number) => C('#1f5a24').lerp(C('#8fcf5a'), Math.abs(Math.sin(Math.atan2(z, y) * 6)) ** 8 * 0.8 + x * 0) : color, s: size[crop] });
-      bits.push({ g: leaf(0.12, 0.04, 0.03), c: '#6aa84f', p: [0, size[crop][1] * 0.9, 0], r: [-0.4, 0, 0] });
+      // 옆모습 윤곽을 돌려 만든 열매 위에 씨·비늘·알·잎을 얹는다
+      const shape: Record<string, [number, number][]> = {
+        cactus: [[0, -0.1], [0.045, -0.09], [0.072, -0.03], [0.07, 0.04], [0.048, 0.085], [0.034, 0.083], [0, 0.07]],
+        pepper: [[0, -0.15], [0.012, -0.13], [0.03, -0.05], [0.04, 0.04], [0.036, 0.075], [0, 0.085]],
+        yam: [[0, -0.17], [0.018, -0.155], [0.05, -0.1], [0.075, -0.01], [0.064, 0.07], [0.028, 0.135], [0, 0.16]],
+        dragon: [[0, -0.11], [0.055, -0.09], [0.088, -0.02], [0.082, 0.05], [0.045, 0.1], [0, 0.11]],
+        berry: [[0, -0.1], [0.03, -0.085], [0.062, -0.03], [0.074, 0.025], [0.052, 0.058], [0, 0.066]],
+        cabbage: [[0, -0.09], [0.06, -0.08], [0.095, -0.01], [0.08, 0.06], [0.035, 0.095], [0, 0.1]],
+        corn: [[0, -0.15], [0.042, -0.14], [0.052, -0.06], [0.047, 0.05], [0.026, 0.13], [0, 0.155]],
+      };
+      const side = new THREE.CatmullRomCurve3(shape[crop].map(([x, y]) => new THREE.Vector3(x, y, 0))), g = new THREE.LatheGeometry(side.getPoints(LITE ? 10 : 34).map((v) => new THREE.Vector2(Math.max(0, v.x), v.y)), LITE ? 12 : 40);
+      const p = g.attributes.position, at = (y: number, a: number, k = 1): [number, number, number] => { // 껍질 위의 한 점
+        const [i, q] = shape[crop].flatMap((s, j, all) => (all[j + 1] && y >= s[1] && y <= all[j + 1][1] ? [[j, (y - s[1]) / (all[j + 1][1] - s[1])]] : []))[0] ?? [0, 0], r = THREE.MathUtils.lerp(shape[crop][i][0], shape[crop][i + 1][0], q) * k;
+        return [Math.sin(a) * r, y, Math.cos(a) * r];
+      };
+      for (let i = 0; i < p.count; i++) {
+        const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)], a = Math.atan2(x, z);
+        if (crop === 'pepper') p.setX(i, x + 0.05 * ((y - 0.08) / 0.2) ** 2); // 끝이 휜 고추
+        if (crop === 'yam') p.setXYZ(i, x * (1 + 0.1 * Math.sin(a * 2 + y * 30)) + 0.025 * Math.sin(y * 14), y, z * (1 + 0.08 * Math.sin(a * 3 + y * 40)));
+        if (crop === 'corn') { const k = 1 + 0.07 * Math.abs(Math.cos(a * 7)) * Math.abs(Math.cos(y * 150)); p.setXYZ(i, x * k, y, z * k); } // 알알이
+      }
+      g.computeVertexNormals();
+      const tint: Record<string, (x: number, y: number, z: number) => THREE.Color> = {
+        cactus: (_x, y) => C('#c4245c').lerp(C('#f0803c'), THREE.MathUtils.smoothstep(y, 0.02, 0.09)),
+        pepper: (_x, y) => C('#c41810').lerp(C('#f0401c'), THREE.MathUtils.smoothstep(y, -0.1, 0.06)),
+        yam: (x, y) => C('#7a2fa0').lerp(C('#c070d8'), 0.35 + 0.35 * Math.sin(y * 95 + x * 30)),
+        dragon: (_x, y) => C('#e02a80').lerp(C('#ff6aa8'), THREE.MathUtils.smoothstep(y, -0.08, 0.08)),
+        berry: (_x, y) => C('#f04a70').lerp(C('#ffc4d4'), THREE.MathUtils.smoothstep(y, -0.02, 0.066)),
+        cabbage: (_x, y) => C('#7fcab0').lerp(C('#e4fbf0'), THREE.MathUtils.smoothstep(y, -0.06, 0.08)),
+        corn: (x, y, z) => C('#e8960c').lerp(C('#ffe04a'), Math.abs(Math.cos(Math.atan2(x, z) * 7)) * Math.abs(Math.cos(y * 150))),
+      };
+      bits.push({ g, c: tint[crop] });
+      const green = (k: number) => C(palette.grassDark).lerp(C('#a6d64a'), (k % 3) * 0.25);
+      if (crop === 'cactus') for (let i = 0; i < 22; i++) bits.push({ g: sphere(6), c: '#ffe9b0', s: 0.0055, p: at(-0.07 + ((i * 7) % 22) * 0.0065, i * 2.4, 1.01) });
+      if (crop === 'berry') for (let i = 0; i < 30; i++) bits.push({ g: sphere(6), c: '#fff0b8', s: [0.004, 0.007, 0.004], p: at(-0.08 + i * 0.0042, i * 2.4, 1.01) });
+      if (crop === 'berry') for (let i = 0; i < 7; i++) bits.push({ g: leaf(0.085, 0.022, 0.09), c: green(i), p: [0, 0.055, 0], r: [0.2, i * 0.9, 0] });
+      if (crop === 'pepper') bits.push({ g: sphere(12), c: '#4f8a2a', s: [0.04, 0.018, 0.04], p: [0, 0.08, 0] }, { g: cyl(0.007, 0.012, 0.075, 7), c: '#4f8a2a', p: [0.012, 0.115, 0], r: [0, 0, -0.35] });
+      if (crop === 'dragon') for (let i = 0; i < 20; i++) { const a = i * 2.4, y = -0.075 + i * 0.0088; bits.push({ g: leaf(0.07, 0.016, -0.02), c: (_x, yy) => C('#ff5a9c').lerp(C('#8fd04a'), THREE.MathUtils.smoothstep(yy, y + 0.015, y + 0.05)), p: at(y, a, 0.94), r: [0.15, a, 0] }); }
+      if (crop === 'cabbage') for (let i = 0; i < 11; i++) { const a = i * 2.4, k = i / 11; bits.push({ g: new THREE.SphereGeometry(1, seg(16), seg(10), -0.85, 1.7, 0.5, 1.75).rotateY(-Math.PI / 2 + Math.PI), c: (x, y, z) => C('#4fa588').lerp(C('#d6f7e6'), THREE.MathUtils.smoothstep(y, -0.05, 0.1)).multiplyScalar(0.92 + 0.12 * Math.sin(Math.atan2(x, z) * 24)), s: [0.1 + k * 0.03, 0.105 - k * 0.02, 0.1 + k * 0.03], p: [Math.sin(a) * 0.012 * i * 0.4, -0.004 - k * 0.012, Math.cos(a) * 0.012 * i * 0.4], r: [k * 0.35, a, 0] }); }
+      if (crop === 'corn') for (let i = 0; i < 5; i++) bits.push({ g: leaf(0.25, 0.05, 0.02 + (i % 2) * 0.05), c: green(i), p: [0, -0.16, 0], r: [-0.42 + (i % 2) * 0.1, i * 1.257 + 0.6, 0] });
     }
   } else {
     const g = new THREE.SphereGeometry(1, LITE ? 20 : 48, LITE ? 8 : 24), p = g.attributes.position;

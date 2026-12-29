@@ -12,7 +12,8 @@
 | models.ts | 흙칸, 작물 12종(땅마다 3종, `createCropField`가 같은 모양을 한 번에 그린다), 가판대, 갈매기 |
 | biomes.ts | 다른 땅(사막·화산섬·남극·폭풍섬) 소품(선인장·천막·우물·화산·용암·얼음·이글루·피뢰침·난파선), 비와 번개, 밭 섬 공용 나룻배·탐험선, 개간 덮개 재질. 땅 색·먼 섬 색·분위기는 data/places.json `moods` |
 | `wilds.ts` | 다른 땅의 뒤편 풍경: 모래 언덕·사암 절벽산, 용암 벌판, 얼음 절벽·얼음판 |
-| icons.ts | 씨앗 칸 작물 그림(SVG) |
+| icons.ts | 화면 단추·인챈트·창 문장 그림(SVG). 창 안의 작물·물고기·장비는 client/public/items·guns의 사진(tools/item-pictures.mjs, tools/gun-pictures.mjs로 다시 찍는다) |
+| ../../window.css | 상점·은행·대장간 등 창의 꾸밈. 장소마다 색과 재질이 다르다(`#shop[data-win=…]`) |
 | lobby.ts | 로비 건물 4채(상점·대장간·은행·스킨샵), 부두(깃발·등불·매어 둔 배), 분수, 등불 기둥, 의자, 글자 간판, PvP 폐허(무너진 벽·기둥·화로·마른 나무) |
 | places.ts | 장소별 소품 배치: 로비(`lobbyDecor`), PvP 섬(`arenaDecor`). 자리는 shared/place.ts에서 받는다 |
 | character.ts | 주인공, 갑옷 3등급, 총 드는 자세, 스카프 흔들림, 동작, 물고기 5종 |

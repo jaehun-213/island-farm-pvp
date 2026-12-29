@@ -13,6 +13,9 @@ const openAt = async (page: import('@playwright/test').Page, id: string, text: s
   await expect(page.locator('#shop')).toContainText(text);
 };
 
+// 대장간 위쪽의 갈래(사기·내 장비·인챈트)
+const tab = (page: import('@playwright/test').Page, name: string) => page.locator('#shop nav').getByRole('button', { name }).tap();
+
 test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 740, height: 320 } });
 
@@ -30,8 +33,10 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     expect(farm.items).toHaveLength(21);
     expect(farm.items.every((i: any) => i.slots.length === 3 && i.slots.every((s: any) => s === null))).toBe(true);
     // 처음 산 주무기·보조무기·갑옷은 바로 갖춘다. 저격총 3등급으로 바꿔 들기
-    await expect(shop.locator('.row', { hasText: '착용 중' })).toHaveCount(3);
-    await shop.locator('section').first().locator('.row', { hasText: '저격총 3등급' }).getByRole('button', { name: '입기' }).tap();
+    await tab(page, '내 장비');
+    await expect(shop.getByRole('button', { name: /착용 중$/ })).toHaveCount(3);
+    await shop.getByRole('button', { name: '저격총 3등급' }).tap();
+    await shop.getByRole('button', { name: '입기' }).tap();
     farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.items.find((i: any) => i.id === farm.equip.main)).toMatchObject({ kind: 'sniper', tier: 3 });
     await page.reload();
@@ -46,9 +51,11 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     } })));
     await page.goto('/?q=min');
     await openAt(page, 'smith', '대장간');
-    const mine = page.locator('#shop section').first();
-    await expect(mine.locator('.row', { hasText: '갑옷 1등급' }).getByRole('button', { name: /팔기/ })).toBeDisabled(); // 입은 것
-    const sell = mine.locator('.row', { hasText: '칼 2등급' }).getByRole('button', { name: '팔기 4,000원' });
+    const shop = page.locator('#shop'), sell = shop.getByRole('button', { name: '팔기 4,000원' });
+    await tab(page, '내 장비');
+    await shop.getByRole('button', { name: '갑옷 1등급 착용 중' }).tap();
+    await expect(shop.getByRole('button', { name: /^팔기/ })).toBeDisabled(); // 입은 것
+    await shop.getByRole('button', { name: '칼 2등급' }).tap();
     const box = (await sell.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(320);
     expect(box.x + box.width).toBeLessThanOrEqual(740);
@@ -74,7 +81,8 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await page.keyboard.press('Tab');
     await page.evaluate(() => (window as any).game.go('lobby'));
     await openAt(page, 'smith', '대장간');
-    await mine.locator('.row', { hasText: '칼 2등급' }).getByRole('button', { name: '벗기' }).tap();
+    await shop.getByRole('button', { name: '칼 2등급' }).tap(); // 보던 갈래로 다시 열린다
+    await shop.getByRole('button', { name: '벗기' }).tap();
     await sell.tap();
     const farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.money).toBe(4000);
@@ -98,7 +106,10 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
       return r.top < 0 || r.left < 0 || r.bottom > 320 || r.right > 740 || r.width < 36 || r.height < 36 || !(b.contains(hit) || hit === b);
     }).map((b) => b.textContent || b.getAttribute('aria-label')))).toEqual([]);
     await reachable();
-    await mine.locator('.row', { hasText: '돌격소총' }).getByRole('button', { name: '인챈트' }).tap();
+    await tab(page, '내 장비');
+    await shop.getByRole('button', { name: '돌격소총 3등급' }).tap();
+    await reachable();
+    await shop.locator('.detail').getByRole('button', { name: '인챈트', exact: true }).tap();
     await reachable();
     // 갖가지 효과를 하나씩 끝까지: 세 장비의 모든 효과를 고르고 세 단계로 올린 뒤 뗀다
     for (const [i, name, n] of [[0, '돌격소총 3등급', 8], [1, '칼 1등급', 3], [2, '갑옷 3등급', 6]] as const) {
@@ -133,9 +144,10 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await side.locator('.row', { hasText: '큰 탄창' }).getByRole('button').tap();
     await side.getByRole('button', { name: '붙이기' }).last().tap();
     // 대장간으로 돌아가면 칸과 효과가 보이고, 결투장에서는 그 효과대로이며 붙이는 창을 열 수 없다
-    await shop.getByRole('button', { name: '대장간으로' }).tap();
-    await expect(mine.locator('.row', { hasText: '돌격소총' })).toContainText('피해 2% 세게 · 탄창 12% 크게');
-    await expect(mine.locator('.power')).toHaveCount(1);
+    await tab(page, '내 장비');
+    await shop.getByRole('button', { name: /^돌격소총 3등급/ }).tap();
+    await expect(shop.locator('.detail')).toContainText('피해 2% 세게 · 탄창 12% 크게');
+    await expect(shop.locator('.detail .power')).toHaveCount(1);
     await page.getByRole('button', { name: '닫기' }).tap();
     await page.evaluate(() => (window as any).game.go('easy'));
     expect(await page.evaluate(() => { const g = (window as any).game, a = g.fight.me.arms[0]; return [a.boost, a.gun.mag, g.fight.bots().every((b: any) => b.f.arms.every((x: any) => x.boost === 1))]; })).toEqual([1.02, 34, true]);
@@ -147,19 +159,20 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
   test('대장간에서 팔아도 보던 자리가 튀지 않는다', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
       money: 0, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array.from({ length: 9 }, () => null),
-      items: Array.from({ length: 14 }, (_, i) => ({ id: `i${i + 1}`, kind: ['rifle', 'smg', 'shotgun', 'sniper', 'pistol', 'knife'][i % 6], tier: 1 + (i % 3), slots: [null, null, null] })), equip: { main: 'i1', sub: 'i5' },
+      items: Array.from({ length: 19 }, (_, i) => ({ id: `i${i + 1}`, kind: ['rifle', 'smg', 'shotgun', 'sniper', 'pistol', 'knife', 'armor'][i % 7], tier: 1 + Math.floor(i / 7), slots: [null, null, null] })), equip: { main: 'i1', sub: 'i5' },
     } })));
     await page.goto('/?q=min');
     await openAt(page, 'smith', '대장간');
     const list = page.locator('#shop section').first(), top = () => list.evaluate((s) => s.scrollTop);
-    await list.evaluate((s) => { s.scrollTop = 500; });
+    await tab(page, '내 장비');
+    await list.evaluate((s) => { s.scrollTop = 150; });
     const before = await top();
+    expect(before).toBeGreaterThan(50);
     // 검사 도구의 누르기는 먼저 목록을 움직이므로, 보이는 자리의 단추를 바로 누른다
-    await list.evaluate((s) => {
-      const y = s.getBoundingClientRect().top;
-      [...s.querySelectorAll('button')].find((b) => /팔기/.test(b.textContent!) && !b.disabled && b.getBoundingClientRect().top > y)!.click();
-    });
-    expect(await page.evaluate(() => (window as any).game.farm.items.length)).toBe(13);
+    await list.evaluate((s) => { const y = s.getBoundingClientRect().top; [...s.querySelectorAll('button')].find((b) => b.getBoundingClientRect().top > y)!.click(); });
+    expect(Math.abs((await top()) - before)).toBeLessThan(2);
+    await page.locator('#shop .detail footer button').last().evaluate((b) => (b as HTMLElement).click());
+    expect(await page.evaluate(() => (window as any).game.farm.items.length)).toBe(18);
     expect(Math.abs((await top()) - before)).toBeLessThan(2);
   });
 
@@ -197,17 +210,17 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await openAt(page, 'bank', '은행');
     const shop = page.locator('#shop');
     const left = shop.locator('section').first(), right = shop.locator('section').nth(1);
-    await left.locator('.row', { hasText: '돌격소총 1등급' }).getByRole('button').tap();
-    await left.locator('.row', { hasText: '밀 4개' }).getByRole('button').tap();
+    await left.getByRole('button', { name: '돌격소총 1등급 맡기기' }).tap();
+    await left.getByRole('button', { name: '밀 4개 맡기기' }).tap();
     let farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.items).toEqual([]);
     expect(farm.storage).toEqual({ items: [{ id: 'i1', kind: 'rifle', tier: 1, slots: [null, null, null] }], goods: { wheat: 4 } });
-    const take = right.locator('.row', { hasText: '밀 4개' }).getByRole('button');
+    const take = right.getByRole('button', { name: '밀 4개 찾기' });
     await take.scrollIntoViewIfNeeded();
     const box = (await take.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(320);
     await take.tap();
-    await right.locator('.row', { hasText: '돌격소총 1등급' }).getByRole('button').tap();
+    await right.getByRole('button', { name: '돌격소총 1등급 찾기' }).tap();
     farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.inventory).toEqual({ wheat: 4 });
     expect(farm.storage).toEqual({ items: [], goods: {} });
@@ -222,14 +235,14 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await openAt(page, 'bank', '은행');
     const shop = page.locator('#shop');
     const left = shop.locator('section').first(), right = shop.locator('section').nth(1);
-    const money = (side: typeof left) => side.locator('.row').first();
-    await expect(money(right).getByRole('button')).toHaveText(['1,000원', '10,000원', '전부']);
+    const money = (side: typeof left) => side.locator('.plate');
+    await expect(money(right).getByRole('button')).toHaveText(['1천', '1만', '10만', '전부']);
     for (const b of await money(right).getByRole('button').all()) await expect(b).toBeDisabled(); // 맡긴 돈이 없다
-    await money(left).getByRole('button', { name: '10,000원' }).tap();
-    await expect(money(left).getByRole('button', { name: '10,000원' })).toBeDisabled(); // 2,345원 남음
-    await money(left).getByRole('button', { name: '1,000원' }).tap();
-    await expect(shop).toContainText('맡긴 돈 11,000원');
-    await money(right).getByRole('button', { name: '1,000원' }).tap();
+    await money(left).getByRole('button', { name: '1만', exact: true }).tap();
+    await expect(money(left).getByRole('button', { name: '1만', exact: true })).toBeDisabled(); // 2,345원 남음
+    await money(left).getByRole('button', { name: '1천' }).tap();
+    await expect(money(right)).toContainText('11,000');
+    await money(right).getByRole('button', { name: '1천' }).tap();
     await money(left).getByRole('button', { name: '전부' }).tap();
     let farm = await page.evaluate(() => (window as any).game.farm);
     expect([farm.money, farm.bank]).toEqual([0, 12_345]);
