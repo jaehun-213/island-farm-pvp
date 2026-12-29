@@ -10,7 +10,7 @@ await p.goto(`http://localhost:${process.env.PORT ?? 4190}/?q=high`);
 await p.waitForFunction(() => window.game?.ready(), null, { timeout: 90000 });
 const list = await p.evaluate(async ([S, root, only]) => {
   const g = window.game, r = g.renderer, V = g.camera.position.constructor;
-  const [models, ch, mach, crops, fish] = await Promise.all(['/src/look/models.ts', '/src/look/character.ts', '/src/look/machines.ts', root + '/data/crops.json', root + '/data/fish.json'].map((u) => import(u)));
+  const [models, ch, mach, crops, fish, heroes] = await Promise.all(['/src/look/models.ts', '/src/look/character.ts', '/src/look/machines.ts', root + '/data/crops.json', root + '/data/fish.json', root + '/data/heroes.json'].map((u) => import(u)));
   r.setAnimationLoop(null);
   let lamp;
   g.scene.traverse((o) => (o.isDirectionalLight && !lamp ? (lamp = o) : 0));
@@ -64,10 +64,10 @@ const list = await p.evaluate(async ([S, root, only]) => {
     shoot(part + tier, [0, 0.12, 1], 1, part === 'top' ? [new V(-0.62, 0.62, -0.4), new V(0.62, 1.95, 0.4)] : [new V(-0.36, -0.03, -0.3), new V(0.36, 0.69, 0.3)]);
     for (const o of [...scene.children]) if (!before.includes(o)) scene.remove(o);
   }
-  // 머리 모양 8가지: 머리만. 얼굴 색은 기본, 묶은 머리가 보이게 조금 옆에서
-  for (let hair = 0; hair < 8; hair++) {
-    const before = [...scene.children], me = ch.createPlayer(scene, { face: { girl: hair > 3, hair, tint: 0, skin: 1, eye: 0, scarf: 0 } });
-    me.root.rotation.y = hair > 4 ? 0.95 : 0.5;
+  // 머리 모양 16가지: 머리만. 얼굴 색은 기본, 묶은 머리가 보이게 조금 옆에서
+  for (const [sex, list] of heroes.default.sexes.entries()) for (const hair of list) {
+    const before = [...scene.children], me = ch.createPlayer(scene, { face: { girl: sex === 1, hair, tint: 0, skin: 1, eye: 0, scarf: 0 } });
+    me.root.rotation.y = [5, 6, 7, 11, 13].includes(hair) ? 0.95 : 0.5;
     for (let k = 0, t = 3; k < 80; k++) me.animate(0.02, (t += 0.02), 0, false);
     shoot(`hair${hair}`, [0, 0.08, 1], 1, [new V(-0.52, 0.93, -0.4), new V(0.52, 1.97, 0.4)]);
     for (const o of [...scene.children]) if (!before.includes(o)) scene.remove(o);

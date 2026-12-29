@@ -17,7 +17,7 @@
 | lobby.ts | 로비 건물 4채(상점·대장간·은행·스킨샵), 부두(깃발·등불·매어 둔 배), 분수, 등불 기둥, 의자, 글자 간판, PvP 폐허(무너진 벽·기둥·화로·마른 나무) |
 | places.ts | 장소별 소품 배치: 로비(`lobbyDecor`), PvP 섬(`arenaDecor`). 자리는 shared/place.ts에서 받는다 |
 | character.ts | 주인공, 갑옷 3등급, 총 드는 자세, 스카프 흔들림, 동작, 물고기 5종 |
-| hair.ts | 머리 모양 8가지(`hairOf`). 주소 뒤에 `?lineup=hair`를 붙이면 나란히 보인다. 고르는 칸의 그림은 `node tools/item-pictures.mjs hair`로 다시 찍는다 |
+| hair.ts | 머리 모양 16가지(`hairOf`, 남자 8·여자 8. 나누는 목록은 data/heroes.json `sexes`). 주소 뒤에 `?lineup=hair`를 붙이면 나란히 보인다. 고르는 칸의 그림은 `node tools/item-pictures.mjs hair`로 다시 찍는다 |
 | headshot.ts | 캐릭터 목록에 넣을 얼굴 사진을 게임 안에서 찍는다 |
 | hands.ts | 1인칭에서 보이는 두 팔과 무기, 반동·재장전·칼질 동작 |
 | guns.ts | 총 5종과 칼의 모델(3등급씩)과 쇠·나무 재질 |

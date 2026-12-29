@@ -16,12 +16,12 @@ import { std, withDetail } from './look/lite';
 import { discard, join, solid } from './look/common';
 import { type Armor, createPlayer, type Duel } from './look/character';
 import heroes from '../../data/heroes.json';
-import type { Face } from '../../shared/heroes';
+import { hairsOf, type Face } from '../../shared/heroes';
 import type { createPuffs, createSound } from './look/fx';
 
 type Mode = 'easy' | 'normal' | 'hard';
 // 봇도 저마다 다르게 생겼다
-const botFace = (k: number): Face => ({ girl: k % 2 === 1, hair: (k * 3 + 1) % heroes.hairs.length, tint: (k * 5 + 1) % heroes.tints.length, skin: (k * 2 + 1) % heroes.skins.length, eye: k % heroes.eyes.length, scarf: 0 });
+const botFace = (k: number): Face => ({ girl: k % 2 === 1, hair: hairsOf(k % 2 === 1)[(k * 3 + 1) % 8], tint: (k * 5 + 1) % heroes.tints.length, skin: (k * 2 + 1) % heroes.skins.length, eye: k % heroes.eyes.length, scarf: 0 });
 type Bot = { f: Fighter; brain: Brain; look: ReturnType<typeof createPlayer>; tag: HTMLElement; bar: HTMLElement; wake: number; bag: Drop[]; hurtAt: number }; // hurtAt: 내가 마지막으로 맞힌 시각
 const now = () => Date.now() / 1000;
 const F = scene_.feel;

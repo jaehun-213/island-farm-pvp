@@ -528,7 +528,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   const muzzle = (slot: number, out: THREE.Vector3) => guns[slot].root.localToWorld(out.set(...guns[slot].marks.muzzle));
   // 등에 멘 괭이. 갈아엎을 때는 손으로 옮긴다
   const hoeBack = solid(join(hoeBits()), cloth), hoeHand = solid(join(keeper ? hammerBits() : hoeBits()), cloth);
-  hoeBack.position.set(0.045, 0.33, face.hair === 5 ? -0.44 : -0.345); // 긴 머리 바깥으로
+  hoeBack.position.set(0.045, 0.33, ['long', 'wave', 'half'].includes(heroes.hairs[face.hair]) ? -0.44 : -0.345); // 긴 머리 바깥으로
   hoeBack.rotation.set(0.05, 0, -0.62);
   hoeBack.visible = ownHoe;
   hoeHand.position.set(0.0, -0.33, 0.30);

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import data from '../data/heroes.json';
 import { newFarm } from './farm';
-import { addHero, cleanName, editHero, heroPrice, plainFace, useHero, wornBy } from './heroes';
+import { addHero, cleanName, editHero, hairsOf, heroPrice, plainFace, useHero, withSex, wornBy } from './heroes';
 import { buyItem, equipItem, newId, sellItem, stats } from './items';
 
 const face = { ...plainFace, hair: 5 };
@@ -61,4 +61,16 @@ test('이름은 빈칸을 다듬고 길이를 자르며, 빈 이름으로는 만
   expect(editHero(f, 0, ' ', plainFace)).toBe(false);
   expect(editHero(f, 0, '둘', plainFace)).toBe(true);
   expect(f.heroes[0]).toMatchObject({ name: '둘', face: plainFace });
+});
+
+test('머리 모양은 성별마다 따로 있고 겹치지 않으며, 성별을 바꾸면 그 성별의 머리가 되고 되돌리면 돌아온다', () => {
+  expect([...hairsOf(false), ...hairsOf(true)].sort((a, b) => a - b)).toEqual(data.hairs.map((_, i) => i));
+  expect(hairsOf(false)).toHaveLength(hairsOf(true).length);
+  for (const girl of [false, true]) for (const hair of hairsOf(girl)) {
+    const was = { ...plainFace, girl, hair }, to = withSex(was, !girl);
+    expect(to.girl).toBe(!girl);
+    expect(hairsOf(!girl)).toContain(to.hair);
+    expect(withSex(to, girl)).toEqual(was);
+  }
+  expect(withSex({ ...plainFace, girl: false, hair: 7 }, false).hair).toBe(3); // 남녀가 머리를 함께 쓰던 때에 만든 캐릭터
 });
