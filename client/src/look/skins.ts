@@ -130,7 +130,7 @@ const list: Record<SkinId, Omit<Outfit, 'suit'>> = {
   },
   // 사막 유목민: 터번과 긴 망토, 물병과 양탄자
   nomad: {
-    shirt: '#f6ead0', trouser: '#b4603a', boot: '#8a5a34',
+    shirt: '#f6ead0', trouser: '#b4603a', boot: '#8a5a34', bangs: false,
     hat: () => {
       const cloth = (k: number) => C('#fbf2dc').lerp(C('#dcc49a'), k);
       const bits: Bit[] = [{ g: ball(24), c: cloth(0.2), s: [0.375, 0.3, 0.37], p: [0, 0.47, -0.03] }];
