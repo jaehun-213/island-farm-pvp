@@ -5,6 +5,9 @@ import palette from '../../../data/palette.json';
 import { discard, join, paint, rng, shared, solid, type Bit } from './common';
 import { localFish } from '../../../shared/fish';
 import type { Outfit } from './skins';
+import { hairColor, hairOf } from './hair';
+import heroes from '../../../data/heroes.json';
+import { plainFace, type Face } from '../../../shared/heroes';
 import { gunModel } from './guns';
 import { gunOf } from '../../../shared/combat';
 import type { Arm } from '../../../shared/items';
@@ -12,7 +15,7 @@ import type { Arm } from '../../../shared/items';
 // 주인공: 난파해 섬에 정착한 탐험가. 명세 2-1장
 export type Armor = 0 | 1 | 2 | 3; // 없음, 표류물, 철, 바다 유물
 export type Act = 'harvest' | 'plant' | 'plow' | 'hammer' | 'catch' | 'miss' | 'hurt' | 'roll' | 'die' | 'ride' | 'stand';
-export type Look = { armor?: Armor; arms?: Arm[]; outfit?: Outfit }; // arms: 결투장에서 드는 주무기·보조무기
+export type Look = { armor?: Armor; arms?: Arm[]; outfit?: Outfit; face?: Face }; // arms: 결투장에서 드는 주무기·보조무기
 // 결투장에서 총을 다루는 모습. reload·swing은 -1이거나 진행 정도(0~1), swap은 꺼내는 중(1→0), shot은 마지막으로 쏜 뒤 지난 초
 export type Duel = { slot: number; ads: number; reload: number; swing: number; swap: number; shot: number; pitch: number };
 export type Pose = { act: Act | null; at: number; walk: number; phase: number };
@@ -76,10 +79,9 @@ export const metal = rimmed(paint({ roughness: 0.3, metalness: 0.85, side: THREE
 const glow = std({ color: '#7ff5e6', emissive: '#28d8c4', emissiveIntensity: 1.8, roughness: 0.25 });
 const eyeMat = std({ vertexColors: true, roughness: 0.18 });
 
-export const skin = C('#f2b184'), linen = C('#f3e6cb'), leather = C('#7b4a2b');
+export const linen = C('#f3e6cb'), leather = C('#7b4a2b');
 const dark = C('#4a2c1b'), brass = C('#e0a63c');
 const trouser = C('#3f6470'), boot = C('#5c3822');
-const hairRoot = C('#4a2a1a'), hairTip = C('#b9743a');
 
 export const tone = (a: THREE.Color, b: THREE.Color, y0: number, y1: number) => (_x: number, y: number) => a.clone().lerp(b, THREE.MathUtils.smoothstep(y, y0, y1));
 
@@ -96,25 +98,27 @@ const headShape = (g: THREE.BufferGeometry) => {
   g.computeVertexNormals();
   return g;
 };
-const headBits = () => {
-  const g = headShape(new THREE.SphereGeometry(1, 40, 30)), blush = C('#f08a6a');
+const headBits = (skin: THREE.Color) => {
+  const g = headShape(new THREE.SphereGeometry(1, 40, 30)), blush = skin.clone().lerp(C('#ee6f56'), 0.62), nose = skin.clone().lerp(C('#e0683c'), 0.3), ear = skin.clone().multiply(C('#e6b08c'));
   const bits: Bit[] = [
     { g, c: (x, y, z) => skin.clone().lerp(blush, 0.55 * Math.exp(-(((Math.abs(x) - 0.185) ** 2) * 260 + (y - 0.205) ** 2 * 420)) * (z > 0 ? 1 : 0)), p: [0, 0.29, 0] },
-    { g: ball(12), c: C('#ec9c70'), s: [0.026, 0.022, 0.024], p: [0, 0.232, 0.302] },
+    { g: ball(12), c: nose, s: [0.026, 0.022, 0.024], p: [0, 0.232, 0.302] },
   ];
   for (const s of [-1, 1]) bits.push(
     { g: ball(14), c: skin, s: [0.04, 0.07, 0.055], p: [s * 0.32, 0.27, -0.005], r: [0, 0, -s * 0.15] },
-    { g: ball(10), c: C('#dd8f66'), s: [0.02, 0.042, 0.03], p: [s * 0.345, 0.268, 0.012] },
+    { g: ball(10), c: ear, s: [0.02, 0.042, 0.03], p: [s * 0.345, 0.268, 0.012] },
   );
   return bits;
 };
-const eyeBits = (s: number): Bit[] => [
+const eyeBits = (s: number, [deep, light]: readonly string[], girl: boolean): Bit[] => [
   { g: ball(20), c: '#fffaf2', s: [0.056, 0.070, 0.02], p: [0, 0, 0] },
-  { g: ball(20), c: (_x, y) => C('#1c5f66').lerp(C('#48b8ac'), THREE.MathUtils.smoothstep(-y, -0.02, 0.05)), s: [0.044, 0.060, 0.02], p: [-s * 0.005, -0.002, 0.006] },
+  { g: ball(20), c: (_x, y) => C(deep).lerp(C(light), THREE.MathUtils.smoothstep(-y, -0.02, 0.05)), s: [0.044, 0.060, 0.02], p: [-s * 0.005, -0.002, 0.006] },
   { g: ball(16), c: '#12181c', s: [0.025, 0.037, 0.02], p: [-s * 0.005, 0.002, 0.011] },
   { g: ball(10), c: '#ffffff', s: [0.014, 0.017, 0.01], p: [0.012, 0.027, 0.024] },
   { g: ball(8), c: '#dffaf5', s: [0.007, 0.008, 0.008], p: [-0.016, -0.024, 0.023] },
-  { g: strand([[-0.062, 0.030, 0.004], [-0.03, 0.066, 0.016], [0.03, 0.066, 0.016], [0.062, 0.030, 0.004]], 0.012, 0.8, 0.35), c: '#2c1810' },
+  { g: strand([[-0.062, 0.030, 0.004], [-0.03, 0.066, 0.016], [0.03, 0.066, 0.016], [0.062, 0.030, 0.004]], girl ? 0.0145 : 0.012, 0.8, 0.35), c: '#2c1810' },
+  // 속눈썹
+  ...(girl ? [[0.058, 0.036, 0.088, 0.056], [0.046, 0.05, 0.07, 0.078]].map(([x0, y0, x1, y1]): Bit => ({ g: strand([[s * x0, y0, 0.006], [s * (x0 + x1) / 2, (y0 + y1) / 2 - 0.004, 0.008], [s * x1, y1, 0.004]], 0.0085, 0.8, 0.1), c: '#2c1810' })) : []),
 ];
 
 // 결투장에서는 스카프를 코까지 끌어 올려 얼굴을 가리고, 가슴에 탄창 주머니를 멘다
@@ -133,45 +137,11 @@ const rigBits = (): Bit[] => {
   return bits;
 };
 
-const hairBits = (from = hairRoot, to = hairTip) => {
-  const r = rng(77);
-  const bits: Bit[] = [];
-  const mid: V3 = [0, 0.29, 0];
-  const cap = new THREE.SphereGeometry(1, 30, 20, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  bits.push({ g: cap, c: from, s: [0.338, 0.325, 0.325], p: [0, 0.295, -0.022], r: [-0.42, 0, 0] });
-  const at = (th: number, az: number, k: number): V3 => [Math.sin(th) * Math.sin(az) * 0.335 * k, 0.295 + Math.cos(th) * 0.32 * k, -0.012 + Math.sin(th) * Math.cos(az) * 0.32 * k];
-  const shade = (a: V3, b: V3) => {
-    const [pa, pb] = [v3(a), v3(b)], len = pa.distanceTo(pb), k0 = 0.85 + r() * 0.3;
-    return (x: number, y: number, z: number) => from.clone().lerp(to, Math.min(1, Math.hypot(x - pa.x, y - pa.y, z - pa.z) / len) ** 1.5 * 0.85).multiplyScalar(k0);
-  };
-  const add = (pts: V3[], w: number, flat = 0.5) => bits.push({ g: strand(pts, w, flat, 0.04, mid), c: shade(pts[0], pts[pts.length - 1]) });
-  // 가마에서 사방으로 흐르다 끝이 바깥으로 뻗치는 가닥들 (0 = 앞, PI = 뒤)
-  for (const [ring, count, th0, th1, w] of [[0, 13, 1.25, 2.02, 0.088], [1, 12, 0.80, 1.66, 0.092], [2, 9, 0.36, 1.22, 0.098]] as const) {
-    for (let i = 0; i < count; i++) {
-      const az = 0.95 + ((i + (ring % 2) * 0.5) / (count - 0.5)) * (Math.PI * 2 - 1.9);
-      const j = (r() - 0.5) * 0.18, e = th1 + (r() - 0.5) * 0.18, sw = 0.16 + r() * 0.12;
-      add([at(th0, az + j, 1.0), at(th0 + (e - th0) * 0.4, az + j + sw * 0.4, 1.12), at(th0 + (e - th0) * 0.78, az + j + sw * 0.8, 1.14), at(e, az + j + sw, 1.26 + r() * 0.1)], w * (0.9 + r() * 0.25));
-    }
-  }
-  // 앞머리: 왼쪽 가르마에서 오른쪽으로 쓸어 넘긴다
-  const part = 0.62;
-  for (const [az, th, w, k] of [[-1.05, 1.44, 0.078, 1.12], [-0.76, 1.32, 0.085, 1.14], [-0.44, 1.23, 0.09, 1.15], [-0.10, 1.17, 0.085, 1.14], [0.24, 1.16, 0.075, 1.13], [0.92, 1.28, 0.08, 1.13], [1.14, 1.46, 0.072, 1.12]]) {
-    const from = az > 0.6 ? part + 0.06 : part - 0.12;
-    add([at(0.42, from, 1.02), at(0.72, from + (az - from) * 0.45, 1.15), at(th * 0.86, from + (az - from) * 0.85, 1.17), at(th, az - 0.08, k)], w, 0.42);
-  }
-  // 정수리에서 삐친 머리
-  for (const [az, lean, len] of [[2.6, 0.5, 0.17], [3.5, 0.75, 0.15], [1.7, 0.55, 0.12]]) {
-    const o = at(0.18, az, 1.02);
-    add([o, [o[0] + Math.sin(az) * len * 0.3, o[1] + len * 0.55, o[2] + Math.cos(az) * len * 0.3], [o[0] + Math.sin(az) * len * (0.7 + lean), o[1] + len * 0.62, o[2] + Math.cos(az) * len * (0.7 + lean)]], 0.045, 0.6);
-  }
-  return bits;
-};
-
 const TORSO: [number, number][] = [[0.165, 0], [0.172, 0.08], [0.182, 0.2], [0.185, 0.31], [0.165, 0.41], [0.105, 0.475], [0.07, 0.50]];
 export const grow = (k: number, y0 = 0, y1 = 9) => TORSO.filter(([, y]) => y >= y0 && y <= y1).map(([r, y]) => [r + k, y] as [number, number]);
 export const Z = 0.80; // 몸통은 앞뒤로 납작하다
 
-const torsoBits = (shirt = linen): Bit[] => {
+const torsoBits = (shirt: THREE.Color, skin: THREE.Color): Bit[] => {
   const S: V3 = [1, 1, Z];
   const bits: Bit[] = [
     { g: turned(TORSO), c: (x, y) => shirt.clone().multiplyScalar(0.80 + 0.2 * THREE.MathUtils.smoothstep(y, 0, 0.35) - 0.05 * Math.abs(Math.sin(x * 60 + y * 25))), s: S },
@@ -236,7 +206,7 @@ const legBits = (s: number, cloth: THREE.Color, boot: THREE.Color): Bit[] => [
   { g: ball(20), c: tone(boot.clone().multiplyScalar(0.8), boot.clone().multiplyScalar(1.25), -0.46, -0.36), s: [0.088, 0.068, 0.135], p: [0, -0.425, 0.045] },
   { g: rbox(0.165, 0.035, 0.265, 0.016), c: '#2e1c12', p: [0, -0.482, 0.04] },
 ];
-const armBits = (s: number, shirt: THREE.Color, hand: THREE.Color): Bit[] => [
+const armBits = (s: number, shirt: THREE.Color, hand: THREE.Color, skin: THREE.Color): Bit[] => [
   { g: ball(18), c: shirt, s: [0.082, 0.088, 0.082] },
   { g: turned([[0.078, 0.0], [0.080, -0.07], [0.072, -0.135]], 0, Math.PI * 2, 18), c: tone(shirt.clone().multiplyScalar(0.8), shirt, -0.13, 0) },
   { g: new THREE.TorusGeometry(0.066, 0.021, seg(10, 4), seg(22)), c: shirt, p: [0, -0.135, 0], r: [Math.PI / 2, 0, 0] },
@@ -426,12 +396,13 @@ const createScarf = (color: THREE.ColorRepresentation, body: THREE.Object3D) => 
 
 const hollow = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.ColorRepresentation; keeper?: { hair: string[]; vest: string[] } } = {}) => {
-  const color = opts.color ?? '#f0614c', armor = opts.armor ?? 0, tall = !!opts.arms;
+  const face = opts.face ?? plainFace, tone1 = C(heroes.skins[face.skin]); // 피부색
+  const color = opts.color ?? heroes.scarves[face.scarf], armor = opts.armor ?? 0, tall = !!opts.arms;
   const gear = armorBits(armor), keeper = opts.keeper; // 로비 가게 주인: 등짐과 괭이 대신 망치, 머리와 조끼 색이 다르다
   // 스킨: 갑옷을 입은 모습에서는 옷·머리 색만 남고 모자와 등에 멘 것은 벗는다
   const fit = opts.outfit, full = armor ? undefined : fit, ownHoe = !armor && !keeper && !tall && (!fit || !!fit.hoe);
   const pants = C(fit?.trouser ?? trouser), shirt = C(fit?.shirt ?? linen);
-  const hairs = (keeper?.hair ?? fit?.hair)?.map((c) => C(c)) ?? [hairRoot, hairTip];
+  const hairs = hairColor(keeper?.hair ?? heroes.tints[face.tint]), hair = hairOf(face.hair, ...hairs);
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   body.scale.x = -1; // 연장과 무기는 오른손에 든다
@@ -456,7 +427,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   });
   const torso = group(body, 0, tall ? TALL.hip : 0.5, 0);
   if (tall) torso.scale.setScalar(TALL.torso);
-  put(torso, [{ g: ball(24), c: pants, s: [0.182, 0.13, 0.15], p: [0, 0.01, 0] }, ...torsoBits(shirt), ...(armor ? [] : full ? full.torso() : keeper ? vestBits(...keeper.vest) : [...vestBits(), ...packBits()]), ...gear.torso], cloth);
+  put(torso, [{ g: ball(24), c: pants, s: [0.182, 0.13, 0.15], p: [0, 0.01, 0] }, ...torsoBits(shirt, tone1), ...(armor ? [] : full ? full.torso() : keeper ? vestBits(...keeper.vest) : [...vestBits(), ...packBits()]), ...gear.torso], cloth);
   put(torso, gear.torsoMetal, metal);
   for (const at of gear.gems) { const g = new THREE.Mesh(ball(16), glow); g.scale.set(0.042, 0.042, 0.022); g.position.set(...at); torso.add(g); }
   // 목에 두른 스카프
@@ -468,16 +439,16 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   ], cloth);
   const arms = [-1, 1].map((s) => {
     const g = group(torso, s * 0.212, 0.405, 0);
-    put(g, [...armBits(s, shirt, C(fit?.hand ?? skin)), ...(full?.arm?.(s) ?? [])], cloth);
+    put(g, [...armBits(s, shirt, C(fit?.hand ?? tone1), tone1), ...(full?.arm?.(s) ?? [])], cloth);
     put(g, gear.arm(s), armor >= 2 ? metal : cloth);
     return g;
   });
   const head = group(torso, 0, 0.545, 0);
   if (tall) head.scale.setScalar(TALL.head);
-  put(head, headBits(), skinMat);
+  put(head, headBits(tone1), skinMat);
   if (tall) put(head, maskBits(C(color)), cloth);
   if (tall && !armor) put(torso, rigBits(), cloth);
-  put(head, hairBits(...hairs).filter((_, i) => (armor === 2 ? i > 0 && i < 14 : !full || (i > 0 && i < 14) || (full.bangs !== false && i > 34 && i < 42))), hairMat); // 모자 안에 들어가는 머리는 뺀다
+  put(head, [...hair.low, ...(armor === 2 || full?.bangs === false ? [] : hair.bangs), ...(armor === 2 || full ? [] : hair.top)], hairMat); // 모자 안에 들어가는 머리는 뺀다
   if (full) put(head, full.hat(), cloth);
   put(head, gear.head, cloth);
   put(head, gear.headMetal, metal);
@@ -485,7 +456,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     const g = group(head, s * 0.118, 0.272, 0.272);
     g.rotation.y = s * 0.36;
     g.rotation.x = -0.03;
-    put(g, eyeBits(s), eyeMat);
+    put(g, eyeBits(s, heroes.eyes[face.eye], face.girl), eyeMat);
     return g;
   });
   // 활짝 웃을 때는 눈이 둥근 ^ 모양이 된다
@@ -498,7 +469,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   });
   const brows = [-1, 1].map((s) => {
     const g = group(head, s * 0.118, 0.375, 0.283);
-    put(g, [{ g: strand([[-0.045, -s * 0.004 - 0.004, -0.008], [0, 0.008, 0.004], [0.045, s * 0.004 - 0.004, -0.008]], 0.013, 0.7, 0.3), c: hairs[0] }], cloth);
+    put(g, [{ g: strand([[-0.045, -s * 0.004 - 0.004, -0.008], [0, 0.008, 0.004], [0.045, s * 0.004 - 0.004, -0.008]], face.girl ? 0.0085 : 0.013, 0.7, 0.3), c: hairs[0] }], cloth);
     return g;
   });
   const smile = put(head, [{ g: strand([[-0.046, 0.180, 0.278], [-0.02, 0.163, 0.289], [0.02, 0.163, 0.289], [0.046, 0.180, 0.278]], 0.0085, 0.9, 0.35), c: '#8e3a2c' }], cloth)!;
@@ -551,7 +522,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   const muzzle = (slot: number, out: THREE.Vector3) => guns[slot].root.localToWorld(out.set(...guns[slot].marks.muzzle));
   // 등에 멘 괭이. 갈아엎을 때는 손으로 옮긴다
   const hoeBack = solid(join(hoeBits()), cloth), hoeHand = solid(join(keeper ? hammerBits() : hoeBits()), cloth);
-  hoeBack.position.set(0.045, 0.33, -0.345);
+  hoeBack.position.set(0.045, 0.33, face.hair === 5 ? -0.44 : -0.345); // 긴 머리 바깥으로
   hoeBack.rotation.set(0.05, 0, -0.62);
   hoeBack.visible = ownHoe;
   hoeHand.position.set(0.0, -0.33, 0.30);

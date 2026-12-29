@@ -1,5 +1,5 @@
 // 창에 쓰는 물건 그림: 게임 속 작물·물고기·갑옷·도구를 투명한 바탕에 찍는다. 다른 창에서 `npx vite --port 4190`을 켜 두고
-// node tools/item-pictures.mjs  → client/public/items/<이름>.webp
+// node tools/item-pictures.mjs [이름의 앞부분]  → client/public/items/<이름>.webp
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 const out = 'client/public/items', S = 144;
@@ -8,7 +8,7 @@ const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 100,
 p.on('pageerror', (e) => console.log(e.message));
 await p.goto('http://localhost:4190/?q=high');
 await p.waitForFunction(() => window.game?.ready(), null, { timeout: 90000 });
-const list = await p.evaluate(async ([S, root]) => {
+const list = await p.evaluate(async ([S, root, only]) => {
   const g = window.game, r = g.renderer, V = g.camera.position.constructor;
   const [models, ch, mach, crops, fish] = await Promise.all(['/src/look/models.ts', '/src/look/character.ts', '/src/look/machines.ts', root + '/data/crops.json', root + '/data/fish.json'].map((u) => import(u)));
   r.setAnimationLoop(null);
@@ -27,7 +27,8 @@ const list = await p.evaluate(async ([S, root]) => {
   };
   const grab = (color) => { r.setClearColor(color, 1); r.render(scene, cam); const c = Object.assign(document.createElement('canvas'), { width: S, height: S }).getContext('2d'); c.imageSmoothingQuality = 'high'; c.filter = 'saturate(1.25)'; c.drawImage(r.domElement, 0, 0, S, S); return c.getImageData(0, 0, S, S); };
   const pics = [];
-  const shoot = (id, dir, fill, frame) => { // 검은 바탕과 흰 바탕의 차이로 투명한 곳을 구한다
+  const shoot = (id, dir, fill, frame) => {
+    if (!id.startsWith(only)) return; // 검은 바탕과 흰 바탕의 차이로 투명한 곳을 구한다
     const [lo, hi] = frame ?? box(scene), mid = lo.clone().add(hi).multiplyScalar(0.5);
     const q = new V(...dir).normalize(), up = new V(0, 1, 0), side = up.clone().cross(q).normalize(), top = q.clone().cross(side);
     let w = 0;
@@ -62,8 +63,16 @@ const list = await p.evaluate(async ([S, root]) => {
     shoot(`armor${armor}`, [0, 0.12, 1], 1, [new V(-0.62, 0.62, -0.4), new V(0.62, 1.95, 0.4)]);
     for (const o of [...scene.children]) if (!before.includes(o)) scene.remove(o);
   }
+  // 머리 모양 8가지: 머리만. 얼굴 색은 기본, 묶은 머리가 보이게 조금 옆에서
+  for (let hair = 0; hair < 8; hair++) {
+    const before = [...scene.children], me = ch.createPlayer(scene, { face: { girl: hair > 3, hair, tint: 0, skin: 1, eye: 0, scarf: 0 } });
+    me.root.rotation.y = hair > 4 ? 0.95 : 0.5;
+    for (let k = 0, t = 3; k < 80; k++) me.animate(0.02, (t += 0.02), 0, false);
+    shoot(`hair${hair}`, [0, 0.08, 1], 1, [new V(-0.52, 0.93, -0.4), new V(0.52, 1.97, 0.4)]);
+    for (const o of [...scene.children]) if (!before.includes(o)) scene.remove(o);
+  }
   return pics;
-}, [S, `/@fs${process.cwd()}`]).catch((e) => (console.log(e.message), []));
+}, [S, `/@fs${process.cwd()}`, process.argv[2] ?? '']).catch((e) => (console.log(e.message), []));
 for (const [id, webp] of list) writeFileSync(`${out}/${id}.webp`, Buffer.from(webp, 'base64'));
 console.log(list.length);
 await b.close();

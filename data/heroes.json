@@ -1,0 +1,12 @@
+{
+  "price": 100000,
+  "grow": 3,
+  "nameMax": 8,
+  "hairs": ["wild", "neat", "buzz", "curl", "bob", "long", "pony", "twin"],
+  "tints": [["#4a2a1a", "#b9743a"], ["#17141a", "#46404e"], ["#2b1a12", "#6f452b"], ["#a06c2a", "#f5d27c"], ["#6b2413", "#dd6a35"], ["#737a8a", "#e4e8ef"], ["#a3446c", "#f9a9c6"], ["#23406e", "#74abdf"]],
+  "skins": ["#fbd9bd", "#f2b184", "#e09a68", "#c27c4e", "#945a3b", "#754932"],
+  "eyes": [["#1c5f66", "#48b8ac"], ["#3b2112", "#9a5f33"], ["#14151a", "#50545f"], ["#1f3f7a", "#5ea2ec"], ["#22552c", "#6fbf5c"], ["#43256e", "#a77be6"]],
+  "scarves": ["#f0614c", "#f2b52c", "#4fbf6a", "#39c5c8", "#4f8fe0", "#a46be0", "#ef7fb0", "#f3ecdc"],
+  "face": { "girl": false, "hair": 0, "tint": 0, "skin": 1, "eye": 0, "scarf": 0 },
+  "view": { "near": 3.1, "full": 4.6, "look": 1.28, "lookFull": 0.98, "side": 0.5, "speed": 3 }
+}

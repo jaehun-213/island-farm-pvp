@@ -1,4 +1,5 @@
 import { perk, type SkinId } from './skins';
+import type { Hero } from './heroes';
 import crops from '../data/crops.json';
 import farm from '../data/farm.json';
 import { type LandId, expandCost, fieldOf, isReady, land, landIds } from './lands';
@@ -22,6 +23,7 @@ export type Farm = {
   tower: number; // 등대를 쌓은 층(shared/tower.ts)
   orders: { slot: number; done: string[] }; // 이번 시간에 건넨 주문(shared/orders.ts)
   skins: SkinId[]; skin: SkinId | null; // 가진 스킨, 입은 스킨(shared/skins.ts)
+  heroes: Hero[]; hero: number; // 만든 캐릭터들, 지금 쓰는 캐릭터(shared/heroes.ts)
 };
 
 export const newFarm = (now: number): Farm => ({
@@ -43,6 +45,8 @@ export const newFarm = (now: number): Farm => ({
   orders: { slot: 0, done: [] },
   skins: [],
   skin: null,
+  heroes: [],
+  hero: 0,
   fields: {},
   equip: {},
   pvp: newRecord(),
