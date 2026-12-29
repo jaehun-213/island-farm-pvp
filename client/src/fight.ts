@@ -275,7 +275,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
   // 무기를 다루는 모습(1인칭 손과 3인칭 몸이 같이 쓴다)
   const slashed = new Map<string, number>(); // 칼을 휘두른 시각
   const duel = (f: Fighter): Duel => {
-    const g = armOf(f).gun, cut = (w.time - (slashed.get(f.id) ?? -9)) / W.knife.cooldown;
+    const g = armOf(f).gun, cut = (w.time - (slashed.get(f.id) ?? -9)) / armOf(f).cooldown;
     return { slot: f.slot, ads: f.ads, reload: g && f.reload > 0 ? 1 - f.reload / g.reload : -1, swap: f.swap / armOf(f).swap, shot: f.rest, swing: !g && cut < 1 ? cut : -1, pitch: f.aim };
   };
   // 맞은 몸: 때린 쪽 반대로 휘청였다가 찌그러짐과 함께 돌아온다(겉모습만)

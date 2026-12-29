@@ -288,8 +288,8 @@ test('봇은 등 뒤에서 걸어오는 상대를 모르고, 앞에 있거나 �
   expect(notices(8)).toBe(true);
   expect(notices(-8)).toBe(false);
   expect(notices(-8, (_, foe) => (foe.rest = 0))).toBe(true);
-  // 뛰는 발소리는 4m까지 들린다. 그림자 걸음을 붙인 칼을 들면 더 가까이 간다
-  const run = (hush: string[]) => (_: Fighter, foe: Fighter) => Object.assign(foe, { vz: 4, slot: 1, arms: [foe.arms[0], armOfTier('knife', 1, hush)] });
-  expect([notices(-5, run([])), notices(-3, run([])), notices(-3, run(['hush:3'])), notices(-3)]).toEqual([false, true, false, false]);
+  // 뛰는 발소리는 4m까지 들린다. 발소리를 줄이는 능력을 배우면 더 가까이 간다
+  const run = (hush: number) => (_: Fighter, foe: Fighter) => Object.assign(foe, { vz: 4, slot: 1, arms: [foe.arms[0], armOfTier('knife', 1, [], { hush })] });
+  expect([notices(-5, run(0)), notices(-3, run(0)), notices(-3, run(0.3)), notices(-3)]).toEqual([false, true, false, false]);
   expect(notices(-8, (bot) => (bot.hp -= 20))).toBe(true);
 });

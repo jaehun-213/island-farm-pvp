@@ -5,7 +5,7 @@ import { cropsOf, type LandId } from './lands';
 
 // 인챈트: 장비 칸에 붙이는 효과. 칸에는 "효과:단계"로 적어 두고, 능력치는 저장하지 않고 입을 때마다 다시 셈한다(떼면 정확히 원래대로)
 export type EnchantId = keyof typeof E.list;
-type Enchant = { on: 'gun' | 'knife' | 'top' | 'pants'; by: number[]; power?: boolean }; // power: 능력치 인챈트(한 장비에 하나만)
+type Enchant = { on: 'gun' | 'knife' | 'top' | 'pants' | 'armor'; by: number[]; power?: boolean }; // power: 능력치 인챈트(한 장비에 하나만)
 export const enchantOf = (id: EnchantId) => E.list[id] as Enchant;
 export const mark = (id: EnchantId, level: number) => `${id}:${level}`;
 export const readSlot = (s: string | null): { id: EnchantId; level: number } | null => {
@@ -13,7 +13,10 @@ export const readSlot = (s: string | null): { id: EnchantId; level: number } | n
   return id in E.list && E.list[id as EnchantId].by[+level - 1] !== undefined ? { id: id as EnchantId, level: +level } : null;
 };
 // 그 장비에 붙일 수 있는 효과, 등급만큼 열린 칸 수, 붙어 있는 효과의 크기(없으면 0)
-export const enchantsFor = (kind: Item['kind']) => (Object.keys(E.list) as EnchantId[]).filter((id) => enchantOf(id).on === (kind === 'top' || kind === 'pants' || kind === 'knife' ? kind : 'gun'));
+export const enchantsFor = (kind: Item['kind']) => {
+  const fits = kind === 'top' || kind === 'pants' ? [kind, 'armor'] : [kind === 'knife' ? kind : 'gun'];
+  return (Object.keys(E.list) as EnchantId[]).filter((id) => fits.includes(enchantOf(id).on));
+};
 export const openSlots = (it: Item) => Math.min(it.tier, it.slots.length);
 export const bonus = (slots: Item['slots'], id: EnchantId) => slots.reduce((n, s) => { const e = readSlot(s); return e?.id === id ? n + enchantOf(id).by[e.level - 1] : n; }, 0);
 

@@ -1,11 +1,12 @@
 import data from '../data/heroes.json';
 import type { Farm } from './farm';
 import { worn } from './items';
+import type { SkillId } from './skills';
 import type { SkinId } from './skins';
 
 // 캐릭터: 한 사람이 여럿 만들어 바꿔 가며 쓴다. 이름·모습·입은 장비와 스킨은 캐릭터마다 따로, 돈·땅·가진 물건은 함께 쓴다
 export type Face = { girl: boolean; hair: number; tint: number; skin: number; eye: number; scarf: number }; // 숫자는 data/heroes.json 목록의 몇 번째인지
-export type Hero = { name: string; face: Face; equip: Farm['equip']; skin: SkinId | null }; // equip·skin은 쉬는 동안만 여기에 둔다. 쓰는 캐릭터의 것은 farm.equip·farm.skin이다
+export type Hero = { name: string; face: Face; equip: Farm['equip']; skin: SkinId | null; skills?: SkillId[] }; // skills: 배운 능력(배운 차례대로). equip·skin은 쉬는 동안만 여기에 둔다. 쓰는 캐릭터의 것은 farm.equip·farm.skin이다
 
 export const plainFace: Face = data.face;
 export const faceOf = (f: Farm) => f.heroes[f.hero]?.face ?? plainFace;

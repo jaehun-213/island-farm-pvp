@@ -112,7 +112,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await shop.locator('.detail').getByRole('button', { name: '인챈트', exact: true }).tap();
     await reachable();
     // 갖가지 효과를 하나씩 끝까지: 네 장비의 모든 효과를 고르고 세 단계로 올린 뒤 뗀다
-    for (const [i, name, n] of [[0, '돌격소총 3등급', 8], [1, '칼 1등급', 3], [2, '갑옷 상의 3등급', 4], [3, '갑옷 하의 3등급', 2]] as const) {
+    for (const [i, name, n] of [[0, '돌격소총 3등급', 6], [1, '칼 1등급', 3], [2, '갑옷 상의 3등급', 3], [3, '갑옷 하의 3등급', 3]] as const) {
       await mine.getByRole('button', { name: `${name} 1번째 칸` }).tap();
       await expect(side.locator('.row')).toHaveCount(n);
       for (let k = 0; k < n; k++) {
