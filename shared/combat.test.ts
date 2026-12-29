@@ -3,7 +3,7 @@ import items from '../data/items.json';
 import W from '../data/weapons.json';
 import C from '../data/combat.json';
 import { aimTo, chestAt, falloff, gunOf, headAt, idle, kickOf, newFighter, revive, sees, stepWorld, toWall, type Event, type Fighter, type GunKind, type World } from './combat';
-import { armOfTier, damage, type Arm } from './items';
+import { armOfTier, damage, fullDefense, type Arm } from './items';
 import { botThink, newBrain, type Brain, type Skill } from './bot';
 import { arenaLayout, rand } from './place';
 import { gear, winRate, world, type Kind } from './duel';
@@ -30,7 +30,7 @@ const shots = (e: Event[]) => e.filter((x) => x.type === 'shoot').length;
 
 // 탄퍼짐 없이 다 맞힐 때 쓰러뜨리는 시간
 const ttk = (kind: GunKind, d: number, head: boolean, tier = 1) => {
-  const g = gunOf(kind)!, one = Math.round(damage(g.damage * falloff(g, d) * (head ? g.head : 1), items.tiers[tier - 1].attack, items.tiers[tier - 1].defense) * (g.pellets ?? 1));
+  const g = gunOf(kind)!, one = Math.round(damage(g.damage * falloff(g, d) * (head ? g.head : 1), items.tiers[tier - 1].attack, fullDefense(tier)) * (g.pellets ?? 1));
   return { shots: Math.ceil(items.hp / one), sec: (Math.ceil(items.hp / one) - 1) / g.rate };
 };
 test('총마다 잘 맞는 거리에서 몸통만 맞히면 0.6~1.6초, 머리를 맞히면 더 빨리 쓰러뜨린다. 저격총은 머리 한 발이다', () => {

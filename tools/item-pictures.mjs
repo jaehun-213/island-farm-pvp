@@ -6,7 +6,7 @@ const out = 'client/public/items', S = 144;
 mkdirSync(out, { recursive: true });
 const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 100, height: 100 } });
 p.on('pageerror', (e) => console.log(e.message));
-await p.goto('http://localhost:4190/?q=high');
+await p.goto(`http://localhost:${process.env.PORT ?? 4190}/?q=high`);
 await p.waitForFunction(() => window.game?.ready(), null, { timeout: 90000 });
 const list = await p.evaluate(async ([S, root, only]) => {
   const g = window.game, r = g.renderer, V = g.camera.position.constructor;
@@ -56,11 +56,12 @@ const list = await p.evaluate(async ([S, root, only]) => {
   tower.root.traverse((o) => o.geometry?.type === 'CylinderGeometry' && o.geometry.parameters.height > 20 && beams.push(o)); // 등불 빛줄기는 빼고
   beams.forEach((o) => o.removeFromParent());
   one('tower', tower.root, [0.5, 0.3, 1], 0.95);
-  for (const armor of [1, 2, 3]) {
-    const before = [...scene.children], me = ch.createPlayer(scene, { armor });
+  for (const tier of [1, 2, 3]) for (const part of ['top', 'pants']) {
+    const before = [...scene.children], me = ch.createPlayer(scene, { [part]: tier });
     me.root.rotation.y = 0.45;
+    if (part === 'pants') for (const o of [...scene.children]) if (!before.includes(o) && o !== me.root) scene.remove(o); // 스카프 끝만 덩그러니 나오지 않게
     for (let k = 0, t = 3; k < 80; k++) me.animate(0.02, (t += 0.02), 0, false);
-    shoot(`armor${armor}`, [0, 0.12, 1], 1, [new V(-0.62, 0.62, -0.4), new V(0.62, 1.95, 0.4)]);
+    shoot(part + tier, [0, 0.12, 1], 1, part === 'top' ? [new V(-0.62, 0.62, -0.4), new V(0.62, 1.95, 0.4)] : [new V(-0.36, -0.03, -0.3), new V(0.36, 0.69, 0.3)]);
     for (const o of [...scene.children]) if (!before.includes(o)) scene.remove(o);
   }
   // 머리 모양 8가지: 머리만. 얼굴 색은 기본, 묶은 머리가 보이게 조금 옆에서

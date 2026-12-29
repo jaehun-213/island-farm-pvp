@@ -5,7 +5,7 @@ const start = async (page: Page) => {
   await page.addInitScript(() => {
     if (localStorage.getItem('island-farm')) return;
     const gear = (id: string, kind: string) => ({ id, kind, tier: 1, slots: [null, null, null] });
-    const farm = { money: 500, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array(9).fill(null), bank: 0, items: [gear('m', 'rifle'), gear('s', 'pistol'), gear('a', 'armor')], equip: { main: 'm', sub: 's', armor: 'a' } };
+    const farm = { money: 500, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array(9).fill(null), bank: 0, items: [gear('m', 'rifle'), gear('s', 'pistol'), gear('a', 'top'), gear('p', 'pants')], equip: { main: 'm', sub: 's', top: 'a', pants: 'p' } };
     localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm }));
   });
   await page.goto('/?q=min');
@@ -218,7 +218,7 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
     const g = (window as any).game, d = g.fight.drops().find((d: any) => d.id.startsWith('me'));
     return { equip: g.farm.equip, goods: g.farm.inventory, items: d.loot.items.length, x: d.x, z: d.z };
   });
-  expect(at).toMatchObject({ equip: {}, goods: {}, items: 3 });
+  expect(at).toMatchObject({ equip: {}, goods: {}, items: 4 });
   await page.evaluate(() => {
     const g = (window as any).game;
     g.fight.w.time += 10;
@@ -256,7 +256,7 @@ test('노멀: 쓰러지면 입은 장비와 가방을 그 자리에 떨어뜨리
   await expect.poll(() => page.evaluate(() => {
     const f = (window as any).game.farm;
     return [Object.keys(f.equip).sort(), f.inventory.wheat];
-  })).toEqual([['armor', 'main', 'sub'], 2]);
+  })).toEqual([['main', 'pants', 'sub', 'top'], 2]);
 });
 
 test('PvP: 화면 밖에서 맞으면 맞은 쪽을 붉게 가리킨다', async ({ page }) => {

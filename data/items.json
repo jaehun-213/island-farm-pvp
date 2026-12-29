@@ -4,10 +4,11 @@
   "sellRate": 0.5,
   "foundRate": 0.05,
   "defenseHalf": 100,
+  "pieces": { "top": 0.6, "pants": 0.4 },
   "free": 88,
   "tiers": [
-    { "price": 1000, "attack": 100, "defense": 25 },
-    { "price": 8000, "attack": 106, "defense": 33 },
-    { "price": 40000, "attack": 117, "defense": 46 }
+    { "price": 1000, "attack": 100, "defense": { "top": 15, "pants": 10 } },
+    { "price": 8000, "attack": 106, "defense": { "top": 20, "pants": 13 } },
+    { "price": 40000, "attack": 117, "defense": { "top": 28, "pants": 18 } }
   ]
 }

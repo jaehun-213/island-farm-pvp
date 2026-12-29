@@ -6,7 +6,7 @@ import { canEnter, dropOnDeath, pickUp, receive, mergeLoot } from './drop';
 const rich = () => {
   const f = newFarm(0);
   f.money = 100_000;
-  for (const k of ['rifle', 'armor', 'sniper'] as const) buyItem(f, k, 2);
+  for (const k of ['rifle', 'top', 'sniper'] as const) buyItem(f, k, 2);
   equipItem(f, f.items[0].id);
   equipItem(f, f.items[1].id);
   f.inventory = { wheat: 3, goldfish: 1 };
@@ -31,20 +31,20 @@ test('이지는 잃는 것 없음, 노멀은 입은 장비와 가방, 하드는 
   const f = rich();
   expect(dropOnDeath(f, 'easy', { x: 0, z: 0 }, 0, 'd')).toBeNull();
   const n = dropOnDeath(f, 'normal', { x: 0, z: 0 }, 0, 'd')!;
-  expect(n.loot.items.map((i) => i.kind).sort()).toEqual(['armor', 'rifle']);
-  expect([n.loot.money, f.money, f.items.length, f.inventory]).toEqual([0, 76_000, 1, {}]);
+  expect(n.loot.items.map((i) => i.kind).sort()).toEqual(['rifle', 'top']);
+  expect([n.loot.money, f.money, f.items.length, f.inventory]).toEqual([0, 79_200, 1, {}]);
   expect(stats(f).arms[0].tier).toBe(0);
   // 되찾으러 가다 빈손으로 또 쓰러져도 빈 짐이 먼저 떨어뜨린 짐을 가리지 않는다. 다 팔아 0개인 것도 짐이 아니다
   f.inventory = { wheat: 0 };
   expect(dropOnDeath(f, 'normal', { x: 0, z: 0 }, 1, 'd2')).toBeNull();
   const h = rich(), hd = dropOnDeath(h, 'hard', { x: 0, z: 0 }, 0, 'd')!;
-  expect([hd.loot.money, h.money, h.bank]).toEqual([76_000, 0, 5000]);
+  expect([hd.loot.money, h.money, h.bank]).toEqual([79_200, 0, 5000]);
 });
 
 test('결투 중에 꺼내 쓴 무기는 다시 넣어도 쓰러지면 떨어뜨리고, 꺼내지 않은 것은 남는다', () => {
   const f = rich(), used = buyItem(f, 'sniper', 1)!, kept = buyItem(f, 'smg', 1)!;
   const d = dropOnDeath(f, 'normal', { x: 0, z: 0 }, 0, 'd', new Set([used.id]))!;
-  expect(d.loot.items.map((i) => i.kind).sort()).toEqual(['armor', 'rifle', 'sniper']);
+  expect(d.loot.items.map((i) => i.kind).sort()).toEqual(['rifle', 'sniper', 'top']);
   expect(f.items.map((i) => i.id)).toContain(kept.id);
 });
 

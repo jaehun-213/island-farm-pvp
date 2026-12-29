@@ -9,7 +9,7 @@ import ko from '../../lang/ko.json';
 import { type End, type Event, type Fighter, type GunKind, type Pack, type World, armOf, eyeOf, magOf, newFighter, revive, sees, stepWorld } from '../../shared/combat';
 import { type Brain, botThink, newBrain } from '../../shared/bot';
 import { type Record, botCount, deathWait } from '../../shared/pvp';
-import { type Arm, type Body, armOfTier, tierOf } from '../../shared/items';
+import { type Arm, type Body, armOfTier, fullDefense } from '../../shared/items';
 import { type Drop, alive, pickUp } from '../../shared/drop';
 import look_ from '../../data/look.json';
 import { std, withDetail } from './look/lite';
@@ -106,7 +106,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
   const pickOne = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
   const gearOf = (tier: number) => ({
     arms: [armOfTier((tier ? pickOne(W.main) : W.free[0]) as Arm['kind'], tier), armOfTier((tier ? pickOne(W.sub) : W.free[1]) as Arm['kind'], tier)],
-    defense: tier ? tierOf(tier).defense : 0, armor: tier,
+    defense: fullDefense(tier), armor: tier,
   });
   const far = (from: Fighter) => {
     const foes = w.fighters.filter((f) => f.alive && f !== from);
@@ -118,7 +118,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     const name = P.bots.names.filter((x) => !taken.has(x))[Math.floor(Math.random() * (P.bots.names.length - taken.size))];
     const color = P.bots.colors[k % P.bots.colors.length];
     const f = newFighter(`bot${k}`, name, gearOf(tier), spawns[(k * 2 + 1) % spawns.length], w.time, true, color);
-    const look = withDetail(look_.botDetail, () => createPlayer(scene, { color, armor: tier as Armor, arms: f.arms, face: botFace(k) }));
+    const look = withDetail(look_.botDetail, () => createPlayer(scene, { color, top: tier as Armor, pants: tier as Armor, arms: f.arms, face: botFace(k) }));
     const tag = document.createElement('div');
     tag.className = 'tag';
     tag.hidden = true; // 일지가 먼저 펼쳐지면 자리를 잡기 전이라 구석에 보인다
@@ -174,7 +174,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     if (mode && !warmed) warmUp();
   };
   // 최대 체력이 바뀌면 그만큼만 더하고 뺀다(갈아입기로 체력을 채우지 못한다)
-  const setGear = (g: { arms: Arm[]; defense: number; armor: number; body: Body }) =>
+  const setGear = (g: { arms: Arm[]; defense: number; body: Body }) =>
     Object.assign(me, { ...g, hp: me.alive ? Math.max(1, me.hp + g.body.hp - me.body.hp) : me.hp, ammo: g.arms.map(magOf), reload: 0 });
 
   const float = (text: string, at: THREE.Vector3, cls: string, to?: string, sum = 0) => {

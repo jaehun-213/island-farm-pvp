@@ -2,9 +2,10 @@ import { expect, test } from 'vitest';
 import crops from '../data/crops.json';
 import items from '../data/items.json';
 import pvp from '../data/pvp.json';
-import { newFarm, type Item } from './farm';
-import { buyItem, damage, equipItem, renew, sellItem, stats, unequip } from './items';
+import { newFarm, type Farm, type Item } from './farm';
+import { buyItem, damage, equipItem, fullDefense, priceOf, renew, sellItem, stats, unequip } from './items';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from './bank';
+import { plainFace } from './heroes';
 import { dropOnDeath, receive } from './drop';
 
 test('장비 가격 1,000 / 8,000 / 40,000원, 추가 효과 칸 3개는 비어 있다', () => {
@@ -12,23 +13,24 @@ test('장비 가격 1,000 / 8,000 / 40,000원, 추가 효과 칸 3개는 비어 
   f.money = 49000;
   expect(buyItem(f, 'rifle', 1)).toMatchObject({ kind: 'rifle', tier: 1, slots: [null, null, null] });
   buyItem(f, 'sniper', 2);
-  buyItem(f, 'armor', 3);
+  buyItem(f, 'top', 3);
+  buyItem(f, 'pants', 3);
   expect(f.money).toBe(0);
   expect(buyItem(f, 'rifle', 1)).toBeNull(); // 돈이 모자라면 못 산다
-  expect(new Set(f.items.map((i) => i.id)).size).toBe(3);
+  expect(new Set(f.items.map((i) => i.id)).size).toBe(4);
 });
 
 test('입고 벗으면 능력치가 정확히 원래대로', () => {
   const f = newFarm(0);
   f.money = 99999;
   const bare = stats(f);
-  const s = buyItem(f, 'rifle', 2)!, a = buyItem(f, 'armor', 1)!, b = buyItem(f, 'sniper', 3)!;
+  const s = buyItem(f, 'rifle', 2)!, a = buyItem(f, 'top', 1)!, c = buyItem(f, 'pants', 1)!, b = buyItem(f, 'sniper', 3)!;
   const k = buyItem(Object.assign(f, { money: 1000 }), 'knife', 1)!;
-  for (const i of [s, a, k]) equipItem(f, i.id);
+  for (const i of [s, a, c, k]) equipItem(f, i.id);
   expect(stats(f)).toMatchObject({ arms: [{ kind: 'rifle', tier: 2, attack: 106 }, { kind: 'knife', tier: 1, attack: 100 }], defense: 25 });
   equipItem(f, b.id); // 주무기는 하나만
   expect(stats(f).arms[0]).toMatchObject({ kind: 'sniper', attack: 117 });
-  for (const x of ['main', 'sub', 'armor'] as const) unequip(f, x);
+  for (const x of ['main', 'sub', 'top', 'pants'] as const) unequip(f, x);
   expect(stats(f)).toEqual(bare);
   expect(bare.arms.map((x) => [x.kind, x.tier])).toEqual([['pistol', 0], ['knife', 0]]); // 빈손이어도 낡은 권총과 주머니칼은 있다
 });
@@ -39,13 +41,27 @@ test('활과 검이 있던 저장은 돌격소총과 칼로 바뀌고, 입던 �
   f.storage.items = [old('i3', 'sword', 2)];
   f.equip = { weapon: 'i1', armor: 'i2' } as typeof f.equip;
   renew(renew(f));
-  expect(f.equip).toEqual({ main: 'i1', armor: 'i2' });
+  expect(f.equip).toEqual({ main: 'i1', top: 'i2', pants: 'i4' });
   expect([f.items[0], f.storage.items[0]]).toMatchObject([{ kind: 'rifle', tier: 3 }, { kind: 'knife', tier: 2 }]);
+});
+
+test('갑옷이 한 벌이던 저장은 같은 등급의 상의·하의로 나뉘고, 방어력·값·인챈트가 그대로다(쉬는 캐릭터와 보관함도)', () => {
+  const f = newFarm(0), old = (id: string, tier: 1 | 2 | 3, slots: (string | null)[]) => ({ id, kind: 'armor', tier, slots }) as unknown as Item, face = plainFace;
+  f.items = [old('i1', 3, ['tough:3', 'nimble:2', 'sea:1'])];
+  f.storage.items = [Object.assign(old('i2', 2, ['aid:1', null, null]), { found: true })];
+  f.heroes = [{ name: '가', face, equip: {}, skin: null }, { name: '나', face, equip: { armor: 'i1' } as Farm['equip'], skin: null }];
+  f.equip = { armor: 'i1' } as Farm['equip'];
+  renew(renew(f));
+  expect(f.items).toEqual([{ id: 'i1', kind: 'top', tier: 3, slots: ['tough:3', null, null] }, { id: 'i3', kind: 'pants', tier: 3, slots: ['nimble:2', 'sea:1', null] }]);
+  expect(f.storage.items).toMatchObject([{ id: 'i2', kind: 'top', tier: 2, found: true, slots: ['aid:1', null, null] }, { id: 'i4', kind: 'pants', tier: 2, found: true, slots: [null, null, null] }]);
+  expect([f.equip, f.heroes[1].equip]).toEqual([{ top: 'i1', pants: 'i3' }, { top: 'i1', pants: 'i3' }]);
+  expect(stats(f)).toMatchObject({ defense: 46, top: 3, pants: 3 });
+  expect(([1, 2, 3] as const).map((t) => [fullDefense(t), priceOf(t, 'top') + priceOf(t, 'pants')])).toEqual([[25, 1000], [33, 8000], [46, 40000]]);
 });
 
 test('장비 차이: 3등급이 1등급을 때려도 맨몸 대결의 1.5배를 넘게 유리하지 않다', () => {
   const [lo, hi] = [items.tiers[0], items.tiers[2]];
-  const edge = damage(20, hi.attack, lo.defense) / damage(20, lo.attack, hi.defense);
+  const edge = damage(20, hi.attack, fullDefense(1)) / damage(20, lo.attack, fullDefense(3));
   expect(edge).toBeGreaterThan(1.2);
   expect(edge).toBeLessThan(1.5);
 });
@@ -75,11 +91,11 @@ test('은행: 맡기고 찾아도 소지금+은행 합계는 늘 같고, 있는 
 test('입지 않은 장비만 산 값의 절반에 판다', () => {
   const f = newFarm(0);
   f.money = 9000;
-  const s = buyItem(f, 'rifle', 2)!, a = buyItem(f, 'armor', 1)!;
+  const s = buyItem(f, 'rifle', 2)!, a = buyItem(f, 'top', 1)!;
   equipItem(f, a.id);
   expect(sellItem(f, a.id)).toBe(0); // 입은 것은 못 판다
   expect(sellItem(f, s.id)).toBe(8000 * items.sellRate);
-  expect(f.money).toBe(4000);
+  expect(f.money).toBe(4400);
   expect(f.items.map((i) => i.id)).toEqual([a.id]);
 });
 
@@ -103,7 +119,7 @@ test('봇에게서 주운 장비는 훨씬 싸게 팔리고, 보관함·떨어�
 test('보관함: 맡기고 찾아도 장비·작물 개수는 그대로, 입은 것은 못 맡기고, 노멀에서 쓰러져도 보관함은 안전', () => {
   const f = newFarm(0);
   f.money = 2000;
-  const s = buyItem(f, 'rifle', 1)!, a = buyItem(f, 'armor', 1)!;
+  const s = buyItem(f, 'rifle', 1)!, a = buyItem(f, 'top', 1)!;
   equipItem(f, a.id);
   f.inventory = { wheat: 5, goldfish: 1 };
   expect(storeItem(f, a.id)).toBe(false);

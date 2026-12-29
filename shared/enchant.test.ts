@@ -9,7 +9,7 @@ import { dropOnDeath, pickUp, receive } from './drop';
 import { gear, world } from './duel';
 import { bonus, costOf, enchant, enchantOf, enchantsFor, openSlots, readSlot, refusal, strip, type EnchantId } from './enchant';
 import { newFarm, type Item } from './farm';
-import { armOfTier, bodyOf, buyItem, damage, equipItem, sellItem, sellPriceOf, stats, unequip } from './items';
+import { armOfTier, bodyOf, buyItem, damage, equipItem, sellItem, sellPriceOf, slotOf, stats, unequip } from './items';
 import { sellAll } from './shop';
 import { perk } from './skins';
 
@@ -30,7 +30,7 @@ test('기술 11종·능력치 6종이 세 단계씩 있고, 단계가 오를수�
     expect(ko.enchants[id][1]).toContain('#');
   }
   expect(enchantsFor('sniper')).toEqual(enchantsFor('pistol'));
-  expect([enchantsFor('rifle').length, enchantsFor('knife').length, enchantsFor('armor').length]).toEqual([8, 3, 6]);
+  expect([enchantsFor('rifle').length, enchantsFor('knife').length, enchantsFor('top').length, enchantsFor('pants').length]).toEqual([8, 3, 4, 2]);
 });
 
 test('값: 돈·조각·작물. 능력치 인챈트는 돈 5배, 조각과 작물 3배', () => {
@@ -62,13 +62,13 @@ test('같은 효과 두 번, 잠긴 칸, 맞지 않는 효과, 능력치 두 개
 });
 
 test('붙이고 떼거나 갈아입어도 능력치가 정확히 원래대로 돌아오고, 떼기는 무료이며 돌려받는 것이 없다', () => {
-  const f = rich(), kinds = [owned(f, 'smg'), owned(f, 'knife'), owned(f, 'armor')], plain = JSON.stringify(stats(f)), luck = perk(f, 'rare', 'home');
+  const f = rich(), kinds = [owned(f, 'smg'), owned(f, 'knife'), owned(f, 'top'), owned(f, 'pants')], plain = JSON.stringify(stats(f)), luck = perk(f, 'rare', 'home');
   for (const it of kinds) for (const id of enchantsFor(it.kind)) for (const level of [1, 2, 3]) {
     expect(enchant(f, it.id, 1, id, level)).toBe(true);
     if (id === 'sea') expect(perk(f, 'rare', 'home')).toBe(enchantOf(id).by[level - 1]);
     else expect(JSON.stringify(stats(f)), id).not.toBe(plain);
     const on = JSON.stringify(stats(f)), had = [f.money, f.inventory.shard];
-    unequip(f, it.kind === 'armor' ? 'armor' : it.kind === 'knife' ? 'sub' : 'main');
+    unequip(f, slotOf(it.kind));
     equipItem(f, it.id);
     expect(JSON.stringify(stats(f))).toBe(on);
     strip(f, it.id, 1);
@@ -90,9 +90,9 @@ test('효과가 적힌 크기대로 듣는다. 탄창은 올림이고, 바다 �
   const k = armOfTier('knife', 1), l = armOfTier('knife', 1, ['light:3', 'hush:3']);
   expect([l.run, l.hush]).toEqual([k.run * (1 + at('light')), 1 - at('hush')]);
   expect(bodyOf(3, ['nimble:3', 'aid:3', 'breath:3'])).toMatchObject({ hp: 100, roll: C.roll.cooldown * (1 - at('nimble')), pack: Math.round(C.packs.heal * (1 + at('aid'))), kill: C.killHeal + at('breath') });
-  expect(bodyOf(3, ['tough:3']).hp).toBe(100 + at('tough'));
-  expect(damage(100, 100, 46) * bodyOf(3, ['solid:3']).guard).toBeCloseTo(damage(100, 100, 46 + at('solid')));
-  const f = rich(), a = owned(f, 'armor');
+  expect(bodyOf(46, ['tough:3']).hp).toBe(100 + at('tough'));
+  expect(damage(100, 100, 46) * bodyOf(46, ['solid:3']).guard).toBeCloseTo(damage(100, 100, 46 + at('solid')));
+  const f = rich(), a = owned(f, 'pants');
   enchant(f, a.id, 0, 'sea', 3);
   Object.assign(f, { skins: ['pirate'], skin: 'pirate' });
   expect(perk(f, 'rare', 'home')).toBe(0.3);

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { SkinId } from '../../../shared/skins';
-import { ball, C, cyl, grow, rbox, strand, tone, turned, Z, type V3 } from './character';
+import { ball, C, cyl, grow, rbox, strand, tone, turned, Z, type Armor, type Suit, type V3 } from './character';
 import { rng, type Bit } from './common';
 import { seg } from './lite';
+import { suitOf } from './suits';
 
 // 스킨 6종: 같은 몸에 옷 색·머리·모자·등에 멘 것만 바꾼다(키와 크기는 모두 같다). 명세 2-1장
 type Paint = THREE.ColorRepresentation;
-export type Outfit = { shirt: Paint; trouser: Paint; boot: Paint; hand?: Paint; hoe?: boolean; bangs?: false; hat: () => Bit[]; torso: () => Bit[]; arm?: (s: number) => Bit[]; leg?: (s: number) => Bit[] };
+export type Outfit = { suit: (tier: Armor) => Suit; shirt: Paint; trouser: Paint; boot: Paint; hand?: Paint; hoe?: boolean; bangs?: false; hat: () => Bit[]; torso: () => Bit[]; arm?: (s: number) => Bit[]; leg?: (s: number) => Bit[] };
 
 const S: V3 = [1, 1, Z];
 const TAU = Math.PI * 2;
@@ -19,7 +20,7 @@ const straps = (c: Paint): Bit[] => [-1, 1].map((s): Bit => ({ g: strand([[s * 0
 const button = (x: number, y: number, z: number, c: Paint, r = 0.014): Bit => ({ g: ball(8), c, s: [r, r, r * 0.6], p: [x, y, z] });
 const weave = (a: Paint, b: Paint, n: number) => (x: number, y: number, z: number) => C(a).lerp(C(b), (0.5 + 0.5 * Math.sin(Math.atan2(z + 0.25, x) * n)) * (0.5 + 0.5 * Math.sin(y * 150)));
 
-export const outfits: Record<SkinId, Outfit> = {
+const list: Record<SkinId, Omit<Outfit, 'suit'>> = {
   // 밀짚 농부: 챙 넓은 밀짚모자, 멜빵바지, 당근과 밀이 꽂힌 바구니
   farmer: {
     shirt: '#a9c46a', trouser: '#4a6f9c', boot: '#6b4526', hoe: true,
@@ -224,3 +225,4 @@ export const outfits: Record<SkinId, Outfit> = {
     leg: () => Array.from({ length: 9 }, (_, i): Bit => ({ g: ball(8), c: i % 2 ? '#fbf4e8' : '#e2d6c6', s: 0.036, p: [Math.sin(i * 0.7) * 0.08, -0.285, Math.cos(i * 0.7) * 0.08] })),
   },
 };
+export const outfits = Object.fromEntries(Object.entries(list).map(([id, o]) => [id, { ...o, suit: (tier) => suitOf(id as SkinId, tier) }])) as Record<SkinId, Outfit>;

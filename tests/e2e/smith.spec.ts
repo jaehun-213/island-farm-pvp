@@ -19,7 +19,7 @@ const tab = (page: import('@playwright/test').Page, name: string) => page.locato
 test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 740, height: 320 } });
 
-  test('대장간: 총 5가지와 칼, 갑옷을 3등급씩 모두 사고, 산 장비를 입으면 모습이 바뀌고 저장된다', async ({ page }) => {
+  test('대장간: 총 5가지와 칼, 갑옷 상의·하의를 3등급씩 모두 사고, 산 장비를 입으면 모습이 바뀌고 저장된다', async ({ page }) => {
     test.setTimeout(120_000); // 살 때마다 캐릭터 모습을 새로 만들어 느린 검사 서버에서는 오래 걸린다
     await page.addInitScript(() => localStorage.getItem('island-farm') || localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
       money: 343_000, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array.from({ length: 9 }, () => null),
@@ -27,14 +27,14 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await page.goto('/?q=min');
     await openAt(page, 'smith', '대장간');
     const shop = page.locator('#shop');
-    for (const k of ['돌격소총', '기관단총', '산탄총', '저격총', '권총', '칼', '갑옷']) for (const t of [1, 2, 3]) await shop.locator('.arms').getByRole('button', { name: `${k} ${t}등급`, exact: false }).first().tap();
+    for (const k of ['돌격소총', '기관단총', '산탄총', '저격총', '권총', '칼', '갑옷 상의', '갑옷 하의']) for (const t of [1, 2, 3]) await shop.locator('.arms').getByRole('button', { name: `${k} ${t}등급`, exact: false }).first().tap();
     let farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.money).toBe(0);
-    expect(farm.items).toHaveLength(21);
+    expect(farm.items).toHaveLength(24);
     expect(farm.items.every((i: any) => i.slots.length === 3 && i.slots.every((s: any) => s === null))).toBe(true);
-    // 처음 산 주무기·보조무기·갑옷은 바로 갖춘다. 저격총 3등급으로 바꿔 들기
+    // 처음 산 주무기·보조무기·상의·하의는 바로 갖춘다. 저격총 3등급으로 바꿔 들기
     await tab(page, '내 장비');
-    await expect(shop.getByRole('button', { name: /착용 중$/ })).toHaveCount(3);
+    await expect(shop.getByRole('button', { name: /착용 중$/ })).toHaveCount(4);
     await shop.getByRole('button', { name: '저격총 3등급' }).tap();
     await shop.getByRole('button', { name: '입기' }).tap();
     farm = await page.evaluate(() => (window as any).game.farm);
@@ -53,7 +53,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await openAt(page, 'smith', '대장간');
     const shop = page.locator('#shop'), sell = shop.getByRole('button', { name: '팔기 4,000원' });
     await tab(page, '내 장비');
-    await shop.getByRole('button', { name: '갑옷 1등급 착용 중' }).tap();
+    await shop.getByRole('button', { name: '갑옷 상의 1등급 착용 중' }).tap(); // 상하의로 나누기 전의 갑옷은 같은 등급 한 벌이 된다
     await expect(shop.getByRole('button', { name: /^팔기/ })).toBeDisabled(); // 입은 것
     await shop.getByRole('button', { name: '칼 2등급' }).tap();
     const box = (await sell.boundingBox())!;
@@ -70,7 +70,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await page.keyboard.press('Tab'); // 닫기
     await expect(page.locator('#shop')).toBeHidden();
     await page.keyboard.press('Tab');
-    await expect(page.locator('#shop .row', { hasText: '갑옷 1등급' }).getByRole('button')).toBeDisabled();
+    await expect(page.locator('#shop .row', { hasText: '갑옷 상의 1등급' }).getByRole('button')).toBeDisabled();
     await page.keyboard.press('Tab');
     await page.locator('#pack').tap(); // 핸드폰에도 가방 버튼이 있다
     await gear.getByRole('button', { name: '꺼내기' }).tap();
@@ -86,14 +86,14 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await sell.tap();
     const farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.money).toBe(4000);
-    expect(farm.items.map((i: any) => i.id)).toEqual(['i2']);
+    expect(farm.items.map((i: any) => i.id)).toEqual(['i2', 'i3']); // 예전 갑옷 한 벌이 나뉜 상의와 하의
   });
 
   test('인챈트: 칸 → 효과 → 단계를 골라 붙이고, 올리고, 떼고, 모든 버튼이 화면 안에서 눌린다', async ({ page }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
       money: 1e7, rod: 0, land: 0, seeds: {}, inventory: { shard: 500, date: 600, pepper: 600, berry: 600 }, tiles: Array.from({ length: 9 }, () => null),
-      items: [{ id: 'i1', kind: 'rifle', tier: 3, slots: [null, null, null] }, { id: 'i2', kind: 'knife', tier: 1, slots: [null, null, null] }, { id: 'i3', kind: 'armor', tier: 3, slots: [null, null, null] }], equip: { main: 'i1', sub: 'i2', armor: 'i3' },
+      items: [{ id: 'i1', kind: 'rifle', tier: 3, slots: [null, null, null] }, { id: 'i2', kind: 'knife', tier: 1, slots: [null, null, null] }, { id: 'i3', kind: 'top', tier: 3, slots: [null, null, null] }, { id: 'i4', kind: 'pants', tier: 3, slots: [null, null, null] }], equip: { main: 'i1', sub: 'i2', top: 'i3', pants: 'i4' },
     } })));
     await page.goto('/?q=min');
     await openAt(page, 'smith', '대장간');
@@ -111,8 +111,8 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await reachable();
     await shop.locator('.detail').getByRole('button', { name: '인챈트', exact: true }).tap();
     await reachable();
-    // 갖가지 효과를 하나씩 끝까지: 세 장비의 모든 효과를 고르고 세 단계로 올린 뒤 뗀다
-    for (const [i, name, n] of [[0, '돌격소총 3등급', 8], [1, '칼 1등급', 3], [2, '갑옷 3등급', 6]] as const) {
+    // 갖가지 효과를 하나씩 끝까지: 네 장비의 모든 효과를 고르고 세 단계로 올린 뒤 뗀다
+    for (const [i, name, n] of [[0, '돌격소총 3등급', 8], [1, '칼 1등급', 3], [2, '갑옷 상의 3등급', 4], [3, '갑옷 하의 3등급', 2]] as const) {
       await mine.getByRole('button', { name: `${name} 1번째 칸` }).tap();
       await expect(side.locator('.row')).toHaveCount(n);
       for (let k = 0; k < n; k++) {
@@ -159,7 +159,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
   test('대장간에서 팔아도 보던 자리가 튀지 않는다', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
       money: 0, rod: 0, land: 0, seeds: {}, inventory: {}, tiles: Array.from({ length: 9 }, () => null),
-      items: Array.from({ length: 19 }, (_, i) => ({ id: `i${i + 1}`, kind: ['rifle', 'smg', 'shotgun', 'sniper', 'pistol', 'knife', 'armor'][i % 7], tier: 1 + Math.floor(i / 7), slots: [null, null, null] })), equip: { main: 'i1', sub: 'i5' },
+      items: Array.from({ length: 19 }, (_, i) => ({ id: `i${i + 1}`, kind: ['rifle', 'smg', 'shotgun', 'sniper', 'pistol', 'knife', 'top'][i % 7], tier: 1 + Math.floor(i / 7), slots: [null, null, null] })), equip: { main: 'i1', sub: 'i5' },
     } })));
     await page.goto('/?q=min');
     await openAt(page, 'smith', '대장간');
@@ -176,7 +176,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     expect(Math.abs((await top()) - before)).toBeLessThan(2);
   });
 
-  test('스킨샵: 사면 바로 입고, 갑옷은 결투장에서만 보이고, 모든 버튼을 누를 수 있다', async ({ page }) => {
+  test('스킨샵: 사면 바로 입고, 갑옷 등급마다의 모습을 미리 보고, 모든 버튼을 누를 수 있다', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => localStorage.getItem('island-farm') || localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
@@ -187,6 +187,11 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await openAt(page, 'skin', '스킨샵');
     const shop = page.locator('#shop'), card = (name: string) => shop.locator('.skins > div', { hasText: name });
     for (const b of await shop.locator('.skins button:enabled').all()) await b.tap({ trial: true });
+    // 위쪽 갈래에서 갑옷 등급을 고르면 모든 스킨이 그 갑옷을 입은 그림으로 바뀐다
+    for (const [t, name] of ['옷만', '1등급 갑옷', '2등급', '3등급'].entries()) {
+      await tab(page, name);
+      await expect.poll(() => shop.locator('.skins img').evaluateAll((all) => (all as HTMLImageElement[]).map((i) => i.naturalWidth && i.src.match(/(\d?)\.webp$/)![1]))).toEqual(Array(7).fill(t ? String(t) : ''));
+    }
     await card('극지 탐험가').getByRole('button').tap();
     await card('바다 해적').getByRole('button').tap();
     await expect(card('바다 해적').getByRole('button')).toHaveText('착용 중');
