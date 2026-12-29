@@ -10,6 +10,12 @@ export type Hero = { name: string; face: Face; equip: Farm['equip']; skin: SkinI
 
 export const plainFace: Face = data.face;
 export const faceOf = (f: Farm) => f.heroes[f.hero]?.face ?? plainFace;
+// 머리 모양은 성별마다 따로 있다. 성별을 바꾸면 그 성별의 같은 자리에 있는 머리가 된다
+export const hairsOf = (girl: boolean) => data.sexes[+girl];
+export const withSex = (face: Face, girl: boolean): Face => {
+  const mine = hairsOf(girl);
+  return { ...face, girl, hair: mine.includes(face.hair) ? face.hair : mine[hairsOf(!girl).indexOf(face.hair)] };
+};
 export const cleanName = (s: string) => [...s.replace(/\s+/g, ' ').trim()].slice(0, data.nameMax).join('').trim();
 // 첫 캐릭터는 무료, 다음부터는 갈수록 비싸다
 export const heroPrice = (f: Farm) => (f.heroes.length ? data.price * data.grow ** (f.heroes.length - 1) : 0);

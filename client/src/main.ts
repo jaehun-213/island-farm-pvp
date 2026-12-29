@@ -39,7 +39,7 @@ import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound } from './look/fx';
-import { addHero, editHero, faceOf, heroPrice, plainFace, useHero, wornBy, type Face } from '../../shared/heroes';
+import { addHero, editHero, faceOf, hairsOf, heroPrice, plainFace, useHero, withSex, wornBy, type Face } from '../../shared/heroes';
 import { headshot } from './look/headshot';
 import heroCfg from '../../data/heroes.json';
 import { type Armor, createPlayer, fishLength, fishModel, type Look } from './look/character';
@@ -1047,18 +1047,18 @@ const bagTabs = () => ([['bag', ko.bag], ['hero', ko.hero.tab], ['skill', ko.ski
 });
 // 캐릭터를 만들거나 고친다. 고르는 대로 왼쪽의 진짜 캐릭터가 바뀐다
 const any = (n: number) => Math.floor(Math.random() * n);
-const anyFace = (): Face => ({ girl: any(2) === 1, hair: any(heroCfg.hairs.length), tint: any(heroCfg.tints.length), skin: any(heroCfg.skins.length), eye: any(heroCfg.eyes.length), scarf: any(heroCfg.scarves.length) });
+const anyFace = (): Face => withSex({ girl: false, hair: hairsOf(false)[any(hairsOf(false).length)], tint: any(heroCfg.tints.length), skin: any(heroCfg.skins.length), eye: any(heroCfg.eyes.length), scarf: any(heroCfg.scarves.length) }, any(2) === 1);
 const anyName = () => ko.hero.names[any(ko.hero.names.length)];
 const startDraft = (k: number) => {
   const h = farm.heroes[k];
-  draft = { k, name: h?.name ?? anyName(), face: { ...(h?.face ?? (farm.heroes.length ? anyFace() : plainFace)) } };
+  draft = { k, name: h?.name ?? anyName(), face: h ? withSex(h.face, h.face.girl) : farm.heroes.length ? anyFace() : { ...plainFace } };
   spin = 0;
   dress();
 };
 const renderDraft = () => {
   const d = draft!, H = ko.hero, price = d.k < 0 ? heroPrice(farm) : 0, first = !farm.heroes.length;
   const pick = (id: keyof Face, v: number | boolean, name: string, kind: string, inside: (b: HTMLElement) => void) => {
-    const b = button(['', true, () => { Object.assign(d.face, { [id]: v }); dress(); }, `${kind}${d.face[id] === v ? ' on' : ''}`]);
+    const b = button(['', true, () => { d.face = id === 'girl' ? withSex(d.face, v as boolean) : { ...d.face, [id]: v }; dress(); }, `${kind}${d.face[id] === v ? ' on' : ''}`]);
     inside(b);
     b.setAttribute('aria-label', name);
     if (d.face[id] === v) b.setAttribute('aria-pressed', 'true');
@@ -1080,7 +1080,7 @@ const renderDraft = () => {
   if (price) go.prepend(H.make);
   const foot = el('footer', ...(first ? [] : [button([ko.back, true, () => { draft = null; dress(); }, 'alt'])]), go), top = line(H.name, name, ...H.sexes.map((s, i) => pick('girl', i === 1, s, 'sex', (b) => b.append(s))), dice);
   top.classList.add('naming');
-  const hairs = line(H.hair, ...heroCfg.hairs.map((_, i) => pick('hair', i, H.hairs[i], 'tile', (b) => b.append(photo(`./items/hair${i}.webp`)))));
+  const hairs = line(H.hair, ...hairsOf(d.face.girl).map((i) => pick('hair', i, H.hairs[i], 'tile', (b) => b.append(photo(`./items/hair${i}.webp`)))));
   hairs.classList.add('hairs');
   const at = scrolls('.make'), body = el('div', top, hairs, dots('tint', heroCfg.tints), dots('skin', heroCfg.skins), dots('eye', heroCfg.eyes), dots('scarf', heroCfg.scarves));
   body.className = 'make';
@@ -1935,11 +1935,11 @@ const showArms = () => armKeys.forEach((b) => {
   if (b.lastElementChild!.textContent !== text) b.lastElementChild!.textContent = text;
 });
 
-// ?lineup: 장비 3등급과 무기를 입힌 모습을(?lineup=skins면 스킨 6종, pirate처럼 스킨 이름이면 갑옷 0~3등급에 입힌 모습, hair면 머리 모양 8가지를) 나란히 세워 본다(개발 확인용)
+// ?lineup: 장비 3등급과 무기를 입힌 모습을(?lineup=skins면 스킨 6종, pirate처럼 스킨 이름이면 갑옷 0~3등급에 입힌 모습, hair면 머리 모양 16가지를, 윗줄이 여자) 나란히 세워 본다(개발 확인용)
 const asked = new URLSearchParams(location.search).get('lineup');
-const lineup = asked === 'hair' ? heroCfg.hairs.map((_, i) => {
-  const p = createPlayer(scene, { face: { girl: i > 3, hair: i, tint: i, skin: (i + 1) % heroCfg.skins.length, eye: i % heroCfg.eyes.length, scarf: i } });
-  p.root.position.set((i - 3.5) * 0.85, 0, 1.4);
+const lineup = asked === 'hair' ? heroCfg.sexes.flat().map((hair, i) => {
+  const p = createPlayer(scene, { face: { girl: i > 7, hair, tint: i % 8, skin: (i + 1) % heroCfg.skins.length, eye: i % heroCfg.eyes.length, scarf: i % 8 } });
+  p.root.position.set(((i % 8) - 3.5) * 1.05, i > 7 ? 1.95 : 0, 1.4);
   return p;
 }) : asked === 'skins' ? skinIds.map((id, i) => {
   const p = createPlayer(scene, { outfit: outfits[id] });

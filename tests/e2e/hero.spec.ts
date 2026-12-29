@@ -33,7 +33,14 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await shop.getByRole('textbox').fill('  ');
     await expect(shop.getByRole('button', { name: '시작하기' })).toBeDisabled();
     await shop.getByRole('textbox').fill('바다');
-    for (const name of ['여자', '긴 머리', '머리색 3', '스카프 4']) await shop.getByRole('button', { name, exact: true }).evaluate((b: HTMLElement) => b.click());
+    // 머리 모양은 고른 성별의 것만 보인다
+    const hairs = () => shop.locator('.hairs button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+    const boys = await hairs();
+    await shop.getByRole('button', { name: '여자', exact: true }).evaluate((b: HTMLElement) => b.click());
+    const girls = await hairs();
+    expect([boys.length, girls.length, boys.filter((n) => girls.includes(n))]).toEqual([8, 8, []]);
+    await expect(shop.locator('.hairs [aria-pressed=true]')).toHaveCount(1);
+    for (const name of ['긴 머리', '머리색 3', '스카프 4']) await shop.getByRole('button', { name, exact: true }).evaluate((b: HTMLElement) => b.click());
     await expect(shop.getByRole('textbox')).toHaveValue('바다');
     await shop.getByRole('button', { name: '시작하기' }).tap();
     await expect(shop).toBeHidden();
