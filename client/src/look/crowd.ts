@@ -1,0 +1,42 @@
+import * as THREE from 'three';
+
+// 같은 모양을 한 번에 여럿 찍는 것(작물·흙)에서 화면에 들어오는 것만 그린다. 그림자에는 해 쪽에서 보이는 것까지 쓴다
+const see = new THREE.Frustum(), lit = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere();
+export class Crowd extends THREE.InstancedMesh {
+  private all: Float32Array; // 원래 자리. 실제로 그리는 목록은 보이는 것부터 줄을 세워 앞에서부터 옮겨 적는다
+  private order: number[] = [];
+  private seen = 0;
+  constructor(g: THREE.BufferGeometry, m: THREE.Material, public total: number, private spare = 0.3) { // spare: 흔들리거나 한 장면 늦어도 잘리지 않게 두는 여유(m)
+    super(g, m, total);
+    this.all = new Float32Array(total * 16);
+    this.frustumCulled = false;
+    this.onBeforeShadow = () => void (this.count = this.order.length);
+    this.onAfterShadow = () => void (this.count = this.seen);
+  }
+  override setMatrixAt(i: number, m: THREE.Matrix4) {
+    if (!this.all) return this; // 만들어지는 중에 three.js가 스스로 부른다
+    m.toArray(this.all, i * 16);
+    this.order = []; // 자리가 바뀌었으니 다시 옮겨 적는다
+    return this;
+  }
+  cull(camera: THREE.Camera, sun: THREE.DirectionalLight) {
+    if (!this.visible) return;
+    if (!this.geometry.boundingSphere) this.geometry.computeBoundingSphere();
+    const g = this.geometry.boundingSphere!, { all } = this, front: number[] = [], back: number[] = [], dark = this.castShadow && sun.castShadow;
+    see.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (dark) lit.setFromProjectionMatrix(view.multiplyMatrices(sun.shadow.camera.projectionMatrix, sun.shadow.camera.matrixWorldInverse));
+    for (let i = 0; i < this.total; i++) {
+      const k = i * 16, big = Math.max(all[k], all[k + 5]); // 돌리지 않고 늘이기만 하므로 대각선이 곧 크기다
+      ball.center.set(all[k + 12] + g.center.x * all[k], all[k + 13] + g.center.y * all[k + 5], all[k + 14] + g.center.z * all[k + 10]);
+      ball.radius = g.radius * big + this.spare;
+      if (see.intersectsSphere(ball)) front.push(i); else if (dark && lit.intersectsSphere(ball)) back.push(i);
+    }
+    this.count = this.seen = front.length;
+    front.push(...back);
+    if (front.length === this.order.length && front.every((v, i) => v === this.order[i])) return;
+    const to = this.instanceMatrix.array;
+    front.forEach((from, i) => to.set(all.subarray(from * 16, from * 16 + 16), i * 16));
+    this.order = front;
+    this.instanceMatrix.needsUpdate = true;
+  }
+}

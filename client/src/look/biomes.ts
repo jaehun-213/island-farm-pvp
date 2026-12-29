@@ -6,13 +6,11 @@ import cfg from '../../../data/scene.json';
 import places from '../../../data/places.json';
 import type { Dock } from '../../../shared/place';
 import { deadTree, brazierModel } from './lobby';
-import { fbm, join, paint, rng, shared, solid, type Bit } from './common';
+import { C, fbm, join, main, paint, rng, shared, solid, type Bit } from './common';
 import type { LandId } from '../../../shared/lands';
 import { duneShrubs, bonesModel, mesas, packIce, stackModel, wildLand } from './wilds';
 
 // 다른 땅(사막·화산섬·남극·폭풍섬)의 소품과 밭 섬 공용 배. 모두 걷는 땅 바깥이라 게임 규칙에는 영향이 없다
-const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
-const main = paint({ side: THREE.DoubleSide });
 const cache = new Map<string, THREE.BufferGeometry>();
 const once = (key: string, make: () => Bit[]) => {
   if (!cache.has(key)) cache.set(key, join(make()));

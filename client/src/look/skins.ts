@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SkinId } from '../../../shared/skins';
-import { ball, C, cyl, grow, rbox, strand, tone, turned, Z, type Armor, type Suit, type V3 } from './character';
-import { rng, type Bit } from './common';
+import { ball, cyl, grow, rbox, strand, tone, turned, Z, type Armor, type Suit, type V3 } from './character';
+import { C, rng, type Bit } from './common';
 import { seg } from './lite';
 import { suitOf } from './suits';
 

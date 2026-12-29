@@ -6,7 +6,7 @@ import P from '../../data/pvp.json';
 import places from '../../data/places.json';
 import scene_ from '../../data/scene.json';
 import ko from '../../lang/ko.json';
-import { type End, type Event, type Fighter, type GunKind, type Pack, type World, armOf, eyeOf, magOf, newFighter, revive, sees, stepWorld } from '../../shared/combat';
+import { type End, type Event, type Fighter, type Pack, type World, armOf, eyeOf, magOf, newFighter, revive, sees, stepWorld } from '../../shared/combat';
 import { type Brain, botThink, newBrain } from '../../shared/bot';
 import { type Record, botCount, deathWait } from '../../shared/pvp';
 import { type Arm, type Body, armOfTier, fullDefense } from '../../shared/items';
@@ -67,7 +67,7 @@ const sackModel = (coins: boolean) => {
     { g: new THREE.ConeGeometry(0.08, 0.12, 10), c: '#7a4c26', p: [0, 0.5, 0], r: [Math.PI, 0, 0] },
     ...(coins ? [-0.24, 0.2, 0.05].map((x, k) => ({ g: new THREE.CylinderGeometry(0.06, 0.06, 0.018, 14), c: '#ffc95c', p: [x, 0.01 + k * 0.004, k ? -0.18 : 0.16] as [number, number, number] })) : []),
   ]), std({ vertexColors: true, roughness: 0.6 })));
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.26, 3.2, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd76a', alphaMap: fadeUp, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.26, 3.2, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd76a', alphaMap: fadeUp, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true }));
   beam.position.y = 1.6;
   g.add(beam);
   g.traverse((o) => (o.castShadow = o !== beam));
@@ -88,7 +88,7 @@ const packModel = () => {
   const ring = new THREE.RingGeometry(0.55, 0.66, 40).rotateX(-Math.PI / 2).translate(0, 0.04, 0), beam = new THREE.CylinderGeometry(0.5, 0.6, 1.6, 24, 1, true).translate(0, 0.8, 0);
   ring.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(ring.attributes.uv.count * 2).fill(0.02), 2));
   for (const [geo, k] of [[ring, 1], [beam, 0.4]] as const) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(k), 3));
-  g.add(new THREE.Mesh(mergeGeometries([ring, beam]), new THREE.MeshBasicMaterial({ color: '#8df07a', vertexColors: true, alphaMap: fadeUp, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })));
+  g.add(new THREE.Mesh(mergeGeometries([ring, beam]), new THREE.MeshBasicMaterial({ color: '#8df07a', vertexColors: true, alphaMap: fadeUp, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true })));
   return g;
 };
 
@@ -373,8 +373,8 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
   };
 
   // 이름표와 피해 숫자: 카메라가 자리를 잡은 뒤에 불러야 움직일 때 한 장면 늦지 않는다
-  const label = (dt: number) => {
-    const v = new THREE.Vector3(), [W, H] = [document.body.clientWidth, document.body.clientHeight], T = scene_.nameTag;
+  const label = (dt: number, W: number, H: number) => {
+    const v = new THREE.Vector3(), T = scene_.nameTag;
     for (const { f, tag, bar, hurtAt } of bots) {
       v.set(f.x, f.y + T.high, f.z).project(camera);
       const show = v.z < 1 && f.alive && Math.hypot(f.x - me.x, f.z - me.z) < 30 && sees(w, me, f); // 벽 뒤에 숨은 상대는 이름도 보이지 않는다

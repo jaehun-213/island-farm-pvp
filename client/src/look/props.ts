@@ -1,12 +1,9 @@
 import * as THREE from 'three';
-import { LITE, seg, std } from './lite';
+import { LITE, seg } from './lite';
 import palette from '../../../data/palette.json';
-import { bevel, join, paint, rng, solid, type Bit } from './common';
+import { bevel, C, join, lamp, main, paint, rng, solid, type Bit } from './common';
 
-const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
-const main = paint({ side: THREE.DoubleSide });
 const leafy = paint({ roughness: 0.55, side: THREE.DoubleSide }, 0.45);
-const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: 2.6 });
 const cache = new Map<string, THREE.BufferGeometry>();
 const once = (key: string, make: () => Bit[]) => {
   if (!cache.has(key)) cache.set(key, join(make()));
