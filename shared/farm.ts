@@ -1,4 +1,5 @@
-import { perk, type SkinId } from './skins';
+import { gain } from './skills';
+import type { SkinId } from './skins';
 import type { Hero } from './heroes';
 import crops from '../data/crops.json';
 import farm from '../data/farm.json';
@@ -24,6 +25,7 @@ export type Farm = {
   orders: { slot: number; done: string[] }; // 이번 시간에 건넨 주문(shared/orders.ts)
   skins: SkinId[]; skin: SkinId | null; // 가진 스킨, 입은 스킨(shared/skins.ts)
   heroes: Hero[]; hero: number; // 만든 캐릭터들, 지금 쓰는 캐릭터(shared/heroes.ts)
+  settled: boolean; // 능력이 스킨·인챈트에 있던 때의 값을 돌려받았는지(shared/skills.ts settle)
 };
 
 export const newFarm = (now: number): Farm => ({
@@ -47,6 +49,7 @@ export const newFarm = (now: number): Farm => ({
   skin: null,
   heroes: [],
   hero: 0,
+  settled: true,
   fields: {},
   equip: {},
   pvp: newRecord(),
@@ -88,11 +91,11 @@ export function plant(f: Farm, i: number, crop: CropId, now: number, at: LandId 
 }
 
 // 다 자란 작물 1개를 얻고 식물은 새싹부터 다시 자란다
-// r: 0 이상 1 미만 난수. 스킨 덕에 하나 더 나오면 2를 돌려준다
+// r: 0 이상 1 미만 난수. 능력 덕에 하나 더 나오면 2를 돌려준다
 export function harvest(f: Farm, i: number, now: number, at: LandId = 'home', r = 1) {
   const tile = fieldOf(f, at)?.tiles[i] ?? null;
   if (stageOf(tile, now, pace(f)) !== 2) return 0;
-  const n = r < perk(f, 'harvest', at) ? 2 : 1;
+  const n = r < gain(f, 'harvest') ? 2 : 1;
   f.inventory[tile!.crop] = (f.inventory[tile!.crop] ?? 0) + n;
   tile!.plantedAt = now;
   return n;

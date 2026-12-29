@@ -49,7 +49,7 @@ export const spreadOf = (f: Fighter) => {
   const g = armOf(f).gun;
   if (!g) return 0;
   const run = Math.min(1, Math.hypot(f.vx, f.vz) / C.move) + (f.y > 0 ? 1.5 : 0);
-  return g.spread.hip + (g.spread.ads - g.spread.hip) * f.ads + g.spread.move * run * (1 - 0.6 * f.ads) + f.bloom * (1 - 0.45 * f.ads);
+  return g.spread.hip + (g.spread.ads - g.spread.hip) * f.ads + g.spread.move * f.body.sway * run * (1 - 0.6 * f.ads) + f.bloom * (1 - 0.45 * f.ads);
 };
 // 이어 쏠 때 총구가 튀는 모양(도, 위·옆). 늘 같아서 손에 익히면 눌러 잡을 수 있다
 export const kickOf = (g: Gun, nth: number): [number, number] => {
@@ -170,9 +170,9 @@ export function stepWorld(w: World, dt: number) {
     f.rolling = Math.max(0, f.rolling - dt);
     const zooming = !!g && i.zoom && !rolling && f.reload <= 0 && f.swap <= 0 && !w.peace;
     f.ads = Math.max(0, Math.min(1, f.ads + ((zooming ? 1 : -1) * dt) / arm.ads));
-    const slow = Math.min(f.swing >= 0 ? C.slow.swing : 1, 1 - (1 - C.slow.ads) * f.ads);
+    const slow = Math.min(f.swing >= 0 ? C.slow.swing : 1, 1 - (1 - C.slow.ads) * f.body.heavy * f.ads);
     const back = Math.max(0, -(i.mx * Math.sin(f.face) + i.mz * Math.cos(f.face)) / (Math.hypot(i.mx, i.mz) || 1));
-    const run = w.peace ? C.stroll : arm.run;
+    const run = w.peace ? f.body.stride : arm.run;
     let p = rolling
       ? step(f, { x: f.rollX, z: f.rollZ }, dt, C.roll.distance / C.roll.seconds, w.limit, w.blocks, C.radius)
       : step(f, { x: i.mx, z: i.mz }, dt, C.move * run * slow * (1 - (1 - C.slow.back) * back * +!w.peace) * Math.min(1, Math.hypot(i.mx, i.mz)), w.limit, w.blocks, C.radius);
@@ -209,7 +209,7 @@ export function stepWorld(w: World, dt: number) {
           ends.push(at);
           if (!h.to) continue;
           const b = sum.get(h.to) ?? { from: f, to: h.to, kind: arm.kind, amount: 0, boost: arm.boost * h.to.body.guard, head: false, back: false, at };
-          b.amount += damage(g.damage * falloff(g, h.d) * (h.head ? g.head : 1), arm.attack, h.to.defense);
+          b.amount += damage(g.damage * falloff(g, h.d) * (h.head ? g.head * h.to.body.head : 1), arm.attack, h.to.defense);
           b.head ||= h.head;
           sum.set(h.to, b);
         }
@@ -222,17 +222,17 @@ export function stepWorld(w: World, dt: number) {
       }
     } else {
       if (attack && f.cool <= 0 && f.swing < 0 && !rolling && f.swap <= 0) {
-        [f.cool, f.swing] = [W.knife.cooldown, W.knife.windup];
+        [f.cool, f.swing] = [arm.cooldown, W.knife.windup];
         f.swings++;
         out.push({ type: 'swing', who: f.id });
       }
       if (f.swing >= 0 && (f.swing -= dt) < 0) for (const t of w.fighters) {
         if (t === f || !t.alive) continue;
         const [dx, dz] = [t.x - f.x, t.z - f.z], d = Math.hypot(dx, dz) || 1;
-        if (d > W.knife.range + C.radius || Math.abs(t.y - f.y) > 1.2) continue;
+        if (d > arm.reach + C.radius || Math.abs(t.y - f.y) > 1.2) continue;
         if (Math.abs(angleTo(f.face, Math.atan2(dx, dz))) > W.knife.arc / 2 || !seeThrough(f, t, w.blocks)) continue;
         const behind = Math.abs(angleTo(t.face, Math.atan2(dx, dz))) < 1.05; // 등 뒤에서 찌르면 훨씬 아프다
-        blows.push({ from: f, to: t, kind: arm.kind, amount: damage(W.knife.damage * (behind ? W.knife.back : 1), arm.attack, t.defense), boost: arm.boost * t.body.guard, head: false, back: behind, at: { x: t.x - (dx / d) * 0.3, y: t.y + 1.1, z: t.z - (dz / d) * 0.3, on: 'body' } });
+        blows.push({ from: f, to: t, kind: arm.kind, amount: damage(W.knife.damage * (behind ? W.knife.back : 1), arm.attack, t.defense), boost: arm.boost * t.body.guard * (behind ? 1 : t.body.blade), head: false, back: behind, at: { x: t.x - (dx / d) * 0.3, y: t.y + 1.1, z: t.z - (dz / d) * 0.3, on: 'body' } });
       }
     }
     f.cool = Math.max(0, f.cool);

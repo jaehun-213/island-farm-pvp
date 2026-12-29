@@ -47,12 +47,12 @@ test('활과 검이 있던 저장은 돌격소총과 칼로 바뀌고, 입던 �
 
 test('갑옷이 한 벌이던 저장은 같은 등급의 상의·하의로 나뉘고, 방어력·값·인챈트가 그대로다(쉬는 캐릭터와 보관함도)', () => {
   const f = newFarm(0), old = (id: string, tier: 1 | 2 | 3, slots: (string | null)[]) => ({ id, kind: 'armor', tier, slots }) as unknown as Item, face = plainFace;
-  f.items = [old('i1', 3, ['tough:3', 'nimble:2', 'sea:1'])];
+  f.items = [old('i1', 3, ['solid:3', 'nimble:2', 'sea:1'])];
   f.storage.items = [Object.assign(old('i2', 2, ['aid:1', null, null]), { found: true })];
   f.heroes = [{ name: '가', face, equip: {}, skin: null }, { name: '나', face, equip: { armor: 'i1' } as Farm['equip'], skin: null }];
   f.equip = { armor: 'i1' } as Farm['equip'];
   renew(renew(f));
-  expect(f.items).toEqual([{ id: 'i1', kind: 'top', tier: 3, slots: ['tough:3', null, null] }, { id: 'i3', kind: 'pants', tier: 3, slots: ['nimble:2', 'sea:1', null] }]);
+  expect(f.items).toEqual([{ id: 'i1', kind: 'top', tier: 3, slots: ['solid:3', 'nimble:2', 'sea:1'] }, { id: 'i3', kind: 'pants', tier: 3, slots: [null, null, null] }]); // 능력으로 옮긴 인챈트는 settle이 값을 돌려주고 비운다
   expect(f.storage.items).toMatchObject([{ id: 'i2', kind: 'top', tier: 2, found: true, slots: ['aid:1', null, null] }, { id: 'i4', kind: 'pants', tier: 2, found: true, slots: [null, null, null] }]);
   expect([f.equip, f.heroes[1].equip]).toEqual([{ top: 'i1', pants: 'i3' }, { top: 'i1', pants: 'i3' }]);
   expect(stats(f)).toMatchObject({ defense: 46, top: 3, pants: 3 });

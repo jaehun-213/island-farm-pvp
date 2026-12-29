@@ -21,7 +21,7 @@ import { type LandId, canOpen, cropsOf, expandCost, fieldOf, digCost, isLand, is
 import landCfg from '../../data/lands.json';
 import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/story';
 import { dex, dexFrom, dexIds, fishTable, goldWidth, rollFish, waitSeconds } from '../../shared/fish';
-import { buyRod, buySeed, sellAll, sellPrice } from '../../shared/shop';
+import { buyRod, buySeed, sellAll, sellPrice, worth } from '../../shared/shop';
 import { type EnchantId, bonus, costOf, cropCount, enchant, enchantOf, enchantsFor, openSlots, readSlot, refusal, strip } from '../../shared/enchant';
 import { type Kind, armOfTier, buyItem, defenseOf, equipItem, isArmor, priceOf, renew, sellItem, sellPriceOf, slotOf, stats, unequip, wearing, worn } from '../../shared/items';
 import weapons from '../../data/weapons.json';
@@ -54,7 +54,9 @@ import musicCfg from '../../data/music.json';
 import { createKeepers } from './look/keepers';
 import { createCritters, createLeaper } from './look/critters';
 import { outfits } from './look/skins';
-import { buySkin, perk, skinIds, skinOf, wearSkin, type SkinId } from '../../shared/skins';
+import skillCfg from '../../data/skills.json';
+import { choices, gain, learn, priceOfSkill, reachable, settle, skillIds, skillOf, skillsOf, total, type Gain, type Gains, type SkillId } from '../../shared/skills';
+import { buySkin, skinIds, skinOf, wearSkin, type SkinId } from '../../shared/skins';
 import { createView, forgetLevel, pickLevel } from './look/view';
 import { createFight } from './fight';
 
@@ -175,11 +177,12 @@ const loadFarm = (): Farm => {
   }
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, barnUps: 0, tower: 0, orders: { slot: 0, done: [] }, skins: [], skin: null, heroes: [], hero: 0, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, barnUps: 0, tower: 0, orders: { slot: 0, done: [] }, skins: [], skin: null, heroes: [], hero: 0, settled: false, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
 const farm = fixClock(renew(loadFarm()), Date.now());
+const refund = settle(farm); // 스킨·인챈트에서 능력으로 옮기며 돌려준 것
 // 지금 있는 장소. 내 섬 말고는 밭·가판대를 숨기고 그 장소의 섬을 새로 짓는다
 let place: PlaceId = 'home';
 let gearLook: Look = {};
@@ -611,7 +614,7 @@ let seaYaw: number | null = null; // 찌를 던지면 바다 쪽으로 돌아갈
 let castK = 0; // 낚시하는 동안 카메라가 다가가 찌 쪽을 본다
 let proud = 0, proudK = 0; // 잡은 물고기를 자랑하는 동안 카메라가 다가간다
 let fishing: { id: string; wait: number } | { id: string; pos: number; dir: number; zone: number } | null = null;
-let message = '', messageLeft = 0;
+let message = refund.money ? ko.skill.refund.replace('#', `${refund.money.toLocaleString()}${ko.won}${refund.shards ? `, ${ko.fish.shard} ${refund.shards}${ko.count}` : ''}`) : '', messageLeft = refund.money ? 9 : 0;
 // 낚시 모습: 손에 든 낚싯대, 끝에서 찌까지 줄, 물에 뜬 찌, 물보라 알갱이
 const fx = fishCfg.effects;
 const rodLook = std({ vertexColors: true, roughness: 0.5 });
@@ -712,7 +715,7 @@ const pressFish = () => {
     bobber.position.copy(spot);
     seaYaw = Math.atan2(-x, -z) + cfg.camera.seaAngle;
     shadeK = 0;
-    fishing = { id: rollFish(Math.random(), farm.rod, place, perk(farm, 'rare', place)), wait: waitSeconds(Math.random(), farm.rod) * (1 - perk(farm, 'wait', place)) };
+    fishing = { id: rollFish(Math.random(), farm.rod, place, gain(farm, 'rare')), wait: waitSeconds(Math.random(), farm.rod) * (1 - gain(farm, 'wait')) };
     const [r, g, b] = fishCfg.rods[farm.rod].tint; // 좋은 낚싯대는 색이 다르다
     rodLook.color.setRGB(r, g, b);
     sound.cast();
@@ -721,7 +724,7 @@ const pressFish = () => {
   if (!('pos' in fishing)) return;
   if (fishing.pos >= fishing.zone && fishing.pos <= fishing.zone + fishCfg.zoneWidth) {
     splash(bobber.position);
-    const id = fishing.id, n = Math.abs(fishing.pos - fishing.zone - fishCfg.zoneWidth / 2) <= goldWidth(farm.rod) / 2 ? 2 : 1; // 초록 칸 한가운데 금빛 줄이면 두 마리
+    const id = fishing.id, n = Math.abs(fishing.pos - fishing.zone - fishCfg.zoneWidth / 2) <= goldWidth(farm.rod, gain(farm, 'gold')) / 2 ? 2 : 1; // 초록 칸 한가운데 금빛 줄이면 두 마리
     shadeK = 0;
     farm.inventory[id] = (farm.inventory[id] ?? 0) + n;
     const first = !farm.caught[id], shard = id === 'shard';
@@ -729,7 +732,7 @@ const pressFish = () => {
     did('fish');
     save();
     const { price, rare: scarce } = fishTable(place).find((t) => t.id === id)!, rare = scarce || shard;
-    message = shard ? `${ko.shardCaught}${n > 1 ? ` (${n}${ko.count})` : ''}` : `${first ? ko.fishNew : rare ? ko.fishRare : ko.fishCaught} ${names[id]}${n > 1 ? ` ${n}${ko.fishes}` : ''} (${won(price * n)})`;
+    message = shard ? `${ko.shardCaught}${n > 1 ? ` (${n}${ko.count})` : ''}` : `${first ? ko.fishNew : rare ? ko.fishRare : ko.fishCaught} ${names[id]}${n > 1 ? ` ${n}${ko.fishes}` : ''} (${won(shard ? price * n : worth(farm, id, n))})`;
     proud = cfg.camera.proud.seconds;
     sound.splash();
     sound.caught(rare || n > 1);
@@ -873,7 +876,7 @@ shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
 // 창 하나를 상점·대장간·은행이 같이 쓴다
-type Win = 'shop' | 'smith' | 'enchant' | 'bank' | 'lands' | 'tower' | 'story' | 'log' | 'dex' | 'set' | 'bag' | 'skin' | 'hero';
+type Win = 'shop' | 'smith' | 'enchant' | 'bank' | 'lands' | 'tower' | 'story' | 'log' | 'dex' | 'set' | 'bag' | 'skin' | 'hero' | 'skill';
 let win: Win = 'shop';
 let relock = false; // 창을 열 때 마우스가 고정돼 있었으면 닫을 때 다시 고정한다
 // PC에서 가방은 열어 둔 채 걸어 다닌다. 시점과 공격은 멈추고, 결투도 멈추지 않는다(멈추면 멈춘 상대를 피해 다닐 수 있다)
@@ -885,6 +888,7 @@ const openShop = (open: boolean, kind: Win = win) => {
   if (draft && !(open && kind === 'hero')) (draft = null), dress();
   win = kind;
   asking = '';
+  skillPick = null;
   if (shopEl.hidden) shownWin = '';
   if (open) relock = locked() || (!shopEl.hidden && relock);
   shopEl.hidden = !open;
@@ -899,7 +903,7 @@ const openShop = (open: boolean, kind: Win = win) => {
   } else if (relock) canvas.requestPointerLock()?.catch?.(() => {});
 };
 // 창 머리: 그 장소의 문장, 이름, (대장간의) 갈래, 가진 돈, 닫기
-const emblems: Partial<Record<Win, string>> = { shop: 'w_shop', smith: 'w_smith', enchant: 'w_smith', bank: 'w_bank', lands: 'w_lands', tower: 'w_tower', story: 'w_book', log: 'w_book', dex: 'w_book', set: 'w_set', bag: 'w_bag', hero: 'w_hero', skin: 'w_skin' };
+const emblems: Partial<Record<Win, string>> = { shop: 'w_shop', smith: 'w_smith', enchant: 'w_smith', bank: 'w_bank', lands: 'w_lands', tower: 'w_tower', story: 'w_book', log: 'w_book', dex: 'w_book', set: 'w_set', bag: 'w_bag', hero: 'w_hero', skill: 'w_skill', skin: 'w_skin' };
 let shownWin = '';
 // 다시 그려도 보던 자리를 지킨다. 다른 창이나 갈래로 바뀌면 맨 위부터
 const scrolls = (of: string) => (shownWin === win + (win === 'smith' ? bench : draft ? 'draft' : '') ? [...shopEl.querySelectorAll(of)].map((x) => x.scrollTop) : []);
@@ -957,7 +961,7 @@ const power = (k: Kind, t: number, slots: Item['slots'] = []) => {
   return g ? `${ko.attack} ${hit(g.damage)}${g.pellets ? `×${g.pellets}` : ''} · ${ko.rate} ${Math.round(g.rate * 10) / 10} · ${g.mag}${ko.rounds}` : `${ko.attack} ${hit(weapons.knife.damage)}`;
 };
 // 인챈트: 칸 세 개의 그림과 효과 글
-const charmText = (id: EnchantId, levels: number[]) => { const by = levels.map((l) => enchantOf(id).by[l - 1]); return ko.enchants[id][1].replace('#', by[0] < 1 ? `${by.map((v) => Math.round(v * 100)).join('·')}%` : by.join('·')); };
+const charmText = (id: EnchantId, levels: number[]) => { const by = levels.map((l) => enchantOf(id).by[l - 1]); return ko.enchants[id][1].replace('#', by[0] < 1 ? `${by.map((v) => +(v * 100).toFixed(1)).join('·')}%` : by.join('·')); };
 const charmPic = (it: Item, k: number) => {
   const e = readSlot(it.slots[k]), i = el('i');
   i.innerHTML = e ? icon(`e_${e.id}`) : k < openSlots(it) ? '' : icon('e_lock');
@@ -998,20 +1002,16 @@ const gearRow = (it: Item) => {
   div.querySelector('span')!.append(charms, el('small', charmLine(it)));
   return div;
 };
-// 스킨: 모습과 농사·낚시 이득만 바뀐다(전투 능력은 그대로)
+// 스킨: 모습만 바뀐다
 const skinPic = (id: SkinId | 'none', tier = 0) => photo(`./skins/${id}${tier || ''}.webp`);
 let over = 0; // 스킨샵에서 보는 갑옷 등급(0은 갑옷 없이)
-const perkText = (id: SkinId) => {
-  const { harvest, wait, rare, land } = skinOf(id), pct = String(Math.round((harvest ?? wait ?? rare ?? 0) * 100));
-  return `${land ? ko.places[land as LandId] : ''} ${(harvest ? ko.perkHarvest : wait ? ko.perkWait : ko.perkRare).replace('#', pct)}`.trim();
-};
 const wear = (id: SkinId | null) => { wearSkin(farm, id); dress(); };
 const renderSkin = () => {
   const card = (id: SkinId | null) => {
     const on = farm.skin === id, mine = !id || farm.skins.includes(id), b = button([on ? ko.wearing : mine ? ko.wear : skinOf(id!).price, !on && (mine || farm.money >= skinOf(id!).price), () => {
       if (mine) wear(id); else if (buySkin(farm, id!)) dress();
     }]);
-    return el('div', skinPic(id ?? 'none', over), el('b', id ? ko.skins[id] : ko.skinNone), el('small', id ? perkText(id) : ''), b);
+    return el('div', skinPic(id ?? 'none', over), el('b', id ? ko.skins[id] : ko.skinNone), b);
   };
   const cards = el('div', card(null), ...skinIds.map(card)), at = shopEl.querySelector('.skins')?.scrollTop ?? 0;
   cards.className = 'skins';
@@ -1035,12 +1035,12 @@ const renderBag = () => {
   // 결투 중에는 바꿔 들 수 있는 무기부터
   const gear = duel ? [...farm.items].sort((a, b) => +(isArmor(a.kind) || wearing(farm, a.id)) - +(isArmor(b.kind) || wearing(farm, b.id))) : farm.items;
   frame(ko.bag, [ko.myGear, [...(risky ? [note(ko.drawnFall)] : []), ...gear.map(gearRow), ...(duel && farm.items.length ? [note(ko.noChange)] : []),
-      ...farm.skins.map((id) => { const r = row(`${ko.skins[id]}\n${perkText(id)}`, farm.skin === id ? ko.takeOff : ko.wear, !isArena(place), () => wear(farm.skin === id ? null : id)); r.prepend(skinPic(id)); return r; })]],
-    [ko.goodsAll, [...(goods.length ? [cards(goods.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}${sellPrice(id) ? ` · ${won(sellPrice(id))}` : ''}`]))] : []),
+      ...farm.skins.map((id) => { const r = row(ko.skins[id], farm.skin === id ? ko.takeOff : ko.wear, !isArena(place), () => wear(farm.skin === id ? null : id)); r.prepend(skinPic(id)); return r; })]],
+    [ko.goodsAll, [...(goods.length ? [cards(goods.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}${sellPrice(id) ? ` · ${won(worth(farm, id, 1))}` : ''}`]))] : []),
       ...(seeds.length ? [el('h4', ko.seed), cards(seeds.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}`]))] : [])]], '', ...bagTabs());
 };
-// 가방의 갈래: 가방, 캐릭터. 결투장에서는 캐릭터를 바꾸지 못한다
-const bagTabs = () => ([['bag', ko.bag], ['hero', ko.hero.tab]] as const).map(([id, name]) => {
+// 가방의 갈래: 가방, 캐릭터, 능력. 결투장에서는 가방만 본다
+const bagTabs = () => ([['bag', ko.bag], ['hero', ko.hero.tab], ['skill', ko.skill.tab]] as const).map(([id, name]) => {
   const b = button([name, id === 'bag' || !isArena(place), () => openShop(true, id), win === id ? 'on' : '']);
   if (win === id) b.setAttribute('aria-current', 'page');
   return b;
@@ -1094,7 +1094,7 @@ const renderHero = () => {
   const H = ko.hero, cost = heroPrice(farm);
   const cards = farm.heroes.map((h, k) => {
     const on = k === farm.hero, gear = Object.values(on ? farm.equip : h.equip).map((id) => farm.items.find((i) => i.id === id)).filter((i) => !!i);
-    const div = el('div', photo(headshot(renderer, scene, h.face, () => view.render())), el('span', el('b', h.name), el('p', ...gear.map(gearPic), ...((on ? farm.skin : h.skin) ? [skinPic((on ? farm.skin : h.skin)!)] : []))),
+    const div = el('div', photo(headshot(renderer, scene, h.face, () => view.render())), el('span', el('b', h.name), ...(h.skills?.length ? [el('small', `${ko.skills[h.skills.at(-1)!]} (${ko.skill.tab} ${h.skills.length}/${skillCfg.prices.length})`)] : []), el('p', ...gear.map(gearPic), ...((on ? farm.skin : h.skin) ? [skinPic((on ? farm.skin : h.skin)!)] : []))),
       button([H.edit, true, () => startDraft(k), 'alt']), button([on ? H.using : H.use, !on, () => { if (useHero(farm, k)) dress(); }]));
     div.className = `row${on ? ' on' : ''}`;
     return div;
@@ -1103,6 +1103,47 @@ const renderHero = () => {
   list.className = 'heroes';
   shopEl.replaceChildren(head(ko.bag, ...bagTabs()), list);
   list.scrollTop = at[0] ?? 0;
+};
+// 능력: 위에서 아래로 뻗는 나무. 배운 것에 이어진 것만 고를 수 있고, 누르면 아래에 하는 일과 값이 나온다
+let skillPick: SkillId | null = null, skillSure = false;
+const branch = (id: SkillId) => { const [g] = Object.keys(skillOf(id).gives); return ['harvest', 'sell', 'order', 'stride'].includes(g) ? 'farm' : ['wait', 'rare', 'gold', 'catch'].includes(g) ? 'fish' : 'duel'; };
+const gainText = (gives: Gains) => (Object.entries(gives) as [Gain, number][]).map(([g, v]) => ko.gains[g].replace('#', v < 1 ? `${Math.round(v * 100)}%` : String(v))).join(' · ');
+const renderSkill = () => {
+  const S = ko.skill, mine = skillsOf(farm), open = choices(mine), later = reachable(mine), steps = skillCfg.prices.map((_, k) => skillIds.filter((id) => skillOf(id).step === k + 1));
+  const at = new Map(steps.flatMap((ids, k) => ids.map((id, i) => [id, [((i + 0.5) / ids.length) * 100, ((k + 1) / (steps.length + 0.55)) * 100]] as const))), root = [50, 3];
+  const line = (from: readonly number[], to: readonly number[], kind: string) => { const m = (from[1] + to[1]) / 2; return `<path class="${kind}" d="M${from}C${from[0]} ${m} ${to[0]} ${m} ${to}"/>`; };
+  const has = (id: SkillId) => mine.includes(id), way = (a: SkillId | null, b: SkillId) => (has(b) && (!a || has(a)) ? 'mine' : a === (mine.at(-1) ?? null) ? 'open' : later.has(b) && (a ? later.has(a) : !mine.length) ? 'later' : 'shut');
+  const paths = [...steps[0].map((id) => [way(null, id), line(root, at.get(id)!, way(null, id))]), ...skillIds.flatMap((id) => skillOf(id).next.map((n) => [way(id, n), line(at.get(id)!, at.get(n)!, way(id, n))]))];
+  const order = ['shut', 'later', 'open', 'mine'], map = el('div'), tree = el('div', map), was = scrolls('.tree');
+  map.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map((p) => p[1]).join('')}</svg>`;
+  const face = photo(headshot(renderer, scene, faceOf(farm), () => view.render()));
+  face.className = 'root';
+  map.append(face, ...skillIds.map((id) => {
+    const state = has(id) ? 'mine' : open.includes(id) ? 'open' : later.has(id) ? 'later' : 'shut', b = document.createElement('button'), i = el('i');
+    i.innerHTML = icon(`e_${Object.keys(skillOf(id).gives)[0]}`);
+    b.append(i, el('b', ko.skills[id]));
+    b.className = `node ${branch(id)} ${state}${skillPick === id ? ' on' : ''}`;
+    [b.style.left, b.style.top] = at.get(id)!.map((v) => `${v}%`);
+    b.setAttribute('aria-label', `${ko.skills[id]}. ${gainText(skillOf(id).gives)}. ${S[state]}`);
+    b.onclick = () => { skillPick = id; skillSure = false; sound.tap(); renderShop(); };
+    return b;
+  }));
+  const id = skillPick, now = gainText(total(mine)), foot = el('div');
+  if (id) {
+    const cost = priceOfSkill(id), can = open.includes(id), badge = el('i');
+    badge.innerHTML = icon(`e_${Object.keys(skillOf(id).gives)[0]}`);
+    foot.append(badge, el('span', el('b', ko.skills[id]), el('p', gainText(skillOf(id).gives)), el('small', can && skillSure ? S.forever : S[has(id) ? 'mine' : can ? 'open' : later.has(id) ? 'later' : 'shut'])));
+    if (!has(id)) foot.append(button([can && skillSure ? S.sure : cost, can && farm.money >= cost, () => {
+      if (!skillSure) return void (skillSure = true);
+      if (learn(farm, id)) skillSure = false, dress(), sound.caught(true);
+    }], S.learn));
+    if (!has(id) && !(can && skillSure)) foot.lastElementChild!.prepend(S.learn);
+  } else foot.append(el('span', el('b', now || S.none), el('small', S.about)));
+  tree.className = 'tree';
+  foot.className = `learn ${id ? branch(id) : ''}`;
+  shopEl.replaceChildren(head(ko.bag, ...bagTabs()), tree, foot);
+  // 처음 열면 지금 고를 줄이 가운데 오게 한다
+  tree.scrollTop = was[0] ?? map.offsetHeight * ((mine.length + 1) / (steps.length + 0.55)) - tree.clientHeight / 2;
 };
 const packEl = document.getElementById('pack')!;
 packEl.onclick = () => { packEl.blur(); if (!voyage && !growing) openShop(true, 'bag'); };
@@ -1505,23 +1546,24 @@ const renderShop = () => {
   if (win === 'set') return renderSet();
   if (win === 'bag') return renderBag();
   if (win === 'hero') return farm.heroes.length || draft ? renderHero() : (startDraft(-1), renderDraft());
+  if (win === 'skill') return renderSkill();
   if (win === 'skin') return renderSkin();
   if (win === 'enchant') return renderEnchant();
   if (win === 'story') return renderPage();
   const next = fishCfg.rods[farm.rod + 1];
   const fd = field(), landCost = expandCost(here, fd.land);
   const goods = Object.entries(farm.inventory).filter(([id, c]) => c > 0 && sellPrice(id)).map(([id, c]) =>
-    tile(picOf(id), names[id], () => sellAll(farm, id), { count: c, foot: price(c * sellPrice(id)), note: keepFor(id), label: `${names[id]} ${c}${ko.count} ${ko.sellAll} ${won(c * sellPrice(id))}` }));
+    tile(picOf(id), names[id], () => sellAll(farm, id), { count: c, foot: price(worth(farm, id, c)), note: keepFor(id), label: `${names[id]} ${c}${ko.count} ${ko.sellAll} ${won(worth(farm, id, c))}` }));
   // 두 가지가 넘으면 한 번에 판다. 뱃길에 낼 물건은 남긴다
   const free = Object.keys(farm.inventory).filter((id) => farm.inventory[id] > 0 && sellPrice(id) && !keepFor(id));
-  const rest = button([free.reduce((n, id) => n + farm.inventory[id] * sellPrice(id), 0), true, () => free.forEach((id) => sellAll(farm, id)), 'gold wide'], ko.sellRest);
+  const rest = button([free.reduce((n, id) => n + worth(farm, id, farm.inventory[id]), 0), true, () => free.forEach((id) => sellAll(farm, id)), 'gold wide'], ko.sellRest);
   rest.prepend(ko.sellRest);
   // 주문: 다 모은 것은 맨 위에 두어 그냥 팔아 버리지 않게 하고, 나머지는 아래에 둔다
   const orders = ordersOf(farm, Date.now()).map((o) => {
     const have = Math.min(o.n, o.done ? o.n : farm.inventory[o.id] ?? 0), ok = !o.done && have >= o.n;
     const div = pic(o.id, row(`${ko.order} ${names[o.id]} ${have}/${o.n}${ko.count}`, o.done ? ko.orderDone : ko.orderGive, ok, () => deliver(farm, o.id, Date.now()))), gauge = el('i'), pay = price(o.pay);
     gauge.style.setProperty('--v', `${(have / o.n) * 100}%`);
-    pay.append(el('small', `${ko.orderPlain} ${won(o.n * sellPrice(o.id))}`));
+    pay.append(el('small', `${ko.orderPlain} ${won(worth(farm, o.id, o.n))}`));
     div.querySelector('span')!.append(gauge, pay);
     div.classList.add('ticket');
     return { ok, div };
@@ -2369,7 +2411,7 @@ renderer.setAnimationLoop((t) => {
     const half = document.body.clientHeight / 2 / Math.tan((camera.fov * RAD) / 2), ray = { ...eyeOf(me), dx: Math.sin(face) * Math.cos(aim), dy: Math.sin(aim), dz: Math.cos(face) * Math.cos(aim) };
     crossEl.style.setProperty('--gap', `${(gun ? 3 + Math.tan(spreadOf(me) * RAD) * half : 0).toFixed(1)}px`);
     crossEl.style.setProperty('--line', String(gun ? 1 - aimK : 0));
-    crossEl.classList.toggle('foe', !!trace(fight.w, me, ray, gun ? gun.range[1] * 1.5 : weapons.knife.range + 0.4).to);
+    crossEl.classList.toggle('foe', !!trace(fight.w, me, ray, gun ? gun.range[1] * 1.5 : armOf(me).reach + 0.4).to);
     showArms();
     document.querySelector('#buttons [data-code=Aim]')!.classList.toggle('on', zoomOn);
   }
@@ -2577,7 +2619,7 @@ renderer.setAnimationLoop((t) => {
     fishing.pos = Math.max(0, Math.min(1, fishing.pos));
     zoneEl.style.left = `${fishing.zone * 100}%`;
     zoneEl.style.width = `${fishCfg.zoneWidth * 100}%`;
-    zoneEl.style.setProperty('--gold', `${(goldWidth(farm.rod) / fishCfg.zoneWidth) * 100}%`);
+    zoneEl.style.setProperty('--gold', `${(goldWidth(farm.rod, gain(farm, 'gold')) / fishCfg.zoneWidth) * 100}%`);
     markerEl.style.left = `${fishing.pos * 100}%`;
   }
   barEl.hidden = !(fishing && 'pos' in fishing);
@@ -2599,7 +2641,7 @@ renderer.setAnimationLoop((t) => {
     d.mesh.position.addScaledVector(d.vel, dt);
     d.mesh.visible = d.mesh.position.y > cfg.waterLevel;
   }
-  messageLeft -= dt;
+  if (!title && !draft) messageLeft -= dt;
 
   const i = tileUnder();
   const st = stageOf(fd.tiles[i], now, pace(farm)), clearing = !isReady(fd, now);

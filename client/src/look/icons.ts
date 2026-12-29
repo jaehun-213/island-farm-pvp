@@ -69,14 +69,27 @@ Object.assign(itemIcon, {
   e_might: red('M16 4v7M16 21v7M4 16h7M21 16h7M8 8l4 4M24 24l-4-4M24 8l-4 4M8 24l4-4', '<circle cx="16" cy="16" r="3" fill="#ffb02e"/>'),
   e_vital: red('M16 3v6M16 23v6M3 16h6M23 16h6', '<circle cx="16" cy="16" r="8" stroke="#c23a24" stroke-width="2.4" fill="none"/><circle cx="16" cy="16" r="2.6" fill="#ffb02e"/>'),
   e_rapid: red('M5 7l8 9-8 9M12 7l8 9-8 9M19 7l8 9-8 9'),
-  e_light: ink('M9 25C9 13 15 6 27 5c0 11-6 17-15 17M9 25L18 14'),
+  e_run: ink('M9 25C9 13 15 6 27 5c0 11-6 17-15 17M9 25L18 14'),
   e_hush: ink('M10 5c5 0 6 5 5 10 0 4 0 5-3 5s-4-3-4-7c0-4 0-8 2-8zM10 24h4M4 28L28 5'),
   e_sharp: red('M6 26l4-4M8 19l5 5M12 20L26 5l-1 6-9 12z'),
-  e_nimble: ink('M7 20a9 9 0 1 1 9 7M7 20l-3-4M7 20l4-3'),
-  e_aid: '<rect x="4" y="9" width="24" height="17" rx="3" fill="#e9ecea" stroke="#5a3f86" stroke-width="2.2"/><path d="M16 12.5v10M11 17.5h10" stroke="#2f9e5b" stroke-width="3.4"/><path d="M12 9V6h8v3" stroke="#5a3f86" stroke-width="2.2" fill="none"/>',
-  e_breath: ink('M16 27C4 18 5 8 11 7c3 0 4 2 5 4 1-2 2-4 5-4 6 1 7 11-5 20z', '<path d="M16 13v7M12.5 16.5h7" stroke="#2f9e5b" stroke-width="2.6"/>'),
-  e_sea: ink('M3 22c4-4 7-4 10 0s7 4 10 0 5-3 6-2M7 13c5-6 11-6 15 0-4 5-10 5-15 0zM22 13l5-4v8z'),
-  e_tough: red('M16 27C4 18 5 8 11 7c3 0 4 2 5 4 1-2 2-4 5-4 6 1 7 11-5 20z'),
+  e_roll: ink('M7 20a9 9 0 1 1 9 7M7 20l-3-4M7 20l4-3'),
+  e_pack: '<rect x="4" y="9" width="24" height="17" rx="3" fill="#e9ecea" stroke="#5a3f86" stroke-width="2.2"/><path d="M16 12.5v10M11 17.5h10" stroke="#2f9e5b" stroke-width="3.4"/><path d="M12 9V6h8v3" stroke="#5a3f86" stroke-width="2.2" fill="none"/>',
+  e_kill: ink('M16 27C4 18 5 8 11 7c3 0 4 2 5 4 1-2 2-4 5-4 6 1 7 11-5 20z', '<path d="M16 13v7M12.5 16.5h7" stroke="#2f9e5b" stroke-width="2.6"/>'),
+  e_rare: ink('M3 22c4-4 7-4 10 0s7 4 10 0 5-3 6-2M7 13c5-6 11-6 15 0-4 5-10 5-15 0zM22 13l5-4v8z'),
+  e_hp: red('M16 27C4 18 5 8 11 7c3 0 4 2 5 4 1-2 2-4 5-4 6 1 7 11-5 20z'),
+  e_reach: ink('M4 28l4-4M6 21l5 5M10 22L26 4l-2 9-11 12z', '<path d="M20 28h9M26 25l3 3-3 3" stroke="#d2a24a" stroke-width="2.2" fill="none"/>'),
+  e_swift: ink('M12 21L27 5l-1 7-9 12zM8 20l5 5', '<path d="M3 8h9M3 13h6M3 18h3" stroke="#d2a24a" stroke-width="2.4" stroke-linecap="round"/>'),
+  e_helm: ink('M5 21C5 10 10 5 16 5s11 5 11 16zM5 21v4h7l4-5 4 5h7v-4M16 5v9'),
+  e_ward: ink('M8 5l8 3 8-3 3 8c0 8-5 12-11 15C10 25 5 21 5 13z', '<path d="M10 15l12 5" stroke="#d2a24a" stroke-width="2.6" stroke-linecap="round"/>'),
+  e_brace: ink('M11 3v8M21 3v8M11 21v8M21 21v8M8 11h16v10H8z', '<circle cx="16" cy="16" r="2.8" fill="#d2a24a"/>'),
+  e_knee: ink('M3 12h26v8H3z', '<path d="M12 10h8v12h-8z" stroke="#d2a24a" stroke-width="2.6" fill="none"/>'),
+  e_harvest: ink('M16 28V12M16 20c-5 0-7-3-7-6 4 0 7 2 7 6zM16 20c5 0 7-3 7-6-4 0-7 2-7 6zM16 12c-3-3-3-6 0-9 3 3 3 6 0 9z'),
+  e_sell: ink('M4 14l2-8h20l2 8M6 14v13h20V14M4 14c2 3 6 3 8 0 2 3 6 3 8 0 2 3 6 3 8 0', '<circle cx="16" cy="22" r="2.6" fill="#d2a24a"/>'),
+  e_order: ink('M7 4h18v24l-4-3-5 3-5-3-4 3z', '<path d="M11 11h10M11 16h7" stroke="#d2a24a" stroke-width="2.6" stroke-linecap="round"/>'),
+  e_stride: ink('M9 4h8v12l9 4c2 1 2 3 2 6H9z', '<path d="M3 10h4M2 16h5M3 22h4" stroke="#d2a24a" stroke-width="2.4" stroke-linecap="round"/>'),
+  e_wait: ink('M7 4c14 0 18 6 18 13M25 17v3a4 4 0 0 1-8 0', '<circle cx="8" cy="20" r="6" stroke="#d2a24a" stroke-width="2.4" fill="none"/><path d="M8 17v3l2 1" stroke="#d2a24a" stroke-width="2" fill="none"/>'),
+  e_gold: ink('M4 11h24v10H4z', '<path d="M14 9h4v14h-4z" fill="#ffb02e"/>'),
+  e_catch: ink('M3 14c5-6 12-6 17 0-5 6-12 6-17 0zM20 14l6-4v8z', '<circle cx="23" cy="25" r="4.500" fill="#ffb02e"/>'),
   e_solid: red('M16 4l10 4c0 9-3 16-10 20C9 24 6 17 6 8z'),
 });
 
@@ -97,6 +110,7 @@ itemIcon.w_tower = itemIcon.tower;
 itemIcon.w_book = '<path d="M3 7c5-2 9-2 13 1 4-3 8-3 13-1v19c-5-2-9-2-13 1-4-3-8-3-13-1z" fill="#7b4a28"/><path d="M5 7.6c4-1.4 7.6-1 10.4 1.4v15.6C12.400 22.600 9 22.400 5 23.600zM27 7.600c-4-1.400-7.600-1-10.400 1.400v15.600c3-2 6.400-2.200 10.400-1z" fill="#fff6e0"/><path d="M7.500 12c2-.6 4-.4 5.600.5M7.500 16c2-.6 4-.4 5.600.5M19 12.500c1.600-.9 3.600-1.100 5.600-.5M19 16.500c1.600-.9 3.600-1.100 5.600-.5" stroke="#a9814f" stroke-width="1.300" fill="none"/>';
 itemIcon.w_set = '<path d="M14 3h4l1 4 3 1.300 3.500-2.200 2.900 2.900L26.200 12.500l1.300 3 4 .5v0l-4 1-1.300 3.200 2.200 3.500-2.900 2.900-3.500-2.200-3 1.300-1 4h-4l-1-4-3-1.300-3.500 2.200-2.900-2.900 2.200-3.500L4.500 17l-4-1 4-1 1.300-3L3.600 8.500l2.900-2.900L10 7.800 13 6.500z" fill="#5a6670"/><circle cx="16" cy="16" r="5" fill="#fff2d2"/>';
 itemIcon.w_hero = '<path d="M5 30c0-7 4-10 11-10s11 3 11 10z" fill="#d9563f"/><circle cx="16" cy="14" r="8.500" fill="#f2b184"/><path d="M7 14C6 6 10 3 16 3s11 3 9 11c-1-3-3-4-5-5-3 2-8 2-10 1-2 1-2 2-3 4z" fill="#6b3f22"/><circle cx="13" cy="15" r="1.300" fill="#2c1810"/><circle cx="19" cy="15" r="1.300" fill="#2c1810"/>';
+itemIcon.w_skill = '<path d="M16 8v6M16 14c0 4-9 2-9 8M16 14c0 4 9 2 9 8M16 14v8" stroke="#4c2b16" stroke-width="2.4" fill="none"/><circle cx="16" cy="6.500" r="4.500" fill="#ffc23d" stroke="#4c2b16" stroke-width="1.600"/><circle cx="7" cy="25" r="3.800" fill="#4f8f3a" stroke="#4c2b16" stroke-width="1.600"/><circle cx="16" cy="25" r="3.800" fill="#2b7fa8" stroke="#4c2b16" stroke-width="1.600"/><circle cx="25" cy="25" r="3.800" fill="#c4482f" stroke="#4c2b16" stroke-width="1.600"/>';
 itemIcon.w_bag = '<path d="M11 8V6a5 5 0 0 1 10 0v2" stroke="#4c2b16" stroke-width="2.400" fill="none"/><path d="M6 14c0-5 3-7 10-7s10 2 10 7v12c0 2-1 3-3 3H9c-2 0-3-1-3-3z" fill="#a9713f"/><path d="M6 14c0-5 3-7 10-7s10 2 10 7c-3 4-17 4-20 0z" fill="#7b4a28"/><rect x="9" y="19" width="14" height="7" rx="2" fill="#8d5a33" stroke="#d7a84a" stroke-width="1.200"/><rect x="14" y="15" width="4" height="5" rx="1" fill="#d7a84a"/>';
 itemIcon.w_skin = '<path d="M16 9V7a2.500 2.500 0 1 0-2.500-2.500" stroke="#4c2b16" stroke-width="1.800" fill="none"/><path d="M11 9l-8 5 3 5 3-1.500V29h14V17.500L26 19l3-5-8-5c-2 3-8 3-10 0z" fill="#cf4632"/><path d="M9 22h14v3H9z" fill="#ffd76a"/>';
 

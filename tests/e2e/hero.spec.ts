@@ -37,13 +37,59 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     await expect(shop.getByRole('textbox')).toHaveValue('바다');
     await shop.getByRole('button', { name: '시작하기' }).tap();
     await expect(shop).toBeHidden();
-    const made = { names: ['바다'], face: { girl: true, hair: 5, tint: 2, skin: 1, eye: 0, scarf: 3 }, hero: 0, money: 777, equip: { main: 'i1' }, skin: 'pirate' };
-    expect(await farm(page)).toEqual(made);
+    const made = { names: ['바다'], face: { girl: true, hair: 5, tint: 2, skin: 1, eye: 0, scarf: 3 }, hero: 0, money: 30_777, equip: { main: 'i1' }, skin: 'pirate' };
+    expect(await farm(page)).toEqual(made); // 스킨에 능력이 있던 때 산 값 3만 원을 한 번 돌려받는다
+    await expect(page.locator('#hint')).toContainText('30,000원');
     await page.reload();
     await ready(page);
     await expect(page.locator('#set')).toBeVisible();
     await expect(shop).toBeHidden();
     expect(await farm(page)).toEqual(made);
+    expect(errors).toEqual([]);
+  });
+
+  test('능력: 모든 능력에 손이 닿고, 두 번 눌러야 배우며, 고른 길만 이어지고, 껐다 켜도 남는다', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      for (const k of ['island-story', 'island-title']) localStorage.setItem(k, 'off');
+      if (!localStorage.getItem('island-farm')) localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: { money: 45_000, settled: true, seeds: {}, inventory: {}, tiles: Array(9).fill(null), hero: 0, heroes: [{ name: '하나', face: { girl: false, hair: 0, tint: 0, skin: 1, eye: 0, scarf: 0 }, equip: {}, skin: null }] } }));
+    });
+    await page.goto('/?q=min');
+    await ready(page);
+    const shop = page.locator('#shop'), open = async () => { await page.locator('#pack').tap(); await shop.getByRole('button', { name: '능력', exact: true }).tap(); }, node = (name: string) => shop.locator('.node', { hasText: name });
+    const now = () => page.evaluate(() => { const g = (window as any).game; return [g.farm.money, g.farm.heroes[0].skills, g.fight.me.body.hp]; });
+    await open();
+    await expect(shop.locator('.node')).toHaveCount(43);
+    await expect(shop.locator('.node.open')).toHaveCount(5);
+    const lost = await shop.locator('.node').evaluateAll((all) => all.filter((b) => {
+      b.scrollIntoView({ block: 'nearest' });
+      const r = b.querySelector('i')!.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return r.width < 36 || r.left < 0 || r.right > 568 || !b.contains(hit);
+    }).map((b) => b.textContent));
+    expect(lost).toEqual([]);
+    await node('튼튼한 몸').tap();
+    await expect(shop.locator('.learn')).toContainText('최대 체력 2 더');
+    await shop.locator('.learn button').tap();
+    expect(await now()).toEqual([45_000, undefined, 100]); // 한 번 더 묻는다
+    await shop.getByRole('button', { name: '정말 배우기' }).tap();
+    expect(await now()).toEqual([42_000, ['body'], 102]);
+    await expect(shop.locator('.node.open')).toHaveCount(2);
+    await node('농부의 손').tap();
+    await expect(shop.locator('.learn button')).toBeDisabled();
+    await node('응급 처치').tap();
+    await shop.locator('.learn button').tap();
+    await shop.getByRole('button', { name: '정말 배우기' }).tap();
+    expect(await now()).toEqual([2000, ['body', 'medic'], 102]);
+    await page.reload();
+    await ready(page);
+    await open();
+    await expect(shop.locator('.learn')).toContainText('최대 체력 2 더 · 구급상자 회복 25% 더');
+    await shop.locator('.close').tap();
+    await page.evaluate(() => (window as any).game.go('easy'));
+    await page.keyboard.press('Tab');
+    await expect(shop.getByRole('button', { name: '능력', exact: true })).toBeDisabled();
     expect(errors).toEqual([]);
   });
 });
