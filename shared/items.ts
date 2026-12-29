@@ -18,7 +18,8 @@ export type Arm = { kind: Exclude<Kind, 'armor'>; tier: number; attack: number; 
 export type Body = { hp: number; guard: number; roll: number; pack: number; kill: number };
 export const slotOf = (k: Kind): Slot => (k === 'armor' ? 'armor' : W.sub.includes(k) ? 'sub' : 'main');
 export const wearing = (f: Farm, id: string) => Object.values(f.equip).includes(id);
-export const newId = (f: Farm) => `i${[...f.items, ...f.storage.items].reduce((m, i) => Math.max(m, +i.id.slice(1) || 0), 0) + 1}`;
+// 쉬는 캐릭터가 입던 번호도 피한다. 판 장비의 번호를 다시 쓰면 엉뚱한 장비를 입은 것이 된다
+export const newId = (f: Farm) => `i${[...f.items, ...f.storage.items].map((i) => i.id).concat(f.heroes.flatMap((h) => Object.values(h.equip))).reduce((m, id) => Math.max(m, +id.slice(1) || 0), 0) + 1}`;
 
 export function buyItem(f: Farm, kind: Kind, tier: 1 | 2 | 3) {
   const price = priceOf(tier);

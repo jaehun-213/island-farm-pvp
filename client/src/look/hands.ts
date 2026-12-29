@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { armorBits, ball, C, cloth, cyl, leather, linen, metal, rbox, skin, turned, type Duel, type Look, type Pose } from './character';
+import { armorBits, ball, C, cloth, cyl, leather, linen, metal, rbox, turned, type Duel, type Look, type Pose } from './character';
 import { discard, join, solid, type Bit } from './common';
 import { gunModel } from './guns';
+import heroes from '../../../data/heroes.json';
+import { plainFace } from '../../../shared/heroes';
 
 // 1인칭에서 보이는 두 팔과 무기. 카메라에 붙어 다니고, 결투장에서는 두 손이 총의 손잡이와 앞덮개를 잡는다
 const { smoothstep, lerp } = THREE.MathUtils;
 const HAND = 0.5; // 어깨에서 손까지. 팔은 화면 밖 어깨에서 뻗어 나오게 몸의 팔(0.33)보다 길다
 // 가까이서 보이므로 손가락을 쥔 주먹으로 만든다
-const armFor = (s: number, shirt: THREE.Color, hand: THREE.Color, glove: boolean): Bit[] => [
+const armFor = (s: number, shirt: THREE.Color, hand: THREE.Color, skin: THREE.Color, glove: boolean): Bit[] => [
   { g: turned([[0.086, 0.04], [0.082, -0.12], [0.074, -0.2]], 0, Math.PI * 2, 22), c: shirt },
   { g: new THREE.TorusGeometry(0.068, 0.02, 10, 24), c: shirt, p: [0, -0.2, 0], r: [Math.PI / 2, 0, 0] },
   { g: turned([[0.056, -0.18], [0.052, -0.32], [0.041, -0.46]], 0, Math.PI * 2, 20), c: skin },
@@ -26,13 +28,13 @@ type Spot = [number, number, number];
 const hip: Record<string, Spot> = { rifle: [-0.105, -0.175, 0.3], smg: [-0.105, -0.165, 0.3], shotgun: [-0.105, -0.165, 0.3], sniper: [-0.11, -0.185, 0.31], pistol: [-0.095, -0.145, 0.42], knife: [-0.2, -0.17, 0.42] };
 const near: Record<string, number> = { rifle: 0.2, smg: 0.28, shotgun: 0.24, sniper: 0.26, pistol: 0.42 };
 
-export const createHands = (camera: THREE.Camera, { armor = 0, arms = [], outfit }: Look) => {
-  const root = new THREE.Group(), gear = armorBits(armor), full = armor ? undefined : outfit, duels = arms.length > 0;
+export const createHands = (camera: THREE.Camera, { armor = 0, arms = [], outfit, face = plainFace }: Look) => {
+  const root = new THREE.Group(), gear = armorBits(armor), full = armor ? undefined : outfit, duels = arms.length > 0, skin = C(heroes.skins[face.skin]);
   root.rotation.y = Math.PI; // 팔은 +z가 앞이고 카메라는 -z를 본다
   camera.add(root);
   const [right, left] = [-1, 1].map((s) => {
     const g = new THREE.Group();
-    g.add(solid(join(armFor(s, C(outfit?.shirt ?? linen), duels ? C('#33291f') : C(outfit?.hand ?? skin), duels)), cloth)); // 결투장에서는 손가락 없는 가죽 장갑
+    g.add(solid(join(armFor(s, C(outfit?.shirt ?? linen), duels ? C('#33291f') : C(outfit?.hand ?? skin), skin, duels)), cloth)); // 결투장에서는 손가락 없는 가죽 장갑
     for (const [bits, m] of [[full?.arm?.(s) ?? [], cloth], [gear.arm(s), armor >= 2 ? metal : cloth]] as const) if (bits.length) {
       const o = solid(join(bits), m);
       o.position.y = 0.33 - HAND; // 몸의 팔에 맞춘 장식을 손목에 맞춘다

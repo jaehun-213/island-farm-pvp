@@ -15,9 +15,13 @@ import look_ from '../../data/look.json';
 import { std, withDetail } from './look/lite';
 import { discard, join, solid } from './look/common';
 import { type Armor, createPlayer, type Duel } from './look/character';
+import heroes from '../../data/heroes.json';
+import type { Face } from '../../shared/heroes';
 import type { createPuffs, createSound } from './look/fx';
 
 type Mode = 'easy' | 'normal' | 'hard';
+// 봇도 저마다 다르게 생겼다
+const botFace = (k: number): Face => ({ girl: k % 2 === 1, hair: (k * 3 + 1) % heroes.hairs.length, tint: (k * 5 + 1) % heroes.tints.length, skin: (k * 2 + 1) % heroes.skins.length, eye: k % heroes.eyes.length, scarf: 0 });
 type Bot = { f: Fighter; brain: Brain; look: ReturnType<typeof createPlayer>; tag: HTMLElement; bar: HTMLElement; wake: number; bag: Drop[]; hurtAt: number }; // hurtAt: 내가 마지막으로 맞힌 시각
 const now = () => Date.now() / 1000;
 const F = scene_.feel;
@@ -114,7 +118,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     const name = P.bots.names.filter((x) => !taken.has(x))[Math.floor(Math.random() * (P.bots.names.length - taken.size))];
     const color = P.bots.colors[k % P.bots.colors.length];
     const f = newFighter(`bot${k}`, name, gearOf(tier), spawns[(k * 2 + 1) % spawns.length], w.time, true, color);
-    const look = withDetail(look_.botDetail, () => createPlayer(scene, { color, armor: tier as Armor, arms: f.arms }));
+    const look = withDetail(look_.botDetail, () => createPlayer(scene, { color, armor: tier as Armor, arms: f.arms, face: botFace(k) }));
     const tag = document.createElement('div');
     tag.className = 'tag';
     tag.hidden = true; // 일지가 먼저 펼쳐지면 자리를 잡기 전이라 구석에 보인다

@@ -154,7 +154,8 @@ test('설정에서 조작 키를 바꾸면 새 키로 움직이고, 안내의 �
 
 test('타이틀: 누르기 전에는 단추가 안 보이고 움직이지 않으며, 누르면 시작하고, 새로고침하면 건너뛴다', async ({ page }) => {
   test.setTimeout(150_000);
-  await page.addInitScript(() => localStorage.setItem('island-title', 'on'));
+  // 캐릭터를 이미 만든 사람
+  await page.addInitScript(() => { localStorage.setItem('island-title', 'on'); localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: { money: 0, seeds: {}, inventory: {}, tiles: Array(9).fill(null), heroes: [{ name: '하나', face: { girl: false, hair: 0, tint: 0, skin: 1, eye: 0, scarf: 0 }, equip: {}, skin: null }] } })); });
   const ready = () => page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
   const z = () => page.evaluate(() => (window as any).game.player.position.z as number);
   await page.goto('/?q=min');

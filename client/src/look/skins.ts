@@ -6,7 +6,7 @@ import { seg } from './lite';
 
 // 스킨 6종: 같은 몸에 옷 색·머리·모자·등에 멘 것만 바꾼다(키와 크기는 모두 같다). 명세 2-1장
 type Paint = THREE.ColorRepresentation;
-export type Outfit = { shirt: Paint; trouser: Paint; boot: Paint; hand?: Paint; hair: [Paint, Paint]; hoe?: boolean; bangs?: false; hat: () => Bit[]; torso: () => Bit[]; arm?: (s: number) => Bit[]; leg?: (s: number) => Bit[] };
+export type Outfit = { shirt: Paint; trouser: Paint; boot: Paint; hand?: Paint; hoe?: boolean; bangs?: false; hat: () => Bit[]; torso: () => Bit[]; arm?: (s: number) => Bit[]; leg?: (s: number) => Bit[] };
 
 const S: V3 = [1, 1, Z];
 const TAU = Math.PI * 2;
@@ -22,7 +22,7 @@ const weave = (a: Paint, b: Paint, n: number) => (x: number, y: number, z: numbe
 export const outfits: Record<SkinId, Outfit> = {
   // 밀짚 농부: 챙 넓은 밀짚모자, 멜빵바지, 당근과 밀이 꽂힌 바구니
   farmer: {
-    shirt: '#a9c46a', trouser: '#4a6f9c', boot: '#6b4526', hair: ['#5a3318', '#c98a3f'], hoe: true,
+    shirt: '#a9c46a', trouser: '#4a6f9c', boot: '#6b4526', hoe: true,
     hat: () => {
       const straw = (x: number, _y: number, z: number) => C('#f0d083').lerp(C('#c6963f'), 0.5 + 0.5 * Math.sin(Math.hypot(x, z + 0.02) * 150));
       const R: V3 = [-0.16, 0, 0.04];
@@ -54,7 +54,7 @@ export const outfits: Record<SkinId, Outfit> = {
   },
   // 항구 낚시꾼: 찌를 꽂은 벙거지, 노란 비옷, 물고기 바구니와 뜰채
   angler: {
-    shirt: '#e8eef0', trouser: '#2f4a66', boot: '#e8a92c', hair: ['#2c2a30', '#6a6470'],
+    shirt: '#e8eef0', trouser: '#2f4a66', boot: '#e8a92c',
     hat: () => [
       { g: turned([[0.001, 0.29], [0.2, 0.285], [0.33, 0.23], [0.385, 0.08], [0.4, 0.0], [0.47, -0.06], [0.545, -0.12]], 0, TAU, 44), c: (_x, y) => C('#2f6f80').lerp(C('#57a3ab'), THREE.MathUtils.smoothstep(y, 0.4, 0.7)), p: [0, 0.46, -0.02], r: [-0.12, 0, 0] },
       { ...ring(0.396, 0.012, 0.49, '#f2e6c8', -0.12), p: [0, 0.49, -0.02] },
@@ -84,7 +84,7 @@ export const outfits: Record<SkinId, Outfit> = {
   },
   // 바다 해적: 삼각 모자와 안대, 금단추 외투, 보물 상자
   pirate: {
-    shirt: '#f3e6cb', trouser: '#2c2836', boot: '#2a1c18', hair: ['#1a171c', '#4a4048'],
+    shirt: '#f3e6cb', trouser: '#2c2836', boot: '#2a1c18',
     hat: () => {
       // 챙을 세 군데서 접어 올린다. 뾰족한 곳은 앞과 뒤 양옆
       const lift = (x: number, z: number, R: number) => Math.max(0, R - 0.4) * (0.5 - 0.5 * Math.cos(3 * Math.atan2(x, z))) * 1.15;
@@ -129,7 +129,7 @@ export const outfits: Record<SkinId, Outfit> = {
   },
   // 사막 유목민: 터번과 긴 망토, 물병과 양탄자
   nomad: {
-    shirt: '#f6ead0', trouser: '#b4603a', boot: '#8a5a34', hair: ['#2a1a14', '#6a4630'],
+    shirt: '#f6ead0', trouser: '#b4603a', boot: '#8a5a34',
     hat: () => {
       const cloth = (k: number) => C('#fbf2dc').lerp(C('#dcc49a'), k);
       const bits: Bit[] = [{ g: ball(24), c: cloth(0.2), s: [0.375, 0.3, 0.37], p: [0, 0.47, -0.03] }];
@@ -158,7 +158,7 @@ export const outfits: Record<SkinId, Outfit> = {
   },
   // 화산 광부: 등불 달린 안전모, 불꽃색 조끼, 산소통과 곡괭이
   miner: {
-    shirt: '#5a5660', trouser: '#3a3440', boot: '#2c2628', hand: '#d9772c', hair: ['#4a1c12', '#c8502a'],
+    shirt: '#5a5660', trouser: '#3a3440', boot: '#2c2628', hand: '#d9772c',
     hat: () => [
       { g: new THREE.SphereGeometry(1, seg(36), seg(18), 0, TAU, 0, 1.5), c: (_x, y) => C('#d9880f').lerp(C('#ffc23a'), THREE.MathUtils.smoothstep(y, 0.42, 0.75)), s: [0.405, 0.36, 0.405], p: [0, 0.42, -0.02], r: [-0.14, 0, 0] },
       { g: turned([[0.39, 0.03], [0.44, 0.015], [0.485, -0.02]], 0, TAU, 44), c: '#e09a1c', p: [0, 0.42, -0.02], r: [-0.14, 0, 0], s: [1, 1, 1.08] },
@@ -185,7 +185,7 @@ export const outfits: Record<SkinId, Outfit> = {
   },
   // 극지 탐험가: 털모자와 두꺼운 외투, 눈신과 침낭
   polar: {
-    shirt: '#4f93cc', trouser: '#e6eef4', boot: '#7a5a44', hand: '#c8433c', hair: ['#8a8f9a', '#f2f4f8'], bangs: false,
+    shirt: '#4f93cc', trouser: '#e6eef4', boot: '#7a5a44', hand: '#c8433c', bangs: false,
     hat: () => {
       const r = rng(9), bits: Bit[] = [
         { g: new THREE.SphereGeometry(1, seg(36), seg(18), 0, TAU, 0, 1.75), c: (_x, y) => C('#2f6fae').lerp(C('#6fb2e2'), THREE.MathUtils.smoothstep(y, 0.45, 0.8)), s: [0.4, 0.385, 0.385], p: [0, 0.42, -0.045], r: [-0.62, 0, 0] },

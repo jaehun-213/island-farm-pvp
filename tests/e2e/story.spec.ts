@@ -12,6 +12,7 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     const shop = page.locator('#shop');
     await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
     await page.locator('#title').tap(); // 타이틀을 누르면 시작한다
+    await shop.getByRole('button', { name: '시작하기' }).tap(); // 캐릭터를 만들고 나서야 펼쳐진다
     await expect(shop).toContainText('낯선 섬', { timeout: 60_000 });
     const go = shop.getByRole('button', { name: '계속' });
     await expect.poll(() => page.evaluate(() => document.querySelector<HTMLImageElement>('#shop .page img')?.naturalWidth)).toBeGreaterThan(0);

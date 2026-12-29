@@ -39,6 +39,9 @@ import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs, createSound } from './look/fx';
+import { addHero, editHero, faceOf, heroPrice, plainFace, useHero, wornBy, type Face } from '../../shared/heroes';
+import { headshot } from './look/headshot';
+import heroCfg from '../../data/heroes.json';
 import { type Armor, createPlayer, fishLength, fishModel, type Look } from './look/character';
 import { actionOf, actions, keyed, keyName, keyOf, type Keys, rebind } from '../../shared/keys';
 import { createHands } from './look/hands';
@@ -172,7 +175,7 @@ const loadFarm = (): Farm => {
   }
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, barnUps: 0, tower: 0, orders: { slot: 0, done: [] }, skins: [], skin: null, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, barnUps: 0, tower: 0, orders: { slot: 0, done: [] }, skins: [], skin: null, heroes: [], hero: 0, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -180,10 +183,11 @@ const farm = fixClock(renew(loadFarm()), Date.now());
 // 지금 있는 장소. 내 섬 말고는 밭·가판대를 숨기고 그 장소의 섬을 새로 짓는다
 let place: PlaceId = 'home';
 let gearLook: Look = {};
+let draft: { k: number; name: string; face: Face } | null = null; // 만들거나 고치는 중인 캐릭터. k가 -1이면 새로 만드는 것
 const dress = () => {
-  const s = stats(farm), outfit = farm.skin ? outfits[farm.skin] : undefined;
+  const s = stats(farm), outfit = farm.skin && !draft ? outfits[farm.skin] : undefined; // 만드는 동안에는 머리 모양이 보이게 옷과 투구를 벗긴다
   // 스킨을 입으면 결투장 밖에서는 갑옷 대신 스킨 모습을 보여 준다. 결투장에서는 서로 장비를 알아보게 갑옷이 보인다
-  gearLook = { outfit, armor: outfit && !isArena(place) ? 0 : s.armor as Armor, arms: isArena(place) ? s.arms : undefined }; // 무기는 결투장에서만 꺼낸다
+  gearLook = { face: draft?.face ?? faceOf(farm), outfit, armor: draft || (outfit && !isArena(place)) ? 0 : s.armor as Armor, arms: isArena(place) ? s.arms : undefined }; // 무기는 결투장에서만 꺼낸다
   const made = createPlayer(scene, gearLook);
   hands?.dispose();
   hands = null;
@@ -869,12 +873,16 @@ shopEl.addEventListener('click', (e) => {
   if (e.detail > 0 && !pressedInShop) e.stopPropagation();
 }, true);
 // 창 하나를 상점·대장간·은행이 같이 쓴다
-type Win = 'shop' | 'smith' | 'enchant' | 'bank' | 'lands' | 'tower' | 'story' | 'log' | 'dex' | 'set' | 'bag' | 'skin';
+type Win = 'shop' | 'smith' | 'enchant' | 'bank' | 'lands' | 'tower' | 'story' | 'log' | 'dex' | 'set' | 'bag' | 'skin' | 'hero';
 let win: Win = 'shop';
 let relock = false; // 창을 열 때 마우스가 고정돼 있었으면 닫을 때 다시 고정한다
 // PC에서 가방은 열어 둔 채 걸어 다닌다. 시점과 공격은 멈추고, 결투도 멈추지 않는다(멈추면 멈춘 상대를 피해 다닐 수 있다)
 const strolling = () => !shopEl.hidden && win === 'bag' && !isTouch;
+// 캐릭터 창이 열린 동안에는 카메라가 앞에서 내 캐릭터를 비추고, 끌면 돈다
+const heroing = () => !shopEl.hidden && win === 'hero';
 const openShop = (open: boolean, kind: Win = win) => {
+  if (!open && heroing() && draft && !farm.heroes.length) return; // 첫 캐릭터는 만들어야 시작한다
+  if (draft && !(open && kind === 'hero')) (draft = null), dress();
   win = kind;
   asking = '';
   if (shopEl.hidden) shownWin = '';
@@ -882,6 +890,7 @@ const openShop = (open: boolean, kind: Win = win) => {
   shopEl.hidden = !open;
   document.body.classList.toggle('shopping', open);
   document.body.classList.toggle('strolling', strolling());
+  document.body.classList.toggle('heroing', heroing());
   if (open) {
     document.exitPointerLock?.(); // 상점 버튼을 누를 수 있게 마우스를 풀어 준다. 아이폰에는 이 기능이 없다
     fishing = null;
@@ -890,22 +899,22 @@ const openShop = (open: boolean, kind: Win = win) => {
   } else if (relock) canvas.requestPointerLock()?.catch?.(() => {});
 };
 // 창 머리: 그 장소의 문장, 이름, (대장간의) 갈래, 가진 돈, 닫기
-const emblems: Partial<Record<Win, string>> = { shop: 'w_shop', smith: 'w_smith', enchant: 'w_smith', bank: 'w_bank', lands: 'w_lands', tower: 'w_tower', story: 'w_book', log: 'w_book', dex: 'w_book', set: 'w_set', bag: 'w_bag', skin: 'w_skin' };
+const emblems: Partial<Record<Win, string>> = { shop: 'w_shop', smith: 'w_smith', enchant: 'w_smith', bank: 'w_bank', lands: 'w_lands', tower: 'w_tower', story: 'w_book', log: 'w_book', dex: 'w_book', set: 'w_set', bag: 'w_bag', hero: 'w_hero', skin: 'w_skin' };
 let shownWin = '';
 // 다시 그려도 보던 자리를 지킨다. 다른 창이나 갈래로 바뀌면 맨 위부터
-const scrolls = (of: string) => (shownWin === win + (win === 'smith' ? bench : '') ? [...shopEl.querySelectorAll(of)].map((x) => x.scrollTop) : []);
+const scrolls = (of: string) => (shownWin === win + (win === 'smith' ? bench : draft ? 'draft' : '') ? [...shopEl.querySelectorAll(of)].map((x) => x.scrollTop) : []);
 const head = (title: string, ...tabs: HTMLElement[]) => {
   const close = el('button'), badge = el('i'), bar = el('header', badge, el('h3', title));
   badge.innerHTML = icon(emblems[win]!);
   if (tabs.length) bar.append(el('nav', ...tabs));
-  if (!['story', 'log', 'dex', 'set'].includes(win)) { const purse = price(farm.money); purse.classList.add('purse'); purse.append(el('u', ko.won)); bar.append(purse); }
+  if (!['story', 'log', 'dex', 'set'].includes(win) && !(draft && !farm.heroes.length)) { const purse = price(farm.money); purse.classList.add('purse'); purse.append(el('u', ko.won)); bar.append(purse); }
   close.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9l14 14M23 9L9 23" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
   close.className = 'close';
   close.setAttribute('aria-label', keyText(ko.close));
   close.onclick = () => openShop(false);
-  bar.append(close);
+  if (!draft || farm.heroes.length) bar.append(close);
   shopEl.dataset.win = win; // 장소마다 다른 꾸밈(window.css)
-  shownWin = win + (win === 'smith' ? bench : '');
+  shownWin = win + (win === 'smith' ? bench : draft ? 'draft' : '');
   return bar;
 };
 const frame = (title: string, left: [string, HTMLElement[]], right: [string, HTMLElement[]], kind = '', ...tabs: HTMLElement[]) => {
@@ -1022,7 +1031,72 @@ const renderBag = () => {
   frame(ko.bag, [ko.myGear, [...(risky ? [note(ko.drawnFall)] : []), ...gear.map(gearRow), ...(duel && farm.items.length ? [note(ko.noChange)] : []),
       ...farm.skins.map((id) => { const r = row(`${ko.skins[id]}\n${perkText(id)}`, farm.skin === id ? ko.takeOff : ko.wear, !isArena(place), () => wear(farm.skin === id ? null : id)); r.prepend(skinPic(id)); return r; })]],
     [ko.goodsAll, [...(goods.length ? [cards(goods.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}${sellPrice(id) ? ` · ${won(sellPrice(id))}` : ''}`]))] : []),
-      ...(seeds.length ? [el('h4', ko.seed), cards(seeds.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}`]))] : [])]]);
+      ...(seeds.length ? [el('h4', ko.seed), cards(seeds.map(([id, n]) => [id, names[id], `×${n.toLocaleString()}`]))] : [])]], '', ...bagTabs());
+};
+// 가방의 갈래: 가방, 캐릭터. 결투장에서는 캐릭터를 바꾸지 못한다
+const bagTabs = () => ([['bag', ko.bag], ['hero', ko.hero.tab]] as const).map(([id, name]) => {
+  const b = button([name, id === 'bag' || !isArena(place), () => openShop(true, id), win === id ? 'on' : '']);
+  if (win === id) b.setAttribute('aria-current', 'page');
+  return b;
+});
+// 캐릭터를 만들거나 고친다. 고르는 대로 왼쪽의 진짜 캐릭터가 바뀐다
+const any = (n: number) => Math.floor(Math.random() * n);
+const anyFace = (): Face => ({ girl: any(2) === 1, hair: any(heroCfg.hairs.length), tint: any(heroCfg.tints.length), skin: any(heroCfg.skins.length), eye: any(heroCfg.eyes.length), scarf: any(heroCfg.scarves.length) });
+const anyName = () => ko.hero.names[any(ko.hero.names.length)];
+const startDraft = (k: number) => {
+  const h = farm.heroes[k];
+  draft = { k, name: h?.name ?? anyName(), face: { ...(h?.face ?? (farm.heroes.length ? anyFace() : plainFace)) } };
+  spin = 0;
+  dress();
+};
+const renderDraft = () => {
+  const d = draft!, H = ko.hero, price = d.k < 0 ? heroPrice(farm) : 0, first = !farm.heroes.length;
+  const pick = (id: keyof Face, v: number | boolean, name: string, kind: string, inside: (b: HTMLElement) => void) => {
+    const b = button(['', true, () => { Object.assign(d.face, { [id]: v }); dress(); }, `${kind}${d.face[id] === v ? ' on' : ''}`]);
+    inside(b);
+    b.setAttribute('aria-label', name);
+    if (d.face[id] === v) b.setAttribute('aria-pressed', 'true');
+    return b;
+  };
+  const line = (name: string, ...inside: HTMLElement[]) => { const div = el('div', el('span', name), el('div', ...inside)); div.className = 'pick'; return div; };
+  const dots = (id: 'tint' | 'skin' | 'eye' | 'scarf', list: (string | string[])[]) => line(H[id], ...list.map((c, i) => pick(id, i, `${H[id]} ${i + 1}`, 'dot', (b) => (b.style.background = typeof c === 'string' ? c : `linear-gradient(135deg,${c[0]} 35%,${c[1]} 65%)`))));
+  const name = Object.assign(el('input'), { type: 'text', value: d.name, maxLength: heroCfg.nameMax, placeholder: H.name, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' });
+  name.setAttribute('aria-label', H.name);
+  name.oninput = () => { d.name = name.value; go.disabled = !d.name.trim() || farm.money < price; };
+  const dice = button([H.dice, true, () => { Object.assign(d, { name: d.k < 0 ? anyName() : d.name, face: anyFace() }); dress(); }, 'alt']);
+  const go = button([price || (first ? H.start : d.k < 0 ? H.make : H.save), !!d.name.trim() && farm.money >= price, () => {
+    if (!(d.k < 0 ? addHero(farm, d.name, d.face) : editHero(farm, d.k, d.name, d.face))) return;
+    draft = null;
+    dress();
+    sound.caught(true);
+    if (first) openShop(false);
+  }], H.make);
+  if (price) go.prepend(H.make);
+  const foot = el('footer', ...(first ? [] : [button([ko.back, true, () => { draft = null; dress(); }, 'alt'])]), go), top = line(H.name, name, ...H.sexes.map((s, i) => pick('girl', i === 1, s, 'sex', (b) => b.append(s))), dice);
+  top.classList.add('naming');
+  const hairs = line(H.hair, ...heroCfg.hairs.map((_, i) => pick('hair', i, H.hairs[i], 'tile', (b) => b.append(photo(`./items/hair${i}.webp`)))));
+  hairs.classList.add('hairs');
+  const at = scrolls('.make'), body = el('div', top, hairs, dots('tint', heroCfg.tints), dots('skin', heroCfg.skins), dots('eye', heroCfg.eyes), dots('scarf', heroCfg.scarves));
+  body.className = 'make';
+  foot.className = 'done';
+  shopEl.replaceChildren(head(d.k < 0 ? H.make : H.edit), body, foot);
+  body.scrollTop = at[0] ?? 0;
+};
+// 내 캐릭터들: 바꾸고, 고치고, 새로 만든다
+const renderHero = () => {
+  if (draft) return renderDraft();
+  const H = ko.hero, cost = heroPrice(farm);
+  const cards = farm.heroes.map((h, k) => {
+    const on = k === farm.hero, gear = Object.values(on ? farm.equip : h.equip).map((id) => farm.items.find((i) => i.id === id)).filter((i) => !!i);
+    const div = el('div', photo(headshot(renderer, scene, h.face, () => view.render())), el('span', el('b', h.name), el('p', ...gear.map(gearPic), ...((on ? farm.skin : h.skin) ? [skinPic((on ? farm.skin : h.skin)!)] : []))),
+      button([H.edit, true, () => startDraft(k), 'alt']), button([on ? H.using : H.use, !on, () => { if (useHero(farm, k)) dress(); }]));
+    div.className = `row${on ? ' on' : ''}`;
+    return div;
+  });
+  const more = row(`${H.add}\n${H.about}`, cost, farm.money >= cost, () => startDraft(-1)), list = el('div', ...cards, more), at = scrolls('.heroes');
+  list.className = 'heroes';
+  shopEl.replaceChildren(head(ko.bag, ...bagTabs()), list);
+  list.scrollTop = at[0] ?? 0;
 };
 const packEl = document.getElementById('pack')!;
 packEl.onclick = () => { packEl.blur(); if (!voyage && !growing) openShop(true, 'bag'); };
@@ -1044,7 +1118,7 @@ const renderGear = () => {
   if (!list.some((i) => i.id === chosen)) chosen = list[0]?.id ?? '';
   const it = list.find((i) => i.id === chosen), slot = it && slotOf(it.kind), on = it && farm.equip[slot!] === it.id;
   const cells = tiles(...all.map((p) => tile(gearPic(p[0]), ko.items[p[0].kind], () => (chosen = p[0].id), { tier: p[0].tier, count: p.length > 1 ? p.length : 0, on: p.some((i) => i.id === chosen), note: p[0].found && ko.found,
-    mark: wearing(farm, p[0].id) ? ko.worn : p[0].slots.some(Boolean) ? `✦${p[0].slots.filter(Boolean).length}` : '', label: `${gearName(p[0])}${wearing(farm, p[0].id) ? ` ${ko.wearing}` : ''}` })));
+    mark: wearing(farm, p[0].id) ? ko.worn : wornBy(farm, p[0].id) ?? (p[0].slots.some(Boolean) ? `✦${p[0].slots.filter(Boolean).length}` : ''), label: `${gearName(p[0])}${wearing(farm, p[0].id) ? ` ${ko.wearing}` : ''}` })));
   const detail = () => {
     const look = el('div', gearPic(it!)), charms = el('div', ...it!.slots.map((_, k) => { const b = button(['', k < openSlots(it!), () => openCharm(it!, k)]); b.append(charmPic(it!, k)); b.setAttribute('aria-label', `${ko.enchant} ${k + 1}${ko.slotOf}`); return b; }));
     const facts = el('p', ...power(it!.kind, it!.tier, it!.slots).split(' · ').map((t) => el('span', t))), line = charmLine(it!), pay = sellPriceOf(it!), twins = all.find((p) => p.includes(it!))!;
@@ -1424,6 +1498,7 @@ const renderShop = () => {
   if (win === 'dex') return renderDex();
   if (win === 'set') return renderSet();
   if (win === 'bag') return renderBag();
+  if (win === 'hero') return farm.heroes.length || draft ? renderHero() : (startDraft(-1), renderDraft());
   if (win === 'skin') return renderSkin();
   if (win === 'enchant') return renderEnchant();
   if (win === 'story') return renderPage();
@@ -1535,6 +1610,7 @@ const press = (code: string) => {
   }
   if (code === 'KeyE' && !shopEl.hidden && win === 'story' && performance.now() - openedAt < cfg.story.hold * 1000) return; // 수확하던 E가 막 펼쳐진 쪽을 넘기지 않게
   if (code === 'KeyJ' && (shopEl.hidden || win === 'log')) return void (growing || openShop(!!shopEl.hidden, 'log'));
+  if (code === 'Tab' && heroing()) return openShop(false);
   if (code === 'Tab' && (shopEl.hidden || win === 'bag')) return void (growing || openShop(!!shopEl.hidden, 'bag'));
   if (riding && shopEl.hidden) return void (code === 'KeyE' && ride(false)); // 타고 있는 동안 E는 내리기뿐이다
   if (code === 'KeyE' && (!shopEl.hidden || nearStall())) {
@@ -1572,6 +1648,7 @@ const press = (code: string) => {
   }
 };
 addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return void (e.code === 'Enter' && !e.isComposing && e.target.blur()); // 이름을 쓰는 동안 글자가 조작 키로 들리지 않게
   if (asking && !shopEl.hidden && win === 'set') {
     e.preventDefault();
     if (e.code !== 'Escape') changeOption({ keys: rebind(options.keys, asking, e.code) });
@@ -1810,9 +1887,13 @@ const showArms = () => armKeys.forEach((b) => {
   if (b.lastElementChild!.textContent !== text) b.lastElementChild!.textContent = text;
 });
 
-// ?lineup: 장비 3등급과 무기를 입힌 모습을(?lineup=skins면 스킨 6종을) 나란히 세워 본다(개발 확인용)
+// ?lineup: 장비 3등급과 무기를 입힌 모습을(?lineup=skins면 스킨 6종, hair면 머리 모양 8가지를) 나란히 세워 본다(개발 확인용)
 const asked = new URLSearchParams(location.search).get('lineup');
-const lineup = asked === 'skins' ? skinIds.map((id, i) => {
+const lineup = asked === 'hair' ? heroCfg.hairs.map((_, i) => {
+  const p = createPlayer(scene, { face: { girl: i > 3, hair: i, tint: i, skin: (i + 1) % heroCfg.skins.length, eye: i % heroCfg.eyes.length, scarf: i } });
+  p.root.position.set((i - 3.5) * 0.85, 0, 1.4);
+  return p;
+}) : asked === 'skins' ? skinIds.map((id, i) => {
   const p = createPlayer(scene, { outfit: outfits[id] });
   p.root.position.set((i - 2.5) * 1.15, 0, 1.4);
   return p;
@@ -1829,6 +1910,9 @@ const loadEl = document.getElementById('loading')!;
 const titleEl = document.getElementById('title')!;
 let title = !trying && !location.search.includes('lineup');
 try { title &&= localStorage.getItem('island-title') !== 'off' && !sessionStorage.getItem('island-started'); } catch {} // 쿠키를 막아 둔 브라우저에서는 저장소를 읽기만 해도 오류가 난다
+const asksHero = !trying && !location.search.includes('lineup') && (() => { try { return localStorage.getItem('island-title') !== 'off'; } catch { return true; } })();
+// 처음 켜면 캐릭터부터 만든다. 예전부터 하던 사람도 한 번 만든다(가진 것은 그대로)
+const firstHero = () => { if (asksHero && !farm.heroes.length) openShop(true, 'hero'); };
 let titleK = +title;
 titleEl.hidden = !title;
 titleEl.querySelector('p')!.textContent = isTouch ? ko.startTouch : ko.start;
@@ -1841,10 +1925,11 @@ const begin = () => {
   document.body.classList.remove('title');
   showHelp();
   storyIn = cfg.title.seconds + cfg.story.wait;
+  firstHero();
 };
 titleEl.onclick = () => {
   begin();
-  if (!isTouch) canvas.requestPointerLock()?.catch?.(() => {}); // 누른 김에 마우스로 둘러보게
+  if (!isTouch && shopEl.hidden) canvas.requestPointerLock()?.catch?.(() => {}); // 누른 김에 마우스로 둘러보게
 };
 const loadBar = document.getElementById('loadbar')!;
 let ready = 0, walked = 0, sprayIn = 1, smokeIn = 0;
@@ -1852,7 +1937,9 @@ let ready = 0, walked = 0, sprayIn = 1, smokeIn = 0;
 const turn = { yaw: 0, pitch: Math.atan2(cfg.camera.height - cfg.camera.lookHeight, cfg.camera.distance), zoom: 1 };
 const RAD = Math.PI / 180, recoil = { up: 0, side: 0 }; // 반동: 시점에 얹었다가 저절로 되돌아온다
 let sticky = false;
+let spin = 0, heroK = 0, nearK = 0; // 캐릭터 창: 끌어서 돌린 각도, 앞에서 비추는 정도, 만드는 동안 다가간 정도
 const rotateView = (dx: number, dy: number) => {
+  if (heroing()) return void (spin += dx * 2);
   if (dx || dy) seaYaw = null;
   // 조준해서 화면이 확대된 만큼 느리게 돌아, 화면 속 상대를 따라가는 빠르기가 같다. 핸드폰은 상대가 조준점 가까이 있으면 조금 더 느리다
   const slow = (Math.tan(camera.fov * RAD / 2) / Math.tan((eyeK > 0.5 ? cfg.camera.eye.fov : cfg.camera.fov) * RAD / 2)) * (sticky ? cfg.assist.stick : 1);
@@ -1872,7 +1959,7 @@ const locked = () => document.pointerLockElement === canvas;
 const lookers = new Map<number, { x: number; y: number }>();
 canvas.addEventListener('pointerdown', (e) => {
   if (strolling()) return (relock = true), openShop(false); // 가방 바깥을 누르면 닫고 이어서 한다
-  if (e.pointerType === 'mouse') return void (locked() || canvas.requestPointerLock()?.catch?.(() => {}));
+  if (e.pointerType === 'mouse' && !heroing()) return void (locked() || canvas.requestPointerLock()?.catch?.(() => {}));
   const finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
   if (isArena(place)) return void lookers.set(e.pointerId, finger);
@@ -2195,7 +2282,7 @@ renderer.setAnimationLoop((t) => {
   if (ready < 1) {
     ready = sky.bakeStep();
     loadBar.style.width = `${ready * 100}%`;
-    if (ready === 1) loadEl.classList.add('done'), title || showHelp();
+    if (ready === 1) loadEl.classList.add('done'), title || (showHelp(), firstHero());
   }
   const sailing = sailStep(dt);
   if (strolling() && !fight.me.alive) openShop(false);
@@ -2217,7 +2304,7 @@ renderer.setAnimationLoop((t) => {
   // 1인칭: 낚시·자랑·배·쓰러짐·땅 넓히기는 몸이 보여야 해서 잠깐 뒤에서 본다
   const [wasInside, wasPeek] = [inside, peek];
   peek = zoom && !options[viewKey()];
-  inside = (options[viewKey()] || peek) && !titleK && !fishing && proud <= 0 && !voyage && !growing && !riding && !towerShow && me.alive;
+  inside = (options[viewKey()] || peek) && !titleK && !fishing && proud <= 0 && !voyage && !growing && !riding && !towerShow && !heroing() && me.alive;
   const attack = fighting && free && (keys.has('Mouse0') || keys.has('Attack') || fireLeft > 0);
   fireLeft -= real;
   if (input.x || input.z) fishing = null, proud = 0;
@@ -2402,6 +2489,18 @@ renderer.setAnimationLoop((t) => {
     camera.position.lerp(hitAt.set(Math.sin(a) * r, T.height, Math.cos(a) * r), THREE.MathUtils.smoothstep(titleK, 0, 1));
     camera.lookAt(hitAt.copy(pivot).lerp(from.set(0, T.look, 0), THREE.MathUtils.smoothstep(titleK, 0, 1)));
   }
+  const V = heroCfg.view;
+  heroK = THREE.MathUtils.clamp(heroK + (heroing() ? real : -real) * V.speed, 0, 1);
+  nearK = THREE.MathUtils.clamp(nearK + (draft ? real : -real) * V.speed, 0, 1);
+  if (heroK) {
+    // 창이 오른쪽을 덮으므로 캐릭터가 남은 왼쪽 자리의 가운데에 오게 옆으로 비켜 선다
+    const k = THREE.MathUtils.smoothstep(heroK, 0, 1), near = THREE.MathUtils.smoothstep(nearK, 0, 1), d = THREE.MathUtils.lerp(V.full, V.near, near), high = THREE.MathUtils.lerp(V.lookFull, V.look, near);
+    const off = Math.tan(camera.fov * RAD / 2) * camera.aspect * d * ((shopEl.offsetWidth || canvas.clientWidth * V.side) / canvas.clientWidth);
+    if (heroing()) player.rotation.y = turn.yaw + Math.atan2(off, d) + spin; // 비켜 선 카메라를 마주 본다
+    from.set(player.position.x + cosY * off, player.position.y + high, player.position.z - sinY * off);
+    camera.position.lerp(hitAt.set(from.x + sinY * d, from.y + 0.1, from.z + cosY * d), k);
+    camera.lookAt(toMe.copy(pivot).lerp(from, k));
+  }
   if (eye) {
     // 눈높이로 다가간다. 보는 쪽은 그대로다
     const p = pose(), dip = p.act === 'roll' ? Math.sin(p.at * Math.PI) * E.dip : 0;
@@ -2552,7 +2651,7 @@ renderer.setAnimationLoop((t) => {
   }
   showLabels();
   // 창이 배경을 덮은 동안은 배경을 세 번에 한 번만 그린다(핸드폰 발열·배터리). 글자와 버튼은 그대로 빠르다
-  behind = shopEl.hidden || growing || strolling() ? 0 : (behind + 1) % look.windowEvery;
+  behind = shopEl.hidden || growing || strolling() || heroing() ? 0 : (behind + 1) % look.windowEvery;
   // 가만히 서 있으면 그림자도 두 장면에 한 번만 새로 그린다
   renderer.shadowMap.autoUpdate = !(renderer.shadowMap.autoUpdate && real * 1000 < look.halfGap && !isArena(place) && player.position.equals(stoodAt));
   stoodAt.copy(player.position);
