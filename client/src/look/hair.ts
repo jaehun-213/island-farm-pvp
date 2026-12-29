@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ball, C, strand, type V3 } from './character';
 import { rng, type Bit } from './common';
 
-// 머리 모양 16가지(남자 8, 여자 8). low: 모자나 투구 아래로 보이는 머리, bangs: 앞머리, top: 모자를 쓰면 빼는 윗머리
+// 머리 모양 16가지(남자 8, 여자 8). low: 모자나 투구 아래로 보이는 머리, bangs: 앞머리, top: 모자를 쓰면 빼는 머리(윗머리와, 모자를 뚫고 나올 높이 묶은 머리)
 export type Hair = { low: Bit[]; bangs: Bit[]; top: Bit[] };
 const PI = Math.PI, MID: V3 = [0, 0.29, 0];
 // 머리 겉면의 한 점. th 0 = 정수리, az 0 = 앞·PI = 뒤, k = 머리통에서 뜬 정도
@@ -18,7 +18,7 @@ const tools = (from: THREE.Color, to: THREE.Color, seed: number) => {
   const lock = (pts: V3[], w: number, flat = 0.5, tip = 0.04, light = 0.85): Bit => ({ g: strand(pts, w, flat, tip, MID), c: shade(pts[0], pts[pts.length - 1], light) });
   const cap = (k = 1, down = 0.62): Bit => ({ g: new THREE.SphereGeometry(1, 30, 20, 0, PI * 2, 0, PI * down), c: from, s: [0.338 * k, 0.325 * k, 0.325 * k], p: [0, 0.295, -0.022], r: [-0.42, 0, 0] });
   // 모자를 써도 뒤통수와 옆이 맨살로 보이지 않게 남기는 아랫부분
-  const nape = (): Bit => ({ ...cap(0.998), g: new THREE.SphereGeometry(1, 30, 12, 0, PI * 2, 0.9, PI * 0.62 - 0.9) });
+  const nape = (k = 0.996): Bit => ({ ...cap(k), g: new THREE.SphereGeometry(1, 30, 12, 0, PI * 2, 0.6, PI * 0.62 - 0.6) });
   // 뒤통수를 빗어 넘긴 결: 이마선에서 한 점(묶은 자리)으로 모인다
   const slick = (to3: V3, count = 17, w = 0.075): Bit[] => Array.from({ length: count }, (_, i) => {
     const az = (i / count) * PI * 2, front = Math.cos(az), th = front > 0.2 ? 1.02 + 0.12 * (1 - front) : 1.62 + 0.25 * -front;
@@ -68,7 +68,7 @@ const neat = ({ r, lock, cap }: Tools): Hair => {
 // 아주 짧게 깎은 머리
 const buzz = ({ r, cap, nape }: Tools, from: THREE.Color, to: THREE.Color): Hair => {
   const c = (x: number, y: number, z: number) => from.clone().lerp(to, 0.22 + 0.2 * Math.sin(x * 310) * Math.sin(y * 290) * Math.sin(z * 300)).multiplyScalar(0.95 + r() * 0.12);
-  return { low: [{ ...nape(), c }], bangs: [], top: [{ ...cap(1.005, 0.615), c }, ...[-1, 1].map((s): Bit => ({ g: ball(12), c, s: [0.03, 0.062, 0.05], p: [s * 0.306, 0.33, 0.055] }))] };
+  return { low: [{ ...nape(0.998), c }], bangs: [], top: [{ ...cap(1.005, 0.615), c }, ...[-1, 1].map((s): Bit => ({ g: ball(12), c, s: [0.03, 0.062, 0.05], p: [s * 0.306, 0.33, 0.055] }))] };
 };
 // 돌돌 말린 뭉치 하나
 const twist = () => {
@@ -111,15 +111,15 @@ const long = ({ r, lock, cap, swept }: Tools): Hair => {
 };
 const BAND = '#f3e6cb';
 // 높이 묶은 말총머리
-const pony = ({ r, lock, cap, nape, slick, swept }: Tools): Hair => {
+const pony = ({ r, lock, cap, slick, swept }: Tools): Hair => {
   const knot: V3 = [0, 0.545, -0.262], low = slick(knot, 19).filter((_, i) => i > 4 && i < 15);
   const tail = Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * PI * 2, [x, y] = [Math.cos(a) * 0.05, Math.sin(a) * 0.045]; return lock([[x * 0.5, 0.55 + y * 0.5, -0.275], [x * 1.5, 0.585 + y, -0.42], [x * 1.9, 0.38 + y, -0.525], [x * 1.7, 0.14 + y, -0.52], [x * 0.6 + (r() - 0.5) * 0.05, -0.06 + y, -0.455]], 0.062, 0.7, 0.08); });
   const band: Bit = { g: new THREE.TorusGeometry(0.052, 0.02, 8, 18), c: BAND, p: [0, 0.555, -0.292], r: [0.35, 0, 0] };
-  return { low: [nape(), ...low, ...tail, band], bangs: swept(0.62, 1.1), top: [cap(), ...slick(knot, 19).filter((_, i) => i <= 4 || i >= 15)] };
+  return { low, bangs: swept(0.62, 1.1), top: [cap(), ...tail, band, ...slick(knot, 19).filter((_, i) => i <= 4 || i >= 15)] };
 };
 // 양 갈래로 땋은 머리
-const twin = ({ lock, cap, nape, fringe }: Tools, from: THREE.Color, to: THREE.Color): Hair => {
-  const low = [nape()];
+const twin = ({ lock, cap, fringe }: Tools, from: THREE.Color, to: THREE.Color): Hair => {
+  const low: Bit[] = [];
   for (const s of [-1, 1]) {
     for (let i = 0; i < 6; i++) { const az = s * (1.25 + i * 0.34); low.push(lock([at(1.15, az, 1.06), at(1.6, az - s * 0.02, 1.1), [s * 0.29, 0.115, -0.09]], 0.074, 0.36, 0.5, 0.5)); }
     low.push({ g: new THREE.TorusGeometry(0.043, 0.018, 8, 16), c: BAND, p: [s * 0.305, 0.095, -0.075], r: [PI / 2 - 0.2, s * 0.35, 0] });
@@ -139,8 +139,8 @@ const mop = ({ r, lock, cap, fringe }: Tools): Hair => {
   return { low: ring(15, 1.25, 1.86, 0.084, 1.1), bangs: fringe(1.24, 0.076), top: [cap(), ...ring(13, 0.15, 1.55, 0.098, 1.15)] };
 };
 // 이마를 드러내고 뒤로 빗어 넘긴 머리
-const back = ({ r, lock, cap, nape }: Tools): Hair => {
-  const top = [cap(1.0, 0.6)], low = [nape()];
+const back = ({ r, lock, cap }: Tools): Hair => {
+  const top = [cap(1.0, 0.6)], low: Bit[] = [];
   for (let i = 0; i < 13; i++) { // 이마선에서 솟았다가 정수리를 지나 뒤통수까지
     const x = -0.264 + i * 0.044, h = Math.sqrt(1 - (x / 0.34) ** 2), j = (r() - 0.5) * 0.02;
     top.push(lock([[x, 0.30 + 0.215 * h, 0.262 * h], [x * 1.04, 0.33 + 0.315 * h + j, 0.225 * h], [x * 1.06, 0.33 + 0.325 * h + j, -0.06], [x * 1.05, 0.31 + 0.17 * h, -0.05 - 0.29 * h], [x * 0.95, 0.24, -0.08 - 0.28 * h], [x * 0.7, 0.10, -0.06 - 0.24 * h]], 0.056, 0.55, 0.25));
@@ -159,11 +159,11 @@ const spike = (t: Tools, from: THREE.Color, to: THREE.Color): Hair => {
   return { low, bangs: [], top };
 };
 // 뒤로 모아 짧게 묶은 머리
-const tuft = ({ r, lock, cap, nape, slick }: Tools): Hair => {
+const tuft = ({ r, lock, cap, slick }: Tools): Hair => {
   const knot: V3 = [0, 0.36, -0.326], all = slick(knot, 19, 0.082), behind = (_: Bit, i: number) => i > 4 && i < 15;
   const tail = Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * PI * 2, [x, y] = [Math.cos(a) * 0.05, Math.sin(a) * 0.045]; return lock([[x * 0.4, 0.36 + y * 0.4, -0.335], [x * 1.4, 0.375 + y, -0.42], [x * 1.9, 0.28 + y * 1.4, -0.485], [x * 1.5 + (r() - 0.5) * 0.04, 0.16 + y, -0.465 - r() * 0.03]], 0.058, 0.75, 0.08); });
   const strays = [-1, 1].map((s) => lock([at(0.75, s * 0.35, 1.02), at(0.95, s * 0.62, 1.13), at(1.3, s * 0.95, 1.12), at(1.62, s * 1.08, 1.05)], 0.04, 0.45, 0.08)); // 이마 옆으로 흘러내린 두 가닥
-  return { low: [nape(), ...all.filter(behind), ...tail, { g: new THREE.TorusGeometry(0.046, 0.019, 8, 18), c: '#7a3b2a', p: [0, 0.365, -0.35], r: [0.1, 0, 0] }], bangs: strays, top: [cap(), ...all.filter((b, i) => !behind(b, i))] };
+  return { low: all.filter(behind), bangs: strays, top: [cap(), ...tail, { g: new THREE.TorusGeometry(0.046, 0.019, 8, 18), c: '#7a3b2a', p: [0, 0.365, -0.35], r: [0.1, 0, 0] }, ...all.filter((b, i) => !behind(b, i))] };
 };
 // 정수리에서 어깨까지 이어지는 겉머리. 긴 머리들이 함께 쓴다
 const veil = ({ lock }: Tools) => Array.from({ length: 13 }, (_, i) => { const az = 0.95 + (i / 12) * (PI * 2 - 1.9); return lock([at(0.12, az, 1.02), at(0.7, az, 1.1), at(1.2, az, 1.14), at(1.62, az, 1.15)], 0.092, 0.34, 0.3, 0.5); });
@@ -195,22 +195,22 @@ const half = (t: Tools): Hair => {
 };
 // 높이 묶어 양옆으로 늘어뜨린 머리
 const tails = (t: Tools): Hair => {
-  const { r, lock, cap, nape, slick, fringe } = t;
-  const low = [nape()], top = [cap()];
+  const { r, lock, cap, slick, fringe } = t;
+  const low: Bit[] = [], top = [cap()];
   for (const s of [-1, 1]) {
     const knot: V3 = [s * 0.285, 0.47, -0.1];
     const rows = parted(t, s, knot);
     low.push(...rows.slice(3));
     top.push(...rows.slice(0, 3), ...slick(knot, 17, 0.07).filter((_, i) => { const az = (i / 17) * PI * 2; return Math.sin(az) * s > -0.05; }));
-    for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2, [x, z] = [Math.cos(a) * 0.045, Math.sin(a) * 0.05]; low.push(lock([[s * 0.30 + x * 0.5, 0.475, -0.1 + z * 0.5], [s * 0.42 + x, 0.49, -0.11 + z], [s * 0.49 + x * 1.5, 0.30, -0.11 + z * 1.5], [s * 0.47 + x * 1.5, 0.08, -0.09 + z * 1.4], [s * 0.40 + x * 0.6 + (r() - 0.5) * 0.04, -0.1, -0.06 + z * 0.6]], 0.056, 0.7, 0.07)); }
-    low.push({ g: new THREE.TorusGeometry(0.05, 0.02, 8, 18), c: RIBBON, p: [s * 0.325, 0.483, -0.102], r: [0, PI / 2, 0] });
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2, [x, z] = [Math.cos(a) * 0.045, Math.sin(a) * 0.05]; top.push(lock([[s * 0.30 + x * 0.5, 0.475, -0.1 + z * 0.5], [s * 0.42 + x, 0.49, -0.11 + z], [s * 0.49 + x * 1.5, 0.30, -0.11 + z * 1.5], [s * 0.47 + x * 1.5, 0.08, -0.09 + z * 1.4], [s * 0.40 + x * 0.6 + (r() - 0.5) * 0.04, -0.1, -0.06 + z * 0.6]], 0.056, 0.7, 0.07)); }
+    top.push({ g: new THREE.TorusGeometry(0.05, 0.02, 8, 18), c: RIBBON, p: [s * 0.325, 0.483, -0.102], r: [0, PI / 2, 0] });
   }
   return { low, bangs: fringe(1.2), top };
 };
 // 양쪽 위로 동그랗게 말아 올린 머리
 const buns = (t: Tools, from: THREE.Color, to: THREE.Color): Hair => {
-  const { lock, cap, nape, slick, fringe } = t;
-  const top = [cap()], low = [nape()];
+  const { lock, cap, slick, fringe } = t;
+  const top = [cap()], low: Bit[] = [];
   for (const s of [-1, 1]) {
     const c: V3 = [s * 0.235, 0.64, -0.06];
     const rows = parted(t, s, [s * 0.2, 0.545, -0.06]);
@@ -228,5 +228,8 @@ const buns = (t: Tools, from: THREE.Color, to: THREE.Color): Hair => {
 };
 
 const styles = [wild, neat, buzz, curl, bob, long, pony, twin, mop, back, spike, tuft, wave, half, tails, buns]; // data/heroes.json hairs와 같은 순서
-export const hairOf = (style: number, from: THREE.Color, to: THREE.Color): Hair => styles[style](tools(from, to, 77), from, to);
+export const hairOf = (style: number, from: THREE.Color, to: THREE.Color): Hair => {
+  const t = tools(from, to, 77), hair = styles[style](t, from, to);
+  return { ...hair, low: [t.nape(), ...hair.low] };
+};
 export const hairColor = (pair: readonly string[]) => pair.map((c) => C(c)) as [THREE.Color, THREE.Color];
