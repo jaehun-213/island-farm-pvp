@@ -800,7 +800,7 @@ const autoStep = (dt: number, time: number, now: number, moving: boolean) => {
     park(tower.root, towerCfg.park);
     if (tower.update(dt, farm.tower, towerCfg.rise)) {
       puffs.burst({ at: tower.root.position.clone().setY(tower.height()), count: farm.tower === towerTop ? 90 : 36, color: '#ffe2a0', size: 0.12, speed: 1.6, up: 1.8, life: 1.1, gravity: 2.5, spread: 1.1 });
-      sound.harvest();
+      sound.cheer();
     }
   }
   if (!tractor.root.visible) return void (riding = false);
@@ -1448,7 +1448,7 @@ const siteStep = (now: number) => {
     setMood(here);
     findBoxes();
     [message, messageLeft] = [ko.digDone[here as 'desert'], 5];
-    sound.harvest();
+    sound.cheer();
     for (let i = 0; i < coords.length; i++) dust(i);
     puffs.burst({ at: site.position.clone().setY(0.6), count: 90, color: here === 'polar' ? '#ffd9a0' : here === 'storm' ? '#fff2a0' : '#bfeaf5', size: 0.1, speed: 1.2, up: 4.2, life: 1.3, gravity: 6, spread: 0.5 });
   }
