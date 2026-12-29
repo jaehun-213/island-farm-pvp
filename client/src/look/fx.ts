@@ -156,19 +156,28 @@ export const createSound = () => {
       o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.05);
     });
   };
-  const hiss = (hz: number, len: number, vol: number) => {
+  const hiss = (hz: number, len: number, vol: number, wait = 0) => {
     if (!ctx) return;
-    const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    const t = ctx.currentTime + wait, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     s.buffer = noise; f.type = 'bandpass'; f.frequency.value = hz * (0.9 + Math.random() * 0.2); f.Q.value = 0.8; // 매번 조금씩 다르게
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
     s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 3, len + 0.05);
+  };
+  // 뽁: 음이 빠르게 떨어지는 짧고 둔한 소리
+  const pop = (hz: number, len: number, vol: number, wait = 0) => {
+    if (!ctx) return;
+    const t = ctx.currentTime + wait, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * 0.4, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+    o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.02);
   };
   return {
     start,
     setVolume: (to: typeof volume) => { volume = to; level(); },
     place: (id: string) => { at = id; if (ctx) { music.place(id); blow(); } },
-    // 이어서 거두면 한 음씩 올라간다(다섯 음 음계라 겹쳐도 어울린다)
-    harvest: (run = 0) => { const up = 2 ** ([0, 2, 4, 7, 9][run % 5] / 12 + Math.floor(run / 5)); hiss(2600, 0.14, 0.25); tone([523 * up, 784 * up], 0.07, 0.22); },
+    // 잎을 스치고(사각) 줄기를 꺾어(똑) 뽑는다(뽁). 동전 소리처럼 들리지 않게 맑은 음은 쓰지 않고, 이어서 거두면 뽑는 소리가 조금씩 높아진다
+    harvest: (run = 0) => { hiss(3400, 0.14, 0.7); hiss(1500, 0.05, 0.9, 0.07); pop(400 * 2 ** (Math.min(run, 9) / 12), 0.1, 0.18, 0.08); hiss(2300, 0.22, 0.35, 0.12); },
+    cheer: () => { hiss(2600, 0.14, 0.25); tone([523, 784], 0.07, 0.22); }, // 등대 한 층, 개간 끝
     plant: () => { hiss(700, 0.16, 0.35); tone([330], 0, 0.14, 'sine', 0.14); },
     step: () => hiss(places[at].step, 0.07, 0.05),
     engine: (go: boolean) => { tone([go ? 74 : 58], 0, 0.09, 'sawtooth', 0.05); hiss(go ? 320 : 220, 0.07, 0.07); },
