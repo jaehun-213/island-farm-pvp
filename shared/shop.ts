@@ -1,7 +1,9 @@
 import crops from '../data/crops.json';
+import enchants from '../data/enchants.json';
 import fish from '../data/fish.json';
 import type { CropId, Farm } from './farm';
 import { localFish } from './fish';
+import { dayOf } from './pvp';
 import { gain } from './skills';
 
 // 가격은 항상 data에서 다시 계산한다(화면이 보낸 값은 쓰지 않음)
@@ -23,6 +25,23 @@ export function buySeed(f: Farm, crop: CropId, n = 1) {
   if (f.money < price) return false;
   f.money -= price;
   f.seeds[crop] = (f.seeds[crop] ?? 0) + n;
+  return true;
+}
+
+// 인챈트 조각: 낚시로 안 나올 때 돈으로 산다. 하나 살 때마다 값이 times배로 오르고 자정에 처음 값으로 돌아온다. 되팔 수는 없다
+const S = enchants.shop;
+const bought = (f: Farm, now: number) => (f.shards.day === dayOf(now / 1000) ? f.shards.n : 0);
+// 다음 하나의 값: 앞 두 자리만 남긴다(적어도 round 단위)
+export const shardCost = (f: Farm, now: number) => {
+  const p = S.price * S.times ** bought(f, now), unit = Math.max(S.round, 10 ** (Math.floor(Math.log10(p)) - 1));
+  return Math.round(p / unit) * unit;
+};
+export function buyShard(f: Farm, now: number) {
+  const cost = shardCost(f, now);
+  if (f.money < cost) return false;
+  f.money -= cost;
+  f.inventory[enchants.shard] = (f.inventory[enchants.shard] ?? 0) + 1;
+  f.shards = { day: dayOf(now / 1000), n: bought(f, now) + 1 };
   return true;
 }
 

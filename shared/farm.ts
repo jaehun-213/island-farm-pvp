@@ -23,6 +23,7 @@ export type Farm = {
   tractor: boolean; harvester: number | null; barn: Record<string, number>; barnUps: number; // 트랙터, 자동 수확기가 마지막으로 돈 시각, 창고와 창고를 넓힌 횟수(shared/auto.ts)
   tower: number; // 등대를 쌓은 층(shared/tower.ts)
   orders: { slot: number; done: string[] }; // 이번 시간에 건넨 주문(shared/orders.ts)
+  shards: { day: string; n: number }; // 오늘 상점에서 산 인챈트 조각(shared/shop.ts)
   skins: SkinId[]; skin: SkinId | null; // 가진 스킨, 입은 스킨(shared/skins.ts)
   heroes: Hero[]; hero: number; // 만든 캐릭터들, 지금 쓰는 캐릭터(shared/heroes.ts)
   settled: boolean; // 능력이 스킨·인챈트에 있던 때의 값을 돌려받았는지(shared/skills.ts settle)
@@ -45,6 +46,7 @@ export const newFarm = (now: number): Farm => ({
   barnUps: 0,
   tower: 0,
   orders: { slot: 0, done: [] },
+  shards: { day: '', n: 0 },
   skins: [],
   skin: null,
   heroes: [],

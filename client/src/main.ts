@@ -21,7 +21,7 @@ import { type LandId, canOpen, cropsOf, expandCost, fieldOf, digCost, isLand, is
 import landCfg from '../../data/lands.json';
 import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/story';
 import { dex, dexFrom, dexIds, fishTable, goldWidth, rollFish, waitSeconds } from '../../shared/fish';
-import { buyRod, buySeed, sellAll, sellPrice, worth } from '../../shared/shop';
+import { buyRod, buySeed, buyShard, sellAll, sellPrice, shardCost, worth } from '../../shared/shop';
 import { type EnchantId, bonus, costOf, cropCount, enchant, enchantOf, enchantsFor, openSlots, readSlot, refusal, strip } from '../../shared/enchant';
 import { type Kind, armOfTier, buyItem, defenseOf, equipItem, isArmor, priceOf, renew, sellItem, sellPriceOf, slotOf, stats, unequip, wearing, worn } from '../../shared/items';
 import weapons from '../../data/weapons.json';
@@ -178,7 +178,7 @@ const loadFarm = (): Farm => {
   }
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '');
-    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, barnUps: 0, tower: 0, orders: { slot: 0, done: [] }, skins: [], skin: null, heroes: [], hero: 0, settled: false, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
+    if (d.version === farmCfg.saveVersion) return { rod: 0, land: 0, seeds: {}, bank: 0, items: [], storage: { items: [], goods: {} }, story: { seen: [], deeds: [] }, fields: {}, equip: {}, pvp: newRecord(), tractor: false, harvester: null, barn: {}, barnUps: 0, tower: 0, orders: { slot: 0, done: [] }, shards: { day: '', n: 0 }, skins: [], skin: null, heroes: [], hero: 0, settled: false, caught: dexFrom(d.farm.inventory, d.farm.storage?.goods ?? {}), ...d.farm };
   } catch {}
   return newFarm(Date.now());
 };
@@ -1604,6 +1604,7 @@ const renderShop = () => {
     el('section', el('h4', ko.seed), seeds, el('h4', ko.upgrades),
       pic('rod', next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}${next.goldMul > 1 ? ` · ${ko.rodGold} ${next.goldMul}${ko.times}` : ''}`, next.price, farm.money >= next.price, () => buyRod(farm))
         : row(`${ko.rod}\n${ko.maxRod}`, '', false, () => 0)),
+      pic('shard', row(`${ko.fish.shard}\n${ko.shardHave} ${farm.inventory.shard ?? 0}${ko.count} · ${ko.shardUp}`, shardCost(farm, Date.now()), farm.money >= shardCost(farm, Date.now()), () => buyShard(farm, Date.now()))),
       // 땅 넓히기는 그 땅의 가판대에서만(로비 상점에는 없다)
       ...!isFarm(place) ? [] : landCost !== undefined
         ? [pic('field', row(`${ko.places[here]} ${ko.land} ${fd.land + 1}${ko.rodLevel} \n+${farmCfg.expandTiles}${ko.tile}`, landCost, farm.money >= landCost && isReady(fd, Date.now()), () => {

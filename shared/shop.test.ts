@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
-import { harvest, newFarm, plant, plow } from './farm';
-import { buyRod, buySeed, sellAll, sellPrice } from './shop';
+import { autoHarvest } from './auto';
+import { type CropId, harvest, newFarm, plant, plow } from './farm';
+import { buyRod, buySeed, buyShard, sellAll, sellPrice, shardCost } from './shop';
 
 test('판매→돈 증가→씨앗 구매→심기가 한 흐름으로 된다', () => {
   const f = newFarm(0);
@@ -28,6 +29,37 @@ test('돈이 모자라면 못 사고, 없는 물건은 못 판다', () => {
   expect(buySeed(f, 'pumpkin')).toBe(false);
   expect(sellAll(f, 'pumpkin')).toBe(0);
   expect(f.money).toBe(199);
+});
+
+test('인챈트 조각은 50만 원부터 하나 살 때마다 1.2배(깔끔한 값), 자정에 처음 값으로. 돈이 모자라면 못 사고 되팔 수 없다', () => {
+  const f = newFarm(0), noon = Date.UTC(2026, 11, 30, 3), day = 24 * 3600e3, paid: number[] = [];
+  f.money = 1e9;
+  for (let i = 0; i < 20; i++) {
+    paid.push(shardCost(f, noon) / 10_000);
+    expect(buyShard(f, noon)).toBe(true);
+  }
+  expect(paid).toEqual([50, 60, 70, 90, 100, 120, 150, 180, 210, 260, 310, 370, 450, 530, 640, 770, 920, 1100, 1300, 1600]);
+  expect([f.money, f.inventory.shard]).toEqual([1e9 - paid.reduce((a, b) => a + b) * 10_000, 20]);
+  expect(sellAll(f, 'shard')).toBe(0);
+  f.money = 600_000;
+  expect(buyShard(f, noon)).toBe(false);
+  expect(buyShard(f, noon + day)).toBe(true); // 50만
+  expect(buyShard(f, noon + day)).toBe(false);
+  expect([f.money, f.inventory.shard]).toEqual([100_000, 21]);
+});
+
+// 남극까지 33칸씩 넓히고 창고를 세 번 넓힌 자동 수확기를 하루 놔두면 818만 원. 낚시 한 시간만큼만 사져서 낚시가 쓸모 있다
+test('자동 수확기의 하루 수입으로 사는 조각은 7개다', () => {
+  const f = newFarm(0), rows = (crop: CropId) => Array.from({ length: 33 }, () => ({ crop, plantedAt: 0 })), day = 24 * 3600e3;
+  f.tiles = rows('pumpkin');
+  f.fields = { desert: { land: 3, readyAt: 1, tiles: rows('melon') }, volcano: { land: 3, readyAt: 1, tiles: rows('dragon') }, polar: { land: 3, readyAt: 1, tiles: rows('iceflower') } };
+  [f.harvester, f.barnUps] = [0, 3];
+  autoHarvest(f, day);
+  f.money = Object.entries(f.barn).reduce((sum, [id, n]) => sum + n * sellPrice(id), 0);
+  expect(f.money).toBe(8_181_360);
+  let n = 0;
+  while (buyShard(f, day)) n++;
+  expect(n).toBe(7);
 });
 
 test('낚싯대는 2,000원 → 1만 → 5만 → 30만 → 150만 원 순서로 한 단계씩, 6단계가 끝', () => {
