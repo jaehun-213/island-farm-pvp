@@ -282,6 +282,8 @@
   "onlyPower": "능력치 효과는 장비마다 하나만",
   "onlyOnce": "이 장비에 이미 붙어 있어요",
   "cropAny": "작물",
+  "shardHave": "내 조각",
+  "shardUp": "살수록 오르고 자정에 처음 값",
   "shardCaught": "인챈트 조각을 낚았다! 대장간에서 장비에 붙여요",
   "tier": "등급",
   "found": "주운",

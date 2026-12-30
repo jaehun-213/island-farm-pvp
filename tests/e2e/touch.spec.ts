@@ -164,7 +164,7 @@ test.describe('핸드폰', () => {
     test.setTimeout(120_000); // 느린 검사 서버에서도 끝나게
     await page.setViewportSize(turned ? { width: 360, height: 740 } : { width: 740, height: 320 });
     await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
-      money: 100_000, rod: 0, land: 0, seeds: {},
+      money: 1_000_000, rod: 0, land: 0, seeds: {},
       inventory: { wheat: 1, carrot: 1, pumpkin: 1, minnow: 1, carp: 1, bass: 1, salmon: 1, goldfish: 1 },
       tiles: Array.from({ length: 9 }, () => null),
     } })));
@@ -173,13 +173,17 @@ test.describe('핸드폰', () => {
     await expect(page.locator('#status')).toContainText('E: 상점');
     await page.locator('button[data-code="KeyE"]').tap();
     const shop = page.locator('#shop');
-    await expect(shop).toContainText('100,000원'); // 상점을 여는 터치로 물건이 사지지 않는다
+    await expect(shop).toContainText('1,000,000원'); // 상점을 여는 터치로 물건이 사지지 않는다
     for (const name of ['밀 씨앗', '당근 씨앗', '호박 씨앗']) await shop.getByRole('button', { name: `${name} 1개` }).tap();
     for (const name of ['낚싯대 2단계', '땅 확장 1단계']) await shop.locator('.row', { hasText: name }).getByRole('button').tap();
+    const shard = shop.locator('.row', { hasText: '인챈트 조각' });
+    await shard.getByRole('button', { name: '500,000원' }).tap();
+    await expect(shard).toContainText('내 조각 1개');
+    await expect(shard.getByRole('button', { name: '600,000원' })).toBeDisabled();
     for (const name of [/^밀 1개/, /^황금물고기/]) await shop.getByRole('button', { name }).tap();
     const farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.seeds).toEqual({ wheat: 1, carrot: 1, pumpkin: 1 });
-    expect([farm.rod, farm.land, farm.inventory.wheat, farm.inventory.goldfish]).toEqual([1, 1, 0, 0]);
+    expect([farm.rod, farm.land, farm.inventory.wheat, farm.inventory.goldfish, farm.inventory.shard]).toEqual([1, 1, 0, 0, 1]);
   });
 
   test('손가락으로 톡 누르면 전체 화면이 되고, 설정에서 끄고 켤 수 있다', async ({ page }) => {

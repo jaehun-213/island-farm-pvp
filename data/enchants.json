@@ -1,5 +1,6 @@
 {
   "shard": "shard",
+  "shop": { "price": 500000, "times": 1.2, "round": 100000 },
   "levels": 3,
   "costs": [
     { "money": 2000, "shards": 1, "crops": {} },
