@@ -51,7 +51,8 @@
     "buzz": { "bite": [70, 50, 70], "caught": [30], "hurt": [35], "down": [220] }
   },
   "grow": {
-    "seconds": 3.4,
+    "seconds": 4,
+    "step": 0.25,
     "pitch": 0.95,
     "far": 1.05,
     "around": 8,
