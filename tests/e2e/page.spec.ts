@@ -143,7 +143,7 @@ test('설정에서 조작 키를 바꾸면 새 키로 움직이고, 안내의 �
   await page.keyboard.down('KeyT');
   await expect.poll(z).toBeLessThan(from - 0.5);
   await page.keyboard.up('KeyT');
-  await page.evaluate(() => { const g = (window as any).game; g.farm.tiles.forEach((t: any) => (t.plantedAt = 0)); });
+  await page.evaluate(() => { const g = (window as any).game; g.player.position.set(0, 0, 0); g.farm.tiles.forEach((t: any) => (t.plantedAt = 0)); });
   await expect(page.locator('#hint')).toContainText('F: 수확');
   await page.keyboard.press('KeyF');
   await expect.poll(() => page.evaluate(() => (window as any).game.farm.inventory.wheat ?? 0)).toBe(1);

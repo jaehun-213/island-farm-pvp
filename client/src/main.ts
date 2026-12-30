@@ -549,19 +549,21 @@ const sailStep = (dt: number) => {
 // 땅을 산 순간: 카메라가 올라가고, 섬이 넓어진 뒤 새 흙칸이 하나씩 솟는다
 const g = cfg.grow;
 const smooth = THREE.MathUtils.smoothstep;
-let growing: { at: number; from: number; old: number; stall: THREE.Vector3; done: number; skip: boolean } | null = null;
+let growing: { at: number; from: number; old: number; stall: THREE.Vector3; done: number } | null = null;
 const growIsland = () => {
-  const [from, old, at] = [n, coords.length, stall.position.clone()];
-  layout();
-  growing = { at: 0, from, old, stall: at, done: old, skip: true };
+  growing = { at: -2, from: n, old: coords.length, stall: stall.position.clone(), done: coords.length };
   document.body.classList.add('growing');
-  showGrow(0);
 };
 const showGrow = (dt: number) => {
   if (!growing) return 0;
-  // 섬을 새로 짓느라 걸린 시간은 장면 시간에 넣지 않는다(느린 PC에서 장면이 통째로 건너뛰어지던 문제)
-  if (growing.skip) [dt, growing.skip] = [0, false];
-  growing.at = Math.min(1, growing.at + dt / g.seconds);
+  // 상점이 사라진 화면을 한 번 그린 다음에 섬을 새로 짓는다. 먼저 지으면 핸드폰이 멈칫하는 동안 상점이 그대로 남는다
+  if (growing.at < 0) {
+    if (++growing.at) return 0;
+    layout();
+    dt = 0;
+  }
+  // 새 섬을 처음 그리느라 오래 걸린 한 장면이 넓어지는 모습을 건너뛰지 않게 한 번에 나아가는 시간을 막는다
+  growing.at = Math.min(1, growing.at + Math.min(dt, g.step) / g.seconds);
   const { at, from, old } = growing;
   const swell = smooth(at, g.swellFrom, g.swellTo);
   const k = 1 - (1 - from / n) * (1 - swell);
