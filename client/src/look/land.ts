@@ -198,15 +198,16 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     const cells = new Map<string, number>();
     for (const s of spots) cells.set(cellOf(s), (cells.get(cellOf(s)) ?? 0) + 1);
     const parts = new Map([...cells].map(([k, n]) => [k, Object.assign(new THREE.InstancedMesh(blade, grassMat, n), { count: 0, userData: { full: n } })]));
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), at3 = new THREE.Vector3(), size3 = new THREE.Vector3();
+    const [dark, green, dry] = [palette.grassDark, palette.grass, palette.wheat].map((hex) => new THREE.Color(hex)); // 잎마다 새로 만들면 섬에 닿을 때 멈칫한다
     spots.forEach(([x, z, d], i) => {
       const lush = noise2(x * 1.7 + 3, z * 1.7);
       const tall = look.grass.height * (0.55 + lush * 0.9) * (0.7 + r() * 0.6) * (d > 0.2 ? 0.8 : 1);
-      m.compose(new THREE.Vector3(x, shape.height(x, z, d) - 0.01, z), q.setFromEuler(e.set((r() - 0.5) * 0.5, r() * 6.28, (r() - 0.5) * 0.5)), new THREE.Vector3(0.017 + r() * 0.012, tall, tall));
+      m.compose(at3.set(x, shape.height(x, z, d) - 0.01, z), q.setFromEuler(e.set((r() - 0.5) * 0.5, r() * 6.28, (r() - 0.5) * 0.5)), size3.set(0.017 + r() * 0.012, tall, tall));
       const part = parts.get(cellOf(spots[i]))!, at = part.count++;
       part.setMatrixAt(at, m);
       const t = noise2(x * 0.8 + 50, z * 0.8) * 0.7 + r() * 0.4;
-      c.set(palette.grassDark).lerp(new THREE.Color(palette.grass), t).lerp(new THREE.Color(palette.wheat), Math.max(0, r() - 0.9) * 1.4 + (d > 0.3 ? 0.12 : 0));
+      c.copy(dark).lerp(green, t).lerp(dry, Math.max(0, r() - 0.9) * 1.4 + (d > 0.3 ? 0.12 : 0));
       part.setColorAt(at, c);
     });
     grass = [...parts.values()];

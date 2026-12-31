@@ -55,6 +55,8 @@
   - blockers도 평소에는 한 덩어리로 그리고, 카메라를 가려 비쳐 보일 때만 `split()`이 조각으로 되돌린다.
   - 자리 계산은 `view.render()`가 장면마다 한 번만 한다(`matrixWorldAutoUpdate`를 껐다). 지은 뒤에 움직이는 소품은 boats·flames에 넣거나 이름을 'moving'으로 한다. 아니면 움직여도 제자리에 그려진다.
   - 마무리 효과는 절반 크기로 그리고 화면 전체는 마지막에 한 번만 칠한다(`createFinish`). 화면 전체를 다시 칠하는 단계를 더하지 않는다.
+  - 한 장면 걸러 그리기(반사·그림자)는 바로 앞 장면이 아니라 평균(`gap`)을 보고 정한다. 한 번 늦었다고 더 무겁게 그리면 계속 늦어진다.
+  - 섬을 지을 때 도는 큰 반복문(풀 심기 등) 안에서 Color·Vector3·글자를 새로 만들지 않는다. 섬에 닿을 때 멈칫한다. 주변광을 굽는 PMREMGenerator는 하나를 계속 쓴다.
   - 화면 글자는 `showHud()`가 look.json `hudGap`(1000분의 60초)마다 다시 셈한다. 장면마다 `clientWidth` 같은 크기를 묻지 않고 `full`을 쓴다.
 - 결투장 상대(봇)는 `data/look.json`의 `botDetail`만큼 곡면을 덜 쪼개 만든다(한 명 약 5.6만 → 2.6만 삼각형). 내 캐릭터는 그대로다.
 - 카메라를 가리는 큰 물체는 `land.ts`의 `blockers`에 넣는다. 카메라는 그 물체의 실제 모양에 굵은 광선 5줄을 쏴 보고, 막히면 위로 들어 넘겨 본다(`main.ts`의 `clearAt`, 수치는 scene.json camera의 `radius`·`liftStep`·`liftSpeed`).

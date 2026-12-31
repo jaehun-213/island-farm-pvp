@@ -171,12 +171,36 @@ export const createSound = () => {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
     o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.02);
   };
+  // 쓱: 부풀었다 가라앉는 부드러운 소리. 갑자기 시작하지 않아 터지는 소리로 들리지 않는다
+  const swell = (node: AudioScheduledSourceNode & { connect(to: AudioNode): AudioNode }, hz: AudioParam, from: number, to: number, len: number, vol: number, wait: number, filter?: AudioNode) => {
+    const t = ctx!.currentTime + wait, g = ctx!.createGain();
+    hz.setValueAtTime(from, t); hz.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueCurveAtTime(Float32Array.from({ length: 33 }, (_, i) => vol * Math.sin((i / 32) ** 0.7 * Math.PI) ** 2), t, len);
+    (filter ? node.connect(filter) : node).connect(g).connect(out);
+    node.start(t); node.stop(t + len + 0.02);
+  };
+  const rub = (from: number, to: number, len: number, vol: number, wait = 0) => {
+    const s = ctx!.createBufferSource(), f = ctx!.createBiquadFilter();
+    s.buffer = noise; s.loop = true; s.loopStart = Math.random() * 3; f.type = 'bandpass'; f.Q.value = 0.9;
+    swell(s, f.frequency, from, to, len, vol, wait, f);
+  };
+  let pickAt = 0;
   return {
     start,
     setVolume: (to: typeof volume) => { volume = to; level(); },
     place: (id: string) => { at = id; if (ctx) { music.place(id); blow(); } },
-    // 잎을 스치고(사각) 줄기를 꺾어(똑) 뽑는다(뽁). 동전 소리처럼 들리지 않게 맑은 음은 쓰지 않고, 이어서 거두면 뽑는 소리가 조금씩 높아진다
-    harvest: (run = 0) => { hiss(3400, 0.14, 0.7); hiss(1500, 0.05, 0.9, 0.07); pop(400 * 2 ** (Math.min(run, 9) / 12), 0.1, 0.18, 0.08); hiss(2300, 0.22, 0.35, 0.12); },
+    // 잎이 쓸리고(스윽) 흙에서 뿌리가 빠진다(쑥). 동전 같은 맑은 음도, 콩알탄처럼 갑자기 터지는 잡음도 쓰지 않는다. 이어서 거두면 뽑는 소리가 조금씩 높아진다
+    // 트랙터는 한꺼번에 여러 칸을 거두므로 소리를 겹치지 않고, 잎이 쓸리는 소리만 잔잔하게 이어진다
+    harvest: (run = 0, ride = false) => {
+      if (!ctx || ctx.currentTime < pickAt) return;
+      pickAt = ctx.currentTime + 0.12;
+      const k = 0.92 + Math.random() * 0.16;
+      rub(700 * k, 1500 * k, ride ? 0.34 : 0.24, ride ? 0.2 : 0.5);
+      if (ride) return;
+      const o = ctx.createOscillator(), up = 2 ** (Math.min(run, 9) / 12);
+      rub(260, 480, 0.13, 0.5, 0.07);
+      swell(o, o.frequency, 170 * up, 290 * up, 0.13, 0.16, 0.07);
+    },
     tap: () => pop(520, 0.07, 0.14), // 능력 나무에서 고를 때
     cheer: () => { hiss(2600, 0.14, 0.25); tone([523, 784], 0.07, 0.22); }, // 등대 한 층, 개간 끝
     plant: () => { hiss(700, 0.16, 0.35); tone([330], 0, 0.14, 'sine', 0.14); },

@@ -103,7 +103,7 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
   };
 };
 
-export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, onLevel: (l: Level) => void, water: { setMirror(w: number, h: number): void; drawMirror(r: THREE.WebGLRenderer, s: THREE.Scene, c: THREE.PerspectiveCamera): void }) => {
+export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, onLevel: (l: Level) => void, water: { setMirror(w: number, h: number): void; drawMirror(r: THREE.WebGLRenderer, s: THREE.Scene, c: THREE.PerspectiveCamera, rest?: boolean): void }) => {
   const at = new THREE.Vector3(), size = new THREE.Vector2();
   let { level, fixed } = pickLevel();
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -130,10 +130,10 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     water.setMirror(m && w * m, m && h * m);
     if (drawn) render(); // 크기나 화질을 바꾸면 화면이 지워진다. 빈 화면이 나가기 전에 바로 그린다
   };
-  const render = () => {
+  const render = (rest = false) => {
     drawn = true;
     scene.updateMatrixWorld(); // 물에 비친 그림과 화면이 함께 쓴다. 그릴 때마다 다시 하지 않는다
-    water.drawMirror(renderer, scene, camera);
+    water.drawMirror(renderer, scene, camera, rest);
     if (!finish) return renderer.render(scene, camera);
     at.copy(camera.position).addScaledVector(sunDir, 500).project(camera);
     const seen = at.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(at.x), Math.abs(at.y)) - 0.9) * 2) : 0;

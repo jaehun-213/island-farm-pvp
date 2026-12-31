@@ -273,6 +273,7 @@ const site = new THREE.Group(); // 우물(물길·모닥불) 자리
 scene.add(site);
 let siteKey = '';
 const sparse = (x: number, z: number) => {
+  if (alive && grassOf[here] === 1) return false;
   const k = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
   return !alive || k - Math.floor(k) > grassOf[here];
 };
@@ -288,7 +289,7 @@ const layout = () => {
   coords = tileCoords(field().tiles.length);
   n = islandSize(coords.length);
   limit = n / 2 - cfg.player.radius;
-  const farmSet = new Set(coords.map(String));
+  const spot = (x: number, z: number) => Math.round(x) * 1000 + Math.round(z), farmSet = new Set(coords.map(([x, z]) => spot(x, z)));
   site.position.set((n - 1) / 2, 0, -(n - 1) / 2); // 섬 오른쪽 위 모서리
   siteKey = '';
   stall.position.set(-(n - 1) / 2, 0, -(n - 1) / 2); // 섬 왼쪽 위 모서리
@@ -297,7 +298,7 @@ const layout = () => {
   // 섬 왼쪽 나룻배, 오른쪽 탐험선 앞
   explorer = { to: here, x: limit, z: n * 0.25 + 0.3, ox: 1, oz: 0 };
   docks = [{ to: places.home.boatTo as PlaceId, x: -limit, z: n * 0.01 - 0.3, ox: -1, oz: 0 }, explorer];
-  setLand(land.rebuild(n, (x, z) => farmSet.has(`${Math.round(x)},${Math.round(z)}`) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34) || sparse(x, z), (k) => {
+  setLand(land.rebuild(n, (x, z) => farmSet.has(spot(x, z)) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34) || sparse(x, z), (k) => {
     const made = decor(k) || {};
     const boats = farmBoats(k, docks, [ko.places.lobby, ko.lands]);
     return { ...made, boats, blockers: [...(made.blockers ?? []), ...boats.map((b) => b.parent!.getObjectByName('sign')!)] }; // 표지판이 찌를 가리면 비쳐 보이게 한다
@@ -823,7 +824,7 @@ const autoStep = (dt: number, time: number, now: number, moving: boolean) => {
     puffs.burst({ at: tractor.root.localToWorld(tractor.pipe.clone()), count: 3, color: '#8d8880', size: 0.16, speed: 0.15, up: 0.9, life: 0.9, gravity: -0.3, spread: 0.05 });
     sound.engine(moving);
   }
-  if (moving) for (const i of underTractor(coords, fight.me.x, fight.me.z, player.rotation.y)) reap(i);
+  if (moving && underTractor(coords, fight.me.x, fight.me.z, player.rotation.y).filter((i) => reap(i, false)).length) save(); // 세 칸을 함께 거둬도 저장은 한 번
 };
 const nearDoor = () => near(doors, places.doorRange);
 // 로비 건물 문 앞에서 E
@@ -1672,13 +1673,13 @@ const dust = (i: number) => {
 const keys = new Set<string>();
 // 다 자란 칸 하나를 거둔다
 let reaps = 0, reapAt = 0; // 이어서 거둔 횟수
-const reap = (i: number) => {
+const reap = (i: number, keep = true) => {
   const got = harvest(farm, i, Date.now(), here, Math.random());
   if (got) {
-    save();
+    if (keep) save();
     reaps = performance.now() - reapAt < 1200 ? Math.min(reaps + 1, 10) : 0;
     reapAt = performance.now();
-    sound.harvest(reaps);
+    sound.harvest(reaps, riding);
     const crop = field().tiles[i]!.crop;
     did('harvest');
     if (crop === 'iceflower') did('iceflower');
@@ -2382,7 +2383,7 @@ if (trying) {
 }
 
 // 핸드폰을 켜 둔 채 작물이 자라기를 기다리는 동안은 30번만 그려 발열과 배터리를 아낀다. 만지면 바로 되돌아온다
-let lastTick = -1e9, touchedAt = 0, idle = false;
+let lastTick = -1e9, touchedAt = 0, idle = false, gap = 0, half = false; // gap: 요즘 한 장면에 걸리는 시간(1000분의 1초), half: 이번 장면은 반사를 쉰다
 for (const e of ['pointerdown', 'pointermove', 'keydown']) addEventListener(e, () => (touchedAt = performance.now()), { passive: true });
 const lookedAt = { yaw: turn.yaw, pitch: turn.pitch }; // 앞 장면의 시점
 fight.setMuzzle((slot, out) => (eyeK > 0.5 && hands ? hands : { muzzle }).muzzle(slot, out));
@@ -2781,11 +2782,16 @@ renderer.setAnimationLoop((t) => {
   }
   showLabels();
   // 창이 배경을 덮은 동안은 배경을 세 번에 한 번만 그린다(핸드폰 발열·배터리). 글자와 버튼은 그대로 빠르다
-  behind = shopEl.hidden || growing || strolling() || heroing() ? 0 : (behind + 1) % look.windowEvery;
-  // 가만히 서 있으면 그림자도 두 장면에 한 번만 새로 그린다
-  renderer.shadowMap.autoUpdate = !(renderer.shadowMap.autoUpdate && real * 1000 < look.halfGap && !isArena(place) && player.position.equals(stoodAt));
+  const open = !!shopEl.hidden || !!growing || strolling() || heroing();
+  behind = open ? 0 : (behind + 1) % look.windowEvery;
+  // 한 장면만 늦어도 반사와 그림자를 매번 그리면, 그 무게 때문에 계속 늦어진다. 요즘 빠르기의 평균으로 정한다
+  gap += (Math.min(real * 1000, 50) - gap) * look.gapEase;
+  const quick = gap < look.halfGap;
+  half = quick && !half;
+  // 가만히 서 있으면 그림자도 두 장면에 한 번만, 반사를 쉬는 장면에 새로 그린다(무거운 일이 한 장면에 몰리지 않게)
+  renderer.shadowMap.autoUpdate = !(quick && !half && !isArena(place) && player.position.equals(stoodAt));
   stoodAt.copy(player.position);
   if (behind) return;
   if (isFarm(place)) soil!.cull(camera, sun), cropField.cull(camera, sun);
-  view.render();
+  view.render(half && open);
 });
