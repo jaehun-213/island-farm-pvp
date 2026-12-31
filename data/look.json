@@ -43,6 +43,7 @@
   "quality": {
     "high": {
       "pixelRatio": 1.5,
+      "touchRatio": 1.5,
       "msaa": 4,
       "post": true,
       "grass": 1,
@@ -54,6 +55,7 @@
     },
     "mid": {
       "pixelRatio": 1.5,
+      "touchRatio": 1.5,
       "msaa": 2,
       "post": true,
       "grass": 0.55,
@@ -65,6 +67,7 @@
     },
     "low": {
       "pixelRatio": 0.8,
+      "touchRatio": 1,
       "msaa": 4,
       "post": false,
       "grass": 0.2,
@@ -76,6 +79,7 @@
     },
     "min": {
       "pixelRatio": 0.33,
+      "touchRatio": 0.6,
       "msaa": 4,
       "post": false,
       "grass": 0.04,
@@ -94,6 +98,12 @@
   },
   "botDetail": 0.45,
   "minFps": 42,
+  "easyFps": 57,
+  "calmSeconds": 15,
+  "scales": [1, 0.85, 0.7],
+  "warmSeconds": 12,
+  "bakeTiles": 4,
+  "saverFps": 40,
   "windowEvery": 3,
   "touchGap": 10,
   "halfGap": 30,

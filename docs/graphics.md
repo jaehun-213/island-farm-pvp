@@ -32,7 +32,7 @@
 | foley.ts | 수확·심기·갈아엎기 같은 잎·흙 소리 만들기(값은 data/foley.json) |
 | music.ts | 배경 음악 연주(곡은 data/music.json) |
 | lite.ts | 그래픽카드 없는 PC를 알아내 가벼운 재질·모양을 쓰게 한다. 재질은 `std()`, 모양의 잘게 나눈 정도는 `seg()`로 만든다 |
-| view.ts | 화질 4단계, 빛 번짐·빛줄기·색 보정 |
+| view.ts | 화질 4단계(스스로 조절하는 규칙은 shared/tune.ts), 셰이더 미리 준비(`warm`), 빛 번짐·빛줄기·색 보정 |
 
 분위기 수치는 `data/look.json`, 카메라 수치는 `data/scene.json`에 있다.
 
@@ -58,6 +58,7 @@
   - 마무리 효과는 절반 크기로 그리고 화면 전체는 마지막에 한 번만 칠한다(`createFinish`). 화면 전체를 다시 칠하는 단계를 더하지 않는다.
   - 한 장면 걸러 그리기(반사·그림자)는 바로 앞 장면이 아니라 평균(`gap`)을 보고 정한다. 한 번 늦었다고 더 무겁게 그리면 계속 늦어진다.
   - 섬을 지을 때 도는 큰 반복문(풀 심기 등) 안에서 Color·Vector3·글자를 새로 만들지 않는다. 섬에 닿을 때 멈칫한다. 주변광을 굽는 PMREMGenerator는 하나를 계속 쓴다.
+  - 불러오는 동안은 하늘 굽기(한 번에 `bakeTiles`칸)와 셰이더 준비(`view.warm()`, compileAsync)만 하고, 다 되면 가려진 채 한 장면을 그려 본 뒤 연다. 연 뒤에 새로 준비되는 셰이더가 없어야 한다. 주변광은 처음부터 있어야 셰이더를 두 번 준비하지 않는다(`relight(true)`).
   - 화면 글자는 `showHud()`가 look.json `hudGap`(1000분의 60초)마다 다시 셈한다. 장면마다 `clientWidth` 같은 크기를 묻지 않고 `full`을 쓴다.
 - 결투장 상대(봇)는 `data/look.json`의 `botDetail`만큼 곡면을 덜 쪼개 만든다(한 명 약 5.6만 → 2.6만 삼각형). 내 캐릭터는 그대로다.
 - 카메라를 가리는 큰 물체는 `land.ts`의 `blockers`에 넣는다. 카메라는 그 물체의 실제 모양에 굵은 광선 5줄을 쏴 보고, 막히면 위로 들어 넘겨 본다(`main.ts`의 `clearAt`, 수치는 scene.json camera의 `radius`·`liftStep`·`liftSpeed`).

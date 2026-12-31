@@ -3,6 +3,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import look from '../../../data/look.json';
 import { shared, sunDir } from './common';
+import { createTune } from '../../../shared/tune';
 import { gpu, LITE } from './lite';
 
 export type Level = keyof typeof look.quality;
@@ -75,6 +76,7 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
     quad.render(renderer);
   };
   return {
+    shot,
     setSize(w: number, h: number) {
       shot.setSize(w, h);
       beams.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
@@ -112,9 +114,16 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   let finish: ReturnType<typeof createFinish> | null = null;
   scene.matrixWorldAutoUpdate = false;
   let [w, h] = [1, 1], drawn = false;
+  // 핸드폰은 알아볼 수 없게 깨지는 최저까지는 스스로 내리지 않는다
+  const phone = matchMedia('(pointer: coarse)').matches, tune = createTune(order.indexOf(level), phone ? 1 : 0);
+  tune.now.fixed = fixed;
+  const setRatio = () => {
+    const q = look.quality[level], k = (phone ? q.touchRatio : q.pixelRatio) * look.scales[tune.now.scale];
+    renderer.setPixelRatio(k < 1 ? k : Math.min(devicePixelRatio, k));
+  };
   const apply = () => {
     const q = look.quality[level];
-    renderer.setPixelRatio(q.pixelRatio < 1 ? q.pixelRatio : Math.min(devicePixelRatio, q.pixelRatio));
+    setRatio();
     finish?.dispose();
     finish = q.post || !smooth ? createFinish(renderer, q.msaa, q.post) : null;
     onLevel(level);
@@ -139,26 +148,32 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     const seen = at.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(at.x), Math.abs(at.y)) - 0.9) * 2) : 0;
     finish.draw(scene, camera, at, seen * look.rays);
   };
-  let slow = 0, wait = 0;
   return {
-    hold() { [slow, wait] = [0, look.holdSeconds]; },
+    // 셰이더를 뒤에서 한꺼번에 준비한다. 첫 장면을 그리며 하나씩 하면 그동안 화면이 굳는다
+    async warm() {
+      renderer.setRenderTarget(finish?.shot ?? null); // 그릴 곳에 따라 셰이더가 다르다
+      const done = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(null);
+      await Promise.race([done.catch(() => {}), new Promise((r) => setTimeout(r, look.warmSeconds * 1000))]);
+    },
+    hold: tune.hold,
+    settle: tune.settle,
+    get cap() { return tune.now.cap; },
     levels: order,
     get level() { return level; },
     apply, resize, render,
-    // 1초마다: 3초 내리 느리면 한 단계 낮춘다
+    // 1초마다. 기기 빠르기를 다시 재야 하면 true
     report(fps: number) {
-      if (wait > 0) return void wait--; // 장소를 옮긴 직후는 섬을 짓느라 잠깐 느리므로 세지 않는다
-      slow = fps < look.minFps ? slow + 1 : 0;
-      const i = order.indexOf(level);
-      if (!fixed && slow >= 3 && i > 0) {
-        slow = 0;
-        level = order[i - 1];
-        apply();
-      }
+      const old = level, say = tune.report(fps);
+      if (say !== 'step') return say === 'probe';
+      level = order[tune.now.level];
+      if (level !== old) apply();
+      else setRatio(), resize(w, h);
     },
     change(by: number) {
-      fixed = true;
-      level = order[THREE.MathUtils.clamp(order.indexOf(level) + by, 0, order.length - 1)];
+      tune.now.fixed = true;
+      tune.now.scale = 0;
+      level = order[tune.now.level = THREE.MathUtils.clamp(tune.now.level + by, 0, order.length - 1)];
       try { localStorage.setItem(KEY, level); } catch {}
       apply();
     },
