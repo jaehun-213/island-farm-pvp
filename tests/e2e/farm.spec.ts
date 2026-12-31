@@ -30,8 +30,10 @@ test('닫아 둔 시간만큼 자라 있고, 수확→새싹→갈아엎기→�
   await page.keyboard.press('KeyR'); // 한 번은 묻기만 한다
   await expect(page.locator('#status')).toContainText('씨앗이 돌아와요. 한 번 더 R');
   expect((await game(page)).farm.tiles[4].crop).toBe('wheat');
-  await page.keyboard.press('KeyR');
-  expect((await game(page)).farm.seeds.wheat).toBe(1); // 새싹이라 씨앗이 돌아온다
+  await expect(async () => { // 느린 검사 서버에서는 4초가 지나 다시 묻기도 한다
+    await page.keyboard.press('KeyR');
+    expect((await game(page)).farm.seeds.wheat).toBe(1); // 새싹이라 씨앗이 돌아온다
+  }).toPass();
   await page.keyboard.press('Digit2');
   await page.keyboard.press('KeyE');
   expect((await game(page)).farm.tiles[4]).toBeNull(); // 씨앗이 없으면 못 심는다

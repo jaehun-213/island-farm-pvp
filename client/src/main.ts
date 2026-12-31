@@ -886,6 +886,7 @@ let relock = false; // 창을 열 때 마우스가 고정돼 있었으면 닫을
 const strolling = () => !shopEl.hidden && win === 'bag' && !isTouch;
 // 캐릭터 창이 열린 동안에는 카메라가 앞에서 내 캐릭터를 비추고, 끌면 돈다
 const heroing = () => !shopEl.hidden && win === 'hero';
+let letGo = false, held = false; // 창을 여느라 게임이 마우스를 풀었는지, 마우스가 고정되어 있었는지
 const openShop = (open: boolean, kind: Win = win) => {
   if (!open && heroing() && draft && !farm.heroes.length) return; // 첫 캐릭터는 만들어야 시작한다
   if (draft && !(open && kind === 'hero')) (draft = null), dress();
@@ -899,6 +900,7 @@ const openShop = (open: boolean, kind: Win = win) => {
   document.body.classList.toggle('strolling', strolling());
   document.body.classList.toggle('heroing', heroing());
   if (open) {
+    letGo = true;
     document.exitPointerLock?.(); // 상점 버튼을 누를 수 있게 마우스를 풀어 준다. 아이폰에는 이 기능이 없다
     fishing = null;
     padEnd();
@@ -2098,7 +2100,12 @@ addEventListener('mousedown', (e) => {
 addEventListener('mouseup', (e) => keys.delete(`Mouse${e.button}`));
 addEventListener('mousemove', (e) => locked() && rotateView(e.movementX * cfg.camera.mouseSpeed, e.movementY * cfg.camera.mouseSpeed));
 // Esc는 마우스 고정만 풀고 키로는 오지 않는다. 풀리면 설정을 연다(다른 창으로 간 것은 빼고)
-document.addEventListener('pointerlockchange', () => { if (!locked() && shopEl.hidden && document.hasFocus()) openSet(), (relock = true); });
+// 풀렸다는 소식은 조금 늦게 온다. 창을 열자마자 닫으면 닫은 뒤에 와서, 게임이 푼 것(letGo)은 Esc로 보지 않는다
+document.addEventListener('pointerlockchange', () => {
+  if (locked()) letGo = false;
+  else if (held && !letGo && shopEl.hidden && document.hasFocus()) openSet(), (relock = true);
+  held = locked();
+});
 canvas.addEventListener('pointermove', (e) => {
   const looker = lookers.get(e.pointerId);
   if (looker) return swipe(looker, e);
