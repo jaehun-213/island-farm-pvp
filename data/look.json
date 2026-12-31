@@ -79,7 +79,7 @@
     },
     "min": {
       "pixelRatio": 0.33,
-      "touchRatio": 0.6,
+      "touchRatio": 0.33,
       "msaa": 4,
       "post": false,
       "grass": 0.04,
