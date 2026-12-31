@@ -34,11 +34,19 @@ test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로
   await expect(shop).toContainText('1,971원');
   await expect(shop.locator('.row', { hasText: '낚싯대 2단계' }).getByRole('button')).toBeDisabled(); // 1,971 < 2,000
 
+  // 남은 씨앗은 산 값의 절반에 판다
+  await shop.getByRole('button', { name: '당근 씨앗 8개', exact: false }).first().click();
+  await expect(shop).toContainText('1,571원');
+  await shop.getByRole('button', { name: '당근 씨앗 9개 고르기' }).click();
+  await shop.locator('.many input').fill('8');
+  await shop.getByRole('button', { name: /^당근 씨앗 8개 팔기/ }).click();
+  await expect(shop).toContainText('1,771원');
+
   await page.keyboard.press('KeyE');
   await expect(shop).toBeHidden();
   await page.reload();
   const farm = await page.evaluate(() => (window as any).game.farm);
-  expect(farm.money).toBe(1971);
+  expect(farm.money).toBe(1771);
   expect(farm.seeds.carrot).toBe(1);
   expect(farm.inventory.wheat).toBe(0);
   expect(farm.rod).toBe(0);

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { shared } from './common';
+import { cook } from './foley';
 import { createMusic } from './music';
 import musicCfg from '../../../data/music.json';
+import foley from '../../../data/foley.json';
 import weapons from '../../../data/weapons.json';
 
 // 알갱이 효과 한 묶음: 물보라, 흙먼지, 수확 반짝임. 자리를 돌려 쓴다
@@ -74,6 +76,7 @@ export const createMotes = (scene: THREE.Scene, count: number) => {
 // 소리도 파일 없이 만든다. 브라우저 규칙상 첫 입력 뒤에 시작한다
 type Air = { type: BiquadFilterType; hz: number; q: number; vol: number; every: number };
 const places = musicCfg.places as Record<string, { air: Air[]; bird?: boolean; step: number }>;
+type Foley = keyof typeof foley.sounds;
 export const createSound = () => {
   let ctx: AudioContext | null = null, out: GainNode, tune: GainNode, noise: AudioBuffer, music: ReturnType<typeof createMusic>;
   let volume = { music: 1, effects: 1 }, at = 'home', wind: { gain: AudioParam; stop: (at: number) => void } | null = null;
@@ -142,6 +145,7 @@ export const createSound = () => {
     music = createMusic(ctx, tune, noise);
     music.place(at);
     blow();
+    setTimeout(prepare, 100, Array.from({ length: foley.takes }, () => Object.keys(foley.sounds) as Foley[]).flat());
     setTimeout(chirp, musicCfg.bird.every * 500);
     setInterval(() => ctx!.state === 'running' && volume.music > 0 && music.fill(ctx!.currentTime + musicCfg.ahead), 60);
   };
@@ -171,39 +175,38 @@ export const createSound = () => {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
     o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.02);
   };
-  // 쓱: 부풀었다 가라앉는 부드러운 소리. 갑자기 시작하지 않아 터지는 소리로 들리지 않는다
-  const swell = (node: AudioScheduledSourceNode & { connect(to: AudioNode): AudioNode }, hz: AudioParam, from: number, to: number, len: number, vol: number, wait: number, filter?: AudioNode) => {
-    const t = ctx!.currentTime + wait, g = ctx!.createGain();
-    hz.setValueAtTime(from, t); hz.exponentialRampToValueAtTime(to, t + len);
-    g.gain.setValueCurveAtTime(Float32Array.from({ length: 33 }, (_, i) => vol * Math.sin((i / 32) ** 0.7 * Math.PI) ** 2), t, len);
-    (filter ? node.connect(filter) : node).connect(g).connect(out);
-    node.start(t); node.stop(t + len + 0.02);
+  // 잎·흙 소리는 조금씩 다른 몇 벌을 미리 만들어 두고 번갈아 쓴다. 첫 손짓에 한꺼번에 만들면 멈칫하므로 하나씩 만든다
+  const takes: Partial<Record<Foley, AudioBuffer[]>> = {};
+  const prepare = (list: Foley[]) => {
+    const [id] = list;
+    if (!id) return;
+    const wave = cook(foley.sounds[id], ctx!.sampleRate), buf = ctx!.createBuffer(1, wave.length, ctx!.sampleRate);
+    buf.copyToChannel(wave, 0);
+    (takes[id] ??= []).push(buf);
+    setTimeout(prepare, 60, list.slice(1));
   };
-  const rub = (from: number, to: number, len: number, vol: number, wait = 0) => {
-    const s = ctx!.createBufferSource(), f = ctx!.createBiquadFilter();
-    s.buffer = noise; s.loop = true; s.loopStart = Math.random() * 3; f.type = 'bandpass'; f.Q.value = 0.9;
-    swell(s, f.frequency, from, to, len, vol, wait, f);
+  let farmAt = 0;
+  const farm = (id: Foley, climb = 0, rest = foley.again) => {
+    const from = takes[id];
+    if (!ctx || !from || ctx.currentTime < farmAt) return; // 여러 칸을 함께 거둬도 소리는 겹치지 않는다
+    farmAt = ctx.currentTime + rest;
+    const s = ctx.createBufferSource();
+    s.buffer = from[0];
+    from.push(from.shift()!);
+    s.playbackRate.value = 0.97 + Math.random() * 0.06 + climb * foley.climb;
+    s.connect(out); s.start();
   };
-  let pickAt = 0;
   return {
     start,
     setVolume: (to: typeof volume) => { volume = to; level(); },
     place: (id: string) => { at = id; if (ctx) { music.place(id); blow(); } },
-    // 잎이 쓸리고(스윽) 흙에서 뿌리가 빠진다(쑥). 동전 같은 맑은 음도, 콩알탄처럼 갑자기 터지는 잡음도 쓰지 않는다. 이어서 거두면 뽑는 소리가 조금씩 높아진다
-    // 트랙터는 한꺼번에 여러 칸을 거두므로 소리를 겹치지 않고, 잎이 쓸리는 소리만 잔잔하게 이어진다
-    harvest: (run = 0, ride = false) => {
-      if (!ctx || ctx.currentTime < pickAt) return;
-      pickAt = ctx.currentTime + 0.12;
-      const k = 0.92 + Math.random() * 0.16;
-      rub(700 * k, 1500 * k, ride ? 0.34 : 0.24, ride ? 0.2 : 0.5);
-      if (ride) return;
-      const o = ctx.createOscillator(), up = 2 ** (Math.min(run, 9) / 12);
-      rub(260, 480, 0.13, 0.5, 0.07);
-      swell(o, o.frequency, 170 * up, 290 * up, 0.13, 0.16, 0.07);
-    },
+    // 수확은 잎을 움켜 뿌리째 쑥 뽑고, 심기는 흙을 눌러 덮고 토닥이고, 갈아엎기는 뿌리를 뜯고 괭이로 푹 찍어 흙이 흩어진다(data/foley.json)
+    harvest: (run = 0, ride = false) => ride ? farm('mow', 0, foley.ride) : farm('harvest', Math.min(run, 9)),
+    plant: () => farm('plant'),
+    plow: () => farm('plow'),
+    tile: () => farm('tile'), // 새 흙칸이 솟을 때
     tap: () => pop(520, 0.07, 0.14), // 능력 나무에서 고를 때
     cheer: () => { hiss(2600, 0.14, 0.25); tone([523, 784], 0.07, 0.22); }, // 등대 한 층, 개간 끝
-    plant: () => { hiss(700, 0.16, 0.35); tone([330], 0, 0.14, 'sine', 0.14); },
     step: () => hiss(places[at].step, 0.07, 0.05),
     engine: (go: boolean) => { tone([go ? 74 : 58], 0, 0.09, 'sawtooth', 0.05); hiss(go ? 320 : 220, 0.07, 0.07); },
     cast: () => hiss(1700, 0.28, 0.14),

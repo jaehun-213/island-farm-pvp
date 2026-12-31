@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { autoHarvest } from './auto';
 import { type CropId, harvest, newFarm, plant, plow } from './farm';
-import { buyRod, buySeed, buyShard, sell, sellPrice, shardCost } from './shop';
+import { buyRod, buySeed, buyShard, sell, sellPrice, sellSeed, shardCost } from './shop';
 
 test('판매→돈 증가→씨앗 구매→심기가 한 흐름으로 된다', () => {
   const f = newFarm(0);
@@ -19,6 +19,14 @@ test('판매→돈 증가→씨앗 구매→심기가 한 흐름으로 된다', 
   expect(f.money).toBe(9 * 7 + 90 - 50);
   plow(f, 0);
   expect(plant(f, 0, 'carrot', 0)).toBe(true);
+});
+
+test('남은 씨앗은 고른 만큼 산 값의 절반에 팔리고, 사서 되팔아 돈을 벌 수 없다', () => {
+  const f = newFarm(0);
+  f.money = 400;
+  buySeed(f, 'pumpkin', 2);
+  expect([sellSeed(f, 'pumpkin', 1), f.money, f.seeds.pumpkin]).toEqual([1, 100, 1]);
+  expect([sellSeed(f, 'pumpkin', 9), f.money, sellSeed(f, 'pumpkin', 1), sellSeed(f, 'carrot', 1), f.money]).toEqual([1, 200, 0, 0, 200]);
 });
 
 test('판매가: 작물 7/35/160, 물고기 5/12/30/90/400', () => {

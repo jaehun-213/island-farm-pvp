@@ -103,10 +103,11 @@ export function harvest(f: Farm, i: number, now: number, at: LandId = 'home', r 
   return n;
 }
 
-// 갈아엎기: 씨앗값은 돌려주지 않는다
+// 갈아엎기: 아직 새싹이면 뿌리째 캐서 다시 심을 수 있으므로 씨앗이 돌아온다. 더 자란 것은 돌아오지 않는다
 export function plow(f: Farm, i: number, at: LandId = 'home', now = Date.now()) {
-  const fd = fieldOf(f, at);
-  if (!fd?.tiles[i] || !isReady(fd, now)) return false;
+  const fd = fieldOf(f, at), tile = fd?.tiles[i];
+  if (!fd || !tile || !isReady(fd, now)) return false;
+  if (stageOf(tile, now, pace(f)) === 0) f.seeds[tile.crop] = (f.seeds[tile.crop] ?? 0) + 1;
   fd.tiles[i] = null;
   return true;
 }

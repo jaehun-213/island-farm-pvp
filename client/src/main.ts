@@ -21,7 +21,7 @@ import { type LandId, canOpen, cropsOf, expandCost, fieldOf, digCost, isLand, is
 import landCfg from '../../data/lands.json';
 import { deed, nextPage, pageIds, readPage, type PageId } from '../../shared/story';
 import { dex, dexFrom, dexIds, fishTable, goldWidth, rollFish, waitSeconds } from '../../shared/fish';
-import { buyRod, buySeed, buyShard, sell, sellPrice, shardCost, worth } from '../../shared/shop';
+import { buyRod, buySeed, buyShard, seedWorth, sell, sellPrice, sellSeed, shardCost, worth } from '../../shared/shop';
 import { type EnchantId, bonus, costOf, cropCount, enchant, enchantOf, enchantsFor, openSlots, readSlot, refusal, strip } from '../../shared/enchant';
 import { type Kind, armOfTier, buyItem, defenseOf, equipItem, isArmor, priceOf, renew, sellItem, sellPriceOf, slotOf, stats, unequip, wearing, worn } from '../../shared/items';
 import weapons from '../../data/weapons.json';
@@ -578,6 +578,7 @@ const showGrow = (dt: number) => {
     soil!.setMatrixAt(i, m.makeTranslation(coords[i][0], up > 0 ? y : -g.depth * 3, coords[i][1]));
     if (up === 1 && growing.done <= i) {
       growing.done = i + 1;
+      sound.tile();
       dust(i);
     }
   }
@@ -958,8 +959,9 @@ const tiles = (...list: HTMLElement[]) => { const div = el('div', ...list); div.
 const picOf = (id: string) => pic(id, el('span')).firstElementChild as HTMLElement;
 // 물건 칸을 누르면 아래에 몇 개인지 고르는 줄이 열린다. 처음에는 전부가 골라져 있다. side: 같은 물건이 양쪽에 있을 때 어느 쪽인지
 let picked: { side: string; id: string; n: number } | null = null;
+const nameIn = (side: string, id: string) => (side === 'seed' ? `${names[id]} ${ko.seed}` : names[id]);
 const goodsTile = (side: string, id: string, have: number, o: Parameters<typeof tile>[3] = {}, max = have) => {
-  const b = tile(picOf(id), names[id], () => 0, { count: have, on: picked?.side === side && picked.id === id, label: `${names[id]} ${have}${ko.count} ${ko.choose}`, ...o });
+  const b = tile(picOf(id), nameIn(side, id), () => 0, { count: have, on: picked?.side === side && picked.id === id, label: `${nameIn(side, id)} ${have}${ko.count} ${ko.choose}`, ...o });
   b.onclick = () => {
     picked = { side, id, n: max };
     sound.tap();
@@ -982,7 +984,7 @@ const amountBar = (side: string, from: Record<string, number>, verb: string, act
     p.n = Math.min(Math.max(Math.round(n), 1), max!);
     slide.value = String(p.n);
     steps.forEach((b, i) => (b.disabled = i < 2 ? p.n <= 1 : p.n >= max!));
-    go.replaceChildren(`${names[p.id]} ${p.n.toLocaleString()}${ko.count} ${verb}`, ...(pay ? [price(pay(p.id, p.n))] : []));
+    go.replaceChildren(`${nameIn(side, p.id)} ${p.n.toLocaleString()}${ko.count} ${verb}`, ...(pay ? [price(pay(p.id, p.n))] : []));
   };
   Object.assign(slide, { type: 'range', min: '1', max: String(max), oninput: () => set(+slide.value) });
   slide.setAttribute('aria-label', ko.howMany);
@@ -1577,7 +1579,7 @@ const pressSite = () => {
   if (!startDig(farm, here, Date.now())) return void ([message, messageLeft] = [`${ko.needMoney} (${won(digCost(here))})`, 3]);
   if (trying) field().readyAt = Date.now() + 1000 * cfg.story.tryDig;
   save();
-  sound.plant();
+  sound.plow();
   play('plow');
   puffs.burst({ at: site.position, count: 50, color: here === 'desert' ? '#d8a765' : here === 'polar' ? '#eef7ff' : '#7a6a62', size: 0.12, speed: 1.4, up: 2.4, life: 0.9, gravity: 5, spread: 0.6 });
 };
@@ -1632,6 +1634,7 @@ const renderShop = () => {
     div.classList.add('ticket');
     return { ok, div };
   });
+  const left = Object.entries(farm.seeds).filter(([, c]) => c > 0).map(([id, c]) => goodsTile('seed', id, c, { foot: price(seedWorth(id, c)) }));
   const empty = el('div', ko.nothingToSell);
   empty.className = 'empty';
   // 씨앗은 작물마다 카드 한 장
@@ -1648,7 +1651,9 @@ const renderShop = () => {
   seeds.className = 'seeds';
   const cols = el('div',
     el('section', ...orders.filter((o) => o.ok).map((o) => o.div), el('h4', ko.sell, ...(goods.length ? [el('small', ko.tapMany)] : [])), ...(free.length > 1 ? [rest] : []), goods.length ? tiles(...goods) : empty,
-      el('h4', `${ko.orders} · ${Math.ceil(nextOrders(Date.now()) / 60e3)}${ko.ordersNew}`), ...orders.filter((o) => !o.ok).map((o) => o.div), ...amountBar('sell', farm.inventory, ko.sell, (id, n) => sell(farm, id, n), (id, n) => worth(farm, id, n))),
+      ...(left.length ? [el('h4', ko.seedLeft), tiles(...left)] : []),
+      el('h4', `${ko.orders} · ${Math.ceil(nextOrders(Date.now()) / 60e3)}${ko.ordersNew}`), ...orders.filter((o) => !o.ok).map((o) => o.div), ...amountBar('sell', farm.inventory, ko.sell, (id, n) => sell(farm, id, n), (id, n) => worth(farm, id, n)),
+      ...amountBar('seed', farm.seeds, ko.sell, (id, n) => sellSeed(farm, id, n), seedWorth)),
     el('section', el('h4', ko.seed), seeds, el('h4', ko.upgrades),
       pic('rod', next ? row(`${ko.rod} ${farm.rod + 2}${ko.rodLevel}\n${ko.rodWait} ${Math.round(100 - next.waitMul * 100)}%↓ · ${ko.rodRare} ${next.rareMul}${ko.times}${next.goldMul > 1 ? ` · ${ko.rodGold} ${next.goldMul}${ko.times}` : ''}`, next.price, farm.money >= next.price, () => buyRod(farm))
         : row(`${ko.rod}\n${ko.maxRod}`, '', false, () => 0)),
@@ -1667,7 +1672,6 @@ const renderShop = () => {
 };
 
 const dust = (i: number) => {
-  sound.plant();
   puffs.burst({ at: new THREE.Vector3(coords[i][0], 0.08, coords[i][1]), count: 26, color: '#8a5a36', size: 0.10, speed: 1.0, up: 1.2, life: 0.7, gravity: 4, spread: 0.7 });
 };
 const keys = new Set<string>();
@@ -1696,6 +1700,7 @@ const work = (i: number) => {
   else if (plant(farm, i, seed, Date.now(), here)) {
     save();
     play('plant');
+    sound.plant();
     dust(i);
   }
 };
@@ -1751,12 +1756,13 @@ const press = (code: string) => {
   else if (code === 'KeyR' && field().tiles[i] && performance.now() > plowOk) {
     // 잘못 눌러 작물을 잃지 않게 한 번 더 눌러야 갈아엎는다. 이어서 갈아엎는 동안은 다시 묻지 않는다
     plowOk = performance.now() + farmCfg.plowAgain * 1000;
-    [message, messageLeft] = [`${ko.plowAgain} (${ko.crops[field().tiles[i]!.crop]})`, farmCfg.plowAgain];
+    [message, messageLeft] = [`${stageOf(field().tiles[i], Date.now(), pace(farm)) ? ko.plowAgain : ko.plowBack} (${ko.crops[field().tiles[i]!.crop]})`, farmCfg.plowAgain];
   } else if (code === 'KeyR' && plow(farm, i, here)) {
     plowOk = performance.now() + farmCfg.plowAgain * 1000;
     messageLeft = 0;
     save();
     play('plow');
+    sound.plow();
     dust(i);
   }
 };

@@ -40,6 +40,16 @@ test('심어진 칸에는 못 심고, 갈아엎으면 비고 환불은 없다', 
   expect(f.money).toBe(money);
 });
 
+test('새싹을 갈아엎으면 씨앗이 돌아오고, 반 넘게 자란 것은 돌아오지 않는다', () => {
+  const f = newFarm(0);
+  plow(f, 0, 'home', 59_000);
+  expect(f.seeds.wheat).toBe(1);
+  plow(f, 1, 'home', 60_000);
+  plow(f, 2, 'home', 999_000);
+  plow(f, 0, 'home', 0); // 빈 칸
+  expect(f.seeds.wheat).toBe(1);
+});
+
 test('씨앗이 없으면 못 심는다', () => {
   const f = newFarm(0);
   plow(f, 0);
