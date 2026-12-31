@@ -195,3 +195,18 @@ test('시험용: 설정의 버전을 다섯 번 누를 때마다 100만 원이 �
   await ready();
   expect(await money()).toBe(start + 2_000_000);
 });
+
+test('불러오는 화면이 걷힌 뒤에는 새로 준비하는 셰이더가 없다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    const P = WebGL2RenderingContext.prototype, link = P.linkProgram;
+    (window as any).links = 0;
+    P.linkProgram = function (x) { (window as any).links++; return link.call(this, x); };
+  });
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 90_000 });
+  const n = await page.evaluate(() => (window as any).links);
+  expect(n).toBeGreaterThan(20);
+  await page.waitForTimeout(2000);
+  expect(await page.evaluate(() => (window as any).links)).toBe(n);
+});

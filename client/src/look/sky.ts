@@ -160,8 +160,8 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
   const pm = new THREE.PMREMGenerator(renderer); // 하나를 계속 쓴다. 섬을 옮길 때마다 새로 만들면 셰이더를 다시 준비하느라 멈칫한다
   const env = new THREE.Scene();
   env.add(new THREE.Mesh(dome.geometry, dome.material));
-  const relight = () => {
-    if (tile < nx * ny) return;
+  const relight = (early = false) => {
+    if (tile < nx * ny && !early) return;
     light?.dispose(); // 그림만 지우면 그래픽 메모리에 남으므로 그린 판째로 지운다
     light = pm.fromScene(env, 0.02, 1, 1000);
     scene.environment = light.texture;
@@ -169,6 +169,8 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
   };
   const [nx, ny] = [8, 4];
   let tile = 0;
+  renderer.initRenderTarget(target);
+  relight(true); // 구름은 아직 없지만 주변광이 있어야 셰이더를 한 번만 준비한다. 다 그리면 다시 만든다
   const bakeStep = () => {
     if (tile >= nx * ny) return 1;
     const [w, h] = [W / nx, H / ny];

@@ -2447,7 +2447,22 @@ const showHud = (now: number, fd: ReturnType<typeof field>) => {
   });
 };
 
+// 화질을 낮추기 전에, 아무것도 그리지 않고 브라우저가 몇 번 불러 주는지 잰다. 저전력 모드 아이폰은 게임이 가벼워도 30번뿐이다
+let probe: number[] | null = null, saverTold = false;
+const probeStep = (t: number) => {
+  probe!.push(t);
+  if (probe!.length < 11) return;
+  const gaps = probe!.slice(3).map((v, i) => v - probe![i + 2]).sort((a, b) => a - b); // 앞의 둘은 밀린 그림을 마저 그리는 시간이라 뺀다
+  probe = null;
+  view.settle(1000 / gaps[4]);
+  if (view.cap > look.saverFps || !isTouch || saverTold) return;
+  saverTold = true;
+  [message, messageLeft] = [ko.saver, 7];
+};
+let warmed = false, primed = false;
+view.warm().then(() => (warmed = true));
 renderer.setAnimationLoop((t) => {
+  if (probe) return probeStep(t);
   if (keys.size || stick.x || stick.z || fishing || voyage || growing || isArena(place)) touchedAt = t;
   idle = isTouch && t - touchedAt > look.idle.after * 1000;
   if (isTouch && t - lastTick < (idle ? look.idle.gap : look.touchGap)) return; // 120Hz 핸드폰은 60번만 그려 발열과 배터리를 아낀다
@@ -2458,9 +2473,11 @@ renderer.setAnimationLoop((t) => {
   const dt = Math.min(real, 0.1);
   const time = t / 1000;
   if (ready < 1) {
-    ready = sky.bakeStep();
+    let baked = 0;
+    for (let i = 0; i < look.bakeTiles; i++) baked = sky.bakeStep();
+    ready = primed ? 1 : baked === 1 && warmed ? 0.95 : baked * 0.6 + +warmed * 0.3;
     loadBar.style.width = `${ready * 100}%`;
-    if (ready === 1) loadEl.classList.add('done'), title || (showHelp(), firstHero());
+    if (ready === 1) view.hold(), loadEl.classList.add('done'), title || (showHelp(), firstHero());
   }
   const sailing = sailStep(dt);
   if (strolling() && !fight.me.alive) openShop(false);
@@ -2783,7 +2800,7 @@ renderer.setAnimationLoop((t) => {
   if (fpsTime >= 1) {
     const fps = Math.round(frames / fpsTime);
     fpsEl.textContent = `${ko.fps} ${fps}`;
-    if (ready === 1 && !document.hidden && !idle) view.report(fps);
+    if (ready === 1 && !document.hidden && !idle && view.report(fps)) probe = [];
     frames = fpsTime = 0;
   }
   showLabels();
@@ -2795,9 +2812,10 @@ renderer.setAnimationLoop((t) => {
   const quick = gap < look.halfGap;
   half = quick && !half;
   // 가만히 서 있으면 그림자도 두 장면에 한 번만, 반사를 쉬는 장면에 새로 그린다(무거운 일이 한 장면에 몰리지 않게)
-  renderer.shadowMap.autoUpdate = !(quick && !half && !isArena(place) && player.position.equals(stoodAt));
+  renderer.shadowMap.autoUpdate = !primed || !(quick && !half && !isArena(place) && player.position.equals(stoodAt));
   stoodAt.copy(player.position);
-  if (behind) return;
+  if (behind || ready < 0.95) return; // 불러오는 화면에 가려진 동안에는 그리지 않고, 준비가 끝나면 한 장면만 미리 그려 본다
+  primed = true;
   if (isFarm(place)) soil!.cull(camera, sun), cropField.cull(camera, sun);
   view.render(half && open);
 });
