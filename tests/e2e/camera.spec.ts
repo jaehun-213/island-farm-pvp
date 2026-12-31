@@ -237,3 +237,16 @@ test('3인칭으로 싸우다 조준하면 1인칭 조준 화면(저격총은 �
     }
   }
 });
+
+test('PC: 마우스가 고정된 채 가방을 열자마자 닫아도 설정 창이 저절로 열리지 않는다', async ({ page }) => {
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.mouse.click(640, 200);
+  await page.waitForFunction(() => !!document.pointerLockElement);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    for (const code of ['Tab', 'Escape']) dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true }));
+  });
+  await page.waitForTimeout(1000);
+  await expect(page.locator('#shop')).toBeHidden();
+});
