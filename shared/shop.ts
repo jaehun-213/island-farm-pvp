@@ -1,5 +1,6 @@
 import crops from '../data/crops.json';
 import enchants from '../data/enchants.json';
+import farm from '../data/farm.json';
 import fish from '../data/fish.json';
 import { amount } from './bank';
 import type { CropId, Farm } from './farm';
@@ -28,6 +29,16 @@ export function buySeed(f: Farm, crop: CropId, n = 1) {
   f.money -= price;
   f.seeds[crop] = (f.seeds[crop] ?? 0) + n;
   return true;
+}
+
+// 남은 씨앗 팔기: 산 값의 절반
+export const seedWorth = (crop: string, n: number) => Math.floor(crops[crop as CropId].seedPrice * n * farm.seedRate);
+export function sellSeed(f: Farm, crop: string, n: number) {
+  const m = amount(n, f.seeds[crop]);
+  if (!m) return 0;
+  f.money += seedWorth(crop, m);
+  f.seeds[crop] -= m;
+  return m;
 }
 
 // 인챈트 조각: 낚시로 안 나올 때 돈으로 산다. 하나 살 때마다 값이 times배로 오르고 자정에 처음 값으로 돌아온다. 되팔 수는 없다

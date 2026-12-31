@@ -6,5 +6,6 @@
   "expandTiles": 8,
   "margin": 1,
   "plowAgain": 4,
+  "seedRate": 0.5,
   "gift": { "taps": 5, "money": 1000000 }
 }

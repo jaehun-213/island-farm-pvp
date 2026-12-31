@@ -578,6 +578,7 @@ const showGrow = (dt: number) => {
     soil!.setMatrixAt(i, m.makeTranslation(coords[i][0], up > 0 ? y : -g.depth * 3, coords[i][1]));
     if (up === 1 && growing.done <= i) {
       growing.done = i + 1;
+      sound.tile();
       dust(i);
     }
   }
@@ -1577,7 +1578,7 @@ const pressSite = () => {
   if (!startDig(farm, here, Date.now())) return void ([message, messageLeft] = [`${ko.needMoney} (${won(digCost(here))})`, 3]);
   if (trying) field().readyAt = Date.now() + 1000 * cfg.story.tryDig;
   save();
-  sound.plant();
+  sound.plow();
   play('plow');
   puffs.burst({ at: site.position, count: 50, color: here === 'desert' ? '#d8a765' : here === 'polar' ? '#eef7ff' : '#7a6a62', size: 0.12, speed: 1.4, up: 2.4, life: 0.9, gravity: 5, spread: 0.6 });
 };
@@ -1667,7 +1668,6 @@ const renderShop = () => {
 };
 
 const dust = (i: number) => {
-  sound.plant();
   puffs.burst({ at: new THREE.Vector3(coords[i][0], 0.08, coords[i][1]), count: 26, color: '#8a5a36', size: 0.10, speed: 1.0, up: 1.2, life: 0.7, gravity: 4, spread: 0.7 });
 };
 const keys = new Set<string>();
@@ -1696,6 +1696,7 @@ const work = (i: number) => {
   else if (plant(farm, i, seed, Date.now(), here)) {
     save();
     play('plant');
+    sound.plant();
     dust(i);
   }
 };
@@ -1757,6 +1758,7 @@ const press = (code: string) => {
     messageLeft = 0;
     save();
     play('plow');
+    sound.plow();
     dust(i);
   }
 };
