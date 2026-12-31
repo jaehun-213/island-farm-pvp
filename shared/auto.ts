@@ -1,6 +1,8 @@
 import cfg from '../data/auto.json';
-import { type CropId, type Farm, stageOf } from './farm';
+import { shift } from './bank';
+import { type Farm, stageOf } from './farm';
 import { fieldOf, isReady, type LandId, landIds } from './lands';
+import { sellPrice } from './shop';
 import { pace } from './tower';
 
 // 자동화(명세 7단계): 트랙터는 타고 지나간 줄을, 자동 수확기는 60분마다 모든 땅의 다 자란 작물을 거둔다
@@ -31,7 +33,7 @@ export const barnCount = (f: Farm) => Object.values(f.barn).reduce((a, b) => a +
 export const barnCap = (f: Farm) => cfg.harvester.cap * cfg.barn.times ** f.barnUps;
 export const barnPrice = (f: Farm) => cfg.barn.price * cfg.barn.times ** f.barnUps;
 export function growBarn(f: Farm) {
-  if (f.harvester === null || f.money < barnPrice(f)) return false;
+  if (f.money < barnPrice(f)) return false;
   f.money -= barnPrice(f);
   f.barnUps++;
   return true;
@@ -60,10 +62,7 @@ export function autoHarvest(f: Farm, now: number) {
   if (times > 0) f.harvester += times * every;
   return n - from;
 }
-// 창고에서 가방으로 모두 꺼낸다
-export function emptyBarn(f: Farm) {
-  const n = barnCount(f);
-  for (const [id, c] of Object.entries(f.barn)) f.inventory[id as CropId] = (f.inventory[id] ?? 0) + c;
-  f.barn = {};
-  return n;
-}
+// 가방의 작물·물고기를 창고에 넣고(자리가 남은 만큼), 꺼낸다. 옮긴 개수를 돌려준다
+export const barnRoom = (f: Farm) => Math.max(0, barnCap(f) - barnCount(f));
+export const putBarn = (f: Farm, id: string, n = Infinity) => (sellPrice(id) ? shift(f.inventory, f.barn, id, Math.min(n, barnRoom(f))) : 0);
+export const takeBarn = (f: Farm, id: string, n?: number) => shift(f.barn, f.inventory, id, n);

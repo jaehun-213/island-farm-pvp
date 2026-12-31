@@ -180,7 +180,7 @@ test.describe('핸드폰', () => {
     await shard.getByRole('button', { name: '500,000원' }).tap();
     await expect(shard).toContainText('내 조각 1개');
     await expect(shard.getByRole('button', { name: '600,000원' })).toBeDisabled();
-    for (const name of [/^밀 1개/, /^황금물고기/]) await shop.getByRole('button', { name }).tap();
+    for (const name of ['밀 1개 고르기', /^밀 1개 팔기/, '황금물고기 1개 고르기', /^황금물고기 1개 팔기/]) await shop.getByRole('button', { name }).tap();
     const farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.seeds).toEqual({ wheat: 1, carrot: 1, pumpkin: 1 });
     expect([farm.rod, farm.land, farm.inventory.wheat, farm.inventory.goldfish, farm.inventory.shard]).toEqual([1, 1, 0, 0, 1]);
