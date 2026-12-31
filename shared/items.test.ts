@@ -116,24 +116,25 @@ test('봇에게서 주운 장비는 훨씬 싸게 팔리고, 보관함·떨어�
   expect(mean * 2 * pvp.botRate * items.foundRate * 120).toBeLessThan((crops.pumpkin.sellPrice * 3600 / crops.pumpkin.growSeconds) * 33 * 1.5);
 });
 
-test('보관함: 맡기고 찾아도 장비·작물 개수는 그대로, 입은 것은 못 맡기고, 노멀에서 쓰러져도 보관함은 안전', () => {
+test('보관함: 맡기고 찾아도 장비·조각 개수는 그대로, 작물·물고기는 못 맡기고(예전에 맡긴 것은 찾는다), 입은 것은 못 맡기고, 노멀에서 쓰러져도 보관함은 안전', () => {
   const f = newFarm(0);
   f.money = 2000;
   const s = buyItem(f, 'rifle', 1)!, a = buyItem(f, 'top', 1)!;
   equipItem(f, a.id);
-  f.inventory = { wheat: 5, goldfish: 1 };
+  f.inventory = { shard: 5, goldfish: 1 };
   expect(storeItem(f, a.id)).toBe(false);
   expect(storeItem(f, s.id)).toBe(true);
-  expect(storeGoods(f, 'wheat')).toBe(5);
-  expect(f.storage).toEqual({ items: [s], goods: { wheat: 5 } });
+  expect([storeGoods(f, 'shard', 3), storeGoods(f, 'shard'), storeGoods(f, 'goldfish')]).toEqual([3, 2, 0]);
+  f.storage.goods.wheat = 5;
+  expect(f.storage).toEqual({ items: [s], goods: { shard: 5, wheat: 5 } });
   const d = dropOnDeath(f, 'normal', { x: 0, z: 0 }, 0, 'd')!;
   expect(d.loot.items).toEqual([a]);
   expect(d.loot.goods).toEqual({ goldfish: 1 });
-  expect(f.storage).toEqual({ items: [s], goods: { wheat: 5 } });
+  expect(f.storage).toEqual({ items: [s], goods: { shard: 5, wheat: 5 } });
   expect(takeItem(f, s.id)).toBe(true);
-  expect(takeGoods(f, 'wheat')).toBe(5);
+  expect([takeGoods(f, 'wheat', 2), takeGoods(f, 'wheat'), takeGoods(f, 'shard')]).toEqual([2, 3, 5]);
   expect(f.items).toEqual([s]);
-  expect(f.inventory).toEqual({ wheat: 5 });
+  expect(f.inventory).toEqual({ wheat: 5, shard: 5 });
   expect(f.storage).toEqual({ items: [], goods: {} });
   buyItem(Object.assign(f, { money: 1000 }), 'sniper', 1);
   storeItem(f, s.id);

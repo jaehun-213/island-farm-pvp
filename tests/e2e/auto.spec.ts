@@ -25,13 +25,14 @@ test('트랙터를 타고 지나가면 세 줄을 거두고, 자동 수확기는
   await page.keyboard.press('KeyE');
   await page.locator('#shop .row', { hasText: '트랙터' }).getByRole('button').click();
   await page.locator('#shop .row', { hasText: '창고 99/500' }).getByRole('button').click();
+  await page.getByRole('button', { name: '전부 꺼내기' }).click();
   expect(await farm()).toEqual({ money: 2.5e6, tractor: true, barn: {}, wheat: 99 });
   // 창고를 넓히면 두 배가 들어간다
-  await page.locator('#shop .row', { hasText: '창고 넓히기' }).getByRole('button').click();
+  await page.locator('#shop .row', { hasText: '창고 넓히기' }).getByRole('button').click(); // 창고 창 안에 있다
   expect((await farm()).money).toBe(2.2e6);
   await page.keyboard.press('KeyE');
 
-  // 바닷가 창고 앞에서도 꺼낼 수 있다
+  // 바닷가 창고 앞에서도 연다
   await stand(-1, -9);
   await expect(page.locator('#hint')).toContainText('0/1000');
   // 다 자란 밭을 오른쪽으로 한 번 가로지른다

@@ -1,17 +1,20 @@
 import { expect, test } from 'vitest';
 import { autoHarvest } from './auto';
 import { type CropId, harvest, newFarm, plant, plow } from './farm';
-import { buyRod, buySeed, buyShard, sellAll, sellPrice, shardCost } from './shop';
+import { buyRod, buySeed, buyShard, sell, sellPrice, shardCost } from './shop';
 
 test('판매→돈 증가→씨앗 구매→심기가 한 흐름으로 된다', () => {
   const f = newFarm(0);
   f.money = 0;
   for (let i = 0; i < 9; i++) harvest(f, i, 120_000);
   f.inventory.salmon = 1;
-  expect(sellAll(f, 'wheat')).toBe(9);
-  expect(sellAll(f, 'salmon')).toBe(1);
+  expect(sell(f, 'wheat')).toBe(9);
+  expect(sell(f, 'salmon')).toBe(1);
   expect(f.money).toBe(9 * 7 + 90);
   expect(f.inventory.wheat).toBe(0);
+  f.inventory.carrot = 5;
+  expect([sell(f, 'carrot', 2), f.inventory.carrot, sell(f, 'carrot', 99), sell(f, 'carrot', 1)]).toEqual([2, 3, 3, 0]); // 고른 개수만큼만
+  f.money -= 5 * 35;
   expect(buySeed(f, 'carrot')).toBe(true);
   expect(f.money).toBe(9 * 7 + 90 - 50);
   plow(f, 0);
@@ -27,7 +30,7 @@ test('돈이 모자라면 못 사고, 없는 물건은 못 판다', () => {
   const f = newFarm(0);
   f.money = 199;
   expect(buySeed(f, 'pumpkin')).toBe(false);
-  expect(sellAll(f, 'pumpkin')).toBe(0);
+  expect(sell(f, 'pumpkin')).toBe(0);
   expect(f.money).toBe(199);
 });
 
@@ -40,7 +43,7 @@ test('인챈트 조각은 50만 원부터 하나 살 때마다 1.2배(깔끔한 
   }
   expect(paid).toEqual([50, 60, 70, 90, 100, 120, 150, 180, 210, 260, 310, 370, 450, 530, 640, 770, 920, 1100, 1300, 1600]);
   expect([f.money, f.inventory.shard]).toEqual([1e9 - paid.reduce((a, b) => a + b) * 10_000, 20]);
-  expect(sellAll(f, 'shard')).toBe(0);
+  expect(sell(f, 'shard')).toBe(0);
   f.money = 600_000;
   expect(buyShard(f, noon)).toBe(false);
   expect(buyShard(f, noon + day)).toBe(true); // 50만

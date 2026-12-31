@@ -23,9 +23,11 @@ test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로
   await expect(shop).toBeVisible();
   await expect(shop.getByRole('button', { name: '당근 씨앗 1개' })).toBeDisabled(); // 0원
 
-  await shop.getByRole('button', { name: /^밀 3개/ }).click();
+  await shop.getByRole('button', { name: '밀 3개 고르기' }).click();
+  await shop.getByRole('button', { name: /^밀 3개 팔기/ }).click();
   await expect(shop).toContainText('21원');
-  await shop.getByRole('button', { name: /^황금물고기/ }).click();
+  await shop.getByRole('button', { name: /^황금물고기 .*고르기/ }).click();
+  await shop.getByRole('button', { name: /^황금물고기 .*팔기/ }).click();
   await expect(shop).toContainText('2,021원');
 
   await shop.getByRole('button', { name: '당근 씨앗 1개' }).click();
@@ -43,7 +45,7 @@ test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로
   expect(errors).toEqual([]);
 });
 
-test('상점·은행: 작물과 물고기를 한 번에 팔고 맡기되, 뱃길에 낼 물건은 팔지 않는다. Esc로 닫는다', async ({ page }) => {
+test('상점·창고: 작물과 물고기를 한 번에 팔고 넣되, 뱃길에 낼 물건은 팔지 않는다. Esc로 닫는다', async ({ page }) => {
   await page.goto('/?q=min');
   await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
   await page.evaluate(() => {
@@ -66,10 +68,11 @@ test('상점·은행: 작물과 물고기를 한 번에 팔고 맡기되, 뱃길
   await expect(shop).toBeHidden();
 
   await page.evaluate(() => ((window as any).game.farm.inventory.wheat = 4));
-  await open('bank');
-  await shop.getByRole('button', { name: '전부 맡기기' }).click();
-  expect((await farm()).storage.goods).toEqual({ wheat: 4, goldfish: 1 });
-  await shop.getByRole('button', { name: '전부 찾기' }).click();
+  await open('shop');
+  await shop.locator('.row', { hasText: '창고 0/500' }).getByRole('button', { name: '열기' }).click(); // 로비 상점에서도 연다
+  await shop.getByRole('button', { name: '전부 넣기' }).click();
+  expect((await farm()).barn).toEqual({ wheat: 4, goldfish: 1 });
+  await shop.getByRole('button', { name: '전부 꺼내기' }).click();
   expect((await farm()).inventory).toMatchObject({ wheat: 4, goldfish: 1 });
 });
 

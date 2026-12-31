@@ -1,6 +1,7 @@
 import crops from '../data/crops.json';
 import enchants from '../data/enchants.json';
 import fish from '../data/fish.json';
+import { amount } from './bank';
 import type { CropId, Farm } from './farm';
 import { localFish } from './fish';
 import { dayOf } from './pvp';
@@ -12,12 +13,13 @@ export const sellPrice = (id: string) =>
 // 지금 캐릭터가 n개를 팔 때 받는 돈(능력으로 더 받는 몫까지)
 export const worth = (f: Farm, id: string, n: number) => Math.floor(n * sellPrice(id) * (1 + gain(f, id in crops ? 'sell' : 'catch')) + 1e-6);
 
-export function sellAll(f: Farm, id: string) {
-  const n = f.inventory[id] ?? 0;
-  if (!n || !sellPrice(id)) return 0;
-  f.money += worth(f, id, n);
-  f.inventory[id] = 0;
-  return n;
+// n개를 판다(개수를 안 주면 모두)
+export function sell(f: Farm, id: string, n = Infinity) {
+  const m = amount(n, f.inventory[id]);
+  if (!m || !sellPrice(id)) return 0;
+  f.money += worth(f, id, m);
+  f.inventory[id] -= m;
+  return m;
 }
 
 export function buySeed(f: Farm, crop: CropId, n = 1) {

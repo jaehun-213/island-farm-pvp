@@ -206,9 +206,9 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('은행 보관함: 장비와 작물을 맡기고 찾는다', async ({ page }) => {
+  test('은행 보관함: 장비와 조각을 맡기고 찾는다. 조각은 개수를 고른다', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
-      money: 0, rod: 0, land: 0, seeds: {}, inventory: { wheat: 4 }, tiles: Array.from({ length: 9 }, () => null),
+      money: 0, rod: 0, land: 0, seeds: {}, inventory: { shard: 4, wheat: 2 }, tiles: Array.from({ length: 9 }, () => null),
       items: [{ id: 'i1', kind: 'rifle', tier: 1, slots: [null, null, null] }], equip: {},
     } })));
     await page.goto('/?q=min');
@@ -216,20 +216,58 @@ test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {
     const shop = page.locator('#shop');
     const left = shop.locator('section').first(), right = shop.locator('section').nth(1);
     await left.getByRole('button', { name: '돌격소총 1등급 맡기기' }).tap();
-    await left.getByRole('button', { name: '밀 4개 맡기기' }).tap();
+    await expect(left).toContainText('작물·물고기는 창고에 넣어요');
+    await left.getByRole('button', { name: '인챈트 조각 4개 고르기' }).tap();
+    await left.getByRole('button', { name: '−1', exact: true }).tap();
+    await left.getByRole('button', { name: '인챈트 조각 3개 맡기기' }).tap();
     let farm = await page.evaluate(() => (window as any).game.farm);
     expect(farm.items).toEqual([]);
-    expect(farm.storage).toEqual({ items: [{ id: 'i1', kind: 'rifle', tier: 1, slots: [null, null, null] }], goods: { wheat: 4 } });
-    const take = right.getByRole('button', { name: '밀 4개 찾기' });
+    expect(farm.storage).toEqual({ items: [{ id: 'i1', kind: 'rifle', tier: 1, slots: [null, null, null] }], goods: { shard: 3 } });
+    await right.getByRole('button', { name: '인챈트 조각 3개 고르기' }).tap();
+    const take = right.getByRole('button', { name: '인챈트 조각 3개 찾기' });
     await take.scrollIntoViewIfNeeded();
     const box = (await take.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(320);
     await take.tap();
     await right.getByRole('button', { name: '돌격소총 1등급 찾기' }).tap();
     farm = await page.evaluate(() => (window as any).game.farm);
-    expect(farm.inventory).toEqual({ wheat: 4 });
+    expect(farm.inventory).toEqual({ shard: 4, wheat: 2 });
     expect(farm.storage).toEqual({ items: [], goods: {} });
     expect(farm.items).toHaveLength(1);
+  });
+
+  test('팔기와 창고: 고른 개수만큼만 팔고 넣고 꺼낸다. 작은 화면에서도 모두 누를 수 있다', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {
+      money: 0, rod: 0, land: 0, seeds: {}, inventory: { wheat: 40, carrot: 5 }, tiles: Array.from({ length: 9 }, () => null),
+    } })));
+    await page.goto('/?q=min');
+    await openAt(page, 'shop', '상점');
+    const shop = page.locator('#shop'), farm = () => page.evaluate(() => (window as any).game.farm);
+    const press = async (name: string) => {
+      const b = shop.getByRole('button', { name, exact: true }), box = (await b.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(320);
+      await b.tap();
+    };
+    await shop.getByRole('button', { name: '밀 40개 고르기' }).tap();
+    await press('−10');
+    await press('−1');
+    await press('+10');
+    await press('+10');
+    await expect(shop.getByRole('button', { name: '+1', exact: true })).toBeDisabled(); // 가진 것보다 많이 고를 수 없다
+    await shop.getByRole('slider').fill('12');
+    await shop.getByRole('button', { name: /^밀 12개 팔기/ }).tap();
+    expect(await farm()).toMatchObject({ money: 84, inventory: { wheat: 28, carrot: 5 } });
+    await expect(shop.getByRole('slider')).toHaveCount(0);
+
+    await shop.locator('.row', { hasText: '창고 0/500' }).getByRole('button', { name: '열기' }).tap();
+    await shop.getByRole('button', { name: '밀 28개 고르기' }).tap();
+    await press('−10');
+    await press('밀 18개 넣기');
+    expect(await farm()).toMatchObject({ barn: { wheat: 18 }, inventory: { wheat: 10, carrot: 5 } });
+    await shop.getByRole('button', { name: '밀 18개 고르기' }).tap();
+    await press('−1');
+    await press('밀 17개 꺼내기');
+    expect(await farm()).toMatchObject({ barn: { wheat: 1 }, inventory: { wheat: 27, carrot: 5 } });
   });
 
   test('은행: 맡기고 찾기, 합계는 그대로', async ({ page }) => {

@@ -9,7 +9,7 @@ import { gear, world } from './duel';
 import { bonus, costOf, enchant, enchantOf, enchantsFor, openSlots, readSlot, refusal, strip, type EnchantId } from './enchant';
 import { newFarm, type Item } from './farm';
 import { armOfTier, bodyOf, buyItem, damage, equipItem, sellItem, sellPriceOf, slotOf, stats, unequip } from './items';
-import { sellAll } from './shop';
+import { sell } from './shop';
 
 const all = Object.keys(E.list) as EnchantId[];
 const rich = () => {
@@ -120,7 +120,7 @@ test('인챈트 값은 팔 때 쳐 주지 않고, 조각은 팔리지 않으며 
   expect(f.items[0].slots[0]).toBe('might:3');
   expect(sellItem(f, it.id)).toBe(pay);
   const n = f.inventory.shard;
-  expect([sellAll(f, 'shard'), f.inventory.shard]).toEqual([0, n]);
+  expect([sell(f, 'shard'), f.inventory.shard]).toEqual([0, n]);
   expect([storeGoods(f, 'shard'), f.inventory.shard, takeGoods(f, 'shard'), f.inventory.shard]).toEqual([n, undefined, n, n]);
   expect(fish.table.at(-1)!.id).toBe(E.shard);
 });

@@ -7,7 +7,7 @@
   box-shadow:0 0 0 1.5px var(--deep),inset 0 0 0 1.5px var(--deep),inset 0 0 36px rgba(90,55,20,.22),0 18px 50px rgba(10,16,24,.55);transform-origin:0 0;animation:open .2s ease-out}
 html.turn #shop{--H:100vw}
 @keyframes open{from{opacity:0;scale:.965}}
-#shop:is([data-win=shop],[data-win=smith],[data-win=enchant],[data-win=bank]){height:min(600px,calc(100% - 16px - var(--t) - var(--b)))}
+#shop:is([data-win=shop],[data-win=smith],[data-win=enchant],[data-win=bank],[data-win=barn]){height:min(600px,calc(100% - 16px - var(--t) - var(--b)))}
 #shop :is(h3,h4,h5,p){margin:0}
 #shop small{display:block;font-size:12px;font-weight:500;color:var(--sub)}
 
@@ -59,6 +59,11 @@ html.turn #shop{--H:100vw}
 #shop [data-tier='1']{--tier:#a05a2c;--shade:#5f3114}#shop [data-tier='2']{--tier:#6f7d2c;--shade:#414a14}#shop [data-tier='3']{--tier:#147f94;--shade:#084b5a}
 #shop .tile[data-tier]{color:#fff;background:linear-gradient(color-mix(in srgb,var(--tier),#fff 22%),var(--tier));box-shadow:0 0 0 1.5px var(--shade),0 3px 0 1px var(--shade);text-shadow:0 1px 2px rgba(0,0,0,.45)}#shop .tile>strong{align-self:stretch;margin:auto -3px -6px;padding:3px 0;background:var(--shade);font-size:12.5px}#shop .tile>b:has(+strong){margin-bottom:4px}#shop .tile.on{outline:3px solid #ffb13d;outline-offset:1px}
 
+/* 개수 고르기: 물건 칸을 누르면 그 칸이 있는 쪽 맨 아래에 붙는다 */
+#shop .many{position:sticky;bottom:-14px;z-index:2;display:grid;grid-template-columns:minmax(0,1fr);gap:9px;margin:8px -2px -14px;padding:9px 8px 14px;border-top:2px solid var(--line);background:linear-gradient(var(--card),var(--well));box-shadow:0 -6px 12px rgba(60,35,10,.16)}
+#shop .many>div{display:flex;align-items:center;gap:5px}#shop .many>div button{min-width:36px;padding:0 4px}#shop .many input{flex:1;min-width:0;height:40px;margin:0;accent-color:#4f9a3a;touch-action:pan-y}
+#shop .many>button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;font-size:15px}#shop section:has(.many){scroll-padding-bottom:126px}
+
 /* 상점 */
 #shop[data-win=shop] header{background:linear-gradient(rgba(60,20,5,.12),transparent 30%,rgba(60,20,5,.3)),repeating-linear-gradient(90deg,#cf4632 0 38px,#fbeed4 38px 76px);border-bottom:0;box-shadow:none}
 #shop[data-win=shop] header::after{content:'';position:absolute;z-index:1;left:0;right:0;top:100%;height:13px;pointer-events:none;filter:drop-shadow(0 3px 3px rgba(60,25,5,.35));background:radial-gradient(ellipse 19px 13px at 19px 0,#b93c2a 97%,transparent) 0 0/76px 13px repeat-x,radial-gradient(ellipse 19px 13px at 57px 0,#ead9b8 97%,transparent) 0 0/76px 13px repeat-x}#shop[data-win=shop] section{padding-top:20px}
@@ -76,6 +81,9 @@ html.turn #shop{--H:100vw}
 #shop .plate{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;margin-bottom:6px;padding:9px 12px 12px;border-radius:14px;color:#ffeeba;background:radial-gradient(ellipse at 100% 0,rgba(255,224,140,.28),transparent 55%),linear-gradient(#2a6a5a,#174439);box-shadow:0 0 0 2px #c79a45,0 0 0 3.5px #5d4013,0 4px 8px rgba(20,40,30,.3)}
 #shop .plate small{color:#cfe3cf;font-size:13px}#shop .plate>.price{font-size:21px}#shop .plate>.price svg{width:26px;height:26px}
 #shop .plate footer{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:5px}#shop .plate button{min-width:0;padding:0;color:#4a2b06;background:linear-gradient(#ffe08a,#e6a93a);box-shadow:0 3px 0 #8f5f17,inset 0 1px rgba(255,255,255,.7);text-shadow:none}#shop .plate button:disabled{color:#a9c4b4;background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+
+/* 창고: 붉은 널판 */
+#shop[data-win=barn]{--bar:linear-gradient(rgba(40,10,0,.05),rgba(40,10,0,.35)),repeating-linear-gradient(90deg,#a8412f 0 44px,#8c3123 44px 46px)}
 
 /* 대장간: 검은 쇠와 화덕 불빛 */
 #shop:is([data-win=smith],[data-win=enchant]){--wood:#4a5057;--deep:#15181b;--ink:#f4ecdd;--sub:#b9b0a0;--paper:#2c3035;--card:#3d434a;--line:#5a626b;--well:#343a40;--bar:radial-gradient(ellipse at 50% 150%,rgba(255,120,30,.55),transparent 70%),radial-gradient(circle at 5px 5px,#8b949c 0 2px,transparent 2.6px) 0 0/calc(100% - 10px) 100%,linear-gradient(#4b5259,#2b3035);

@@ -20,7 +20,7 @@ export type Farm = {
   storage: { items: Item[]; goods: Record<string, number> }; // 은행 보관함: 쓰러져도 떨어뜨리지 않는다
   story: { seen: string[]; deeds: string[] }; // 읽은 일지, 해 본 일(shared/story.ts)
   caught: Record<string, number>; // 물고기 도감: 여태 낚은 마릿수
-  tractor: boolean; harvester: number | null; barn: Record<string, number>; barnUps: number; // 트랙터, 자동 수확기가 마지막으로 돈 시각, 창고와 창고를 넓힌 횟수(shared/auto.ts)
+  tractor: boolean; harvester: number | null; barn: Record<string, number>; barnUps: number; // 트랙터, 자동 수확기가 마지막으로 돈 시각, 창고(작물·물고기)와 창고를 넓힌 횟수(shared/auto.ts)
   tower: number; // 등대를 쌓은 층(shared/tower.ts)
   orders: { slot: number; done: string[] }; // 이번 시간에 건넨 주문(shared/orders.ts)
   shards: { day: string; n: number }; // 오늘 상점에서 산 인챈트 조각(shared/shop.ts)
