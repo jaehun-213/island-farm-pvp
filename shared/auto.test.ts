@@ -41,6 +41,7 @@ test('자동 수확기: 3시간 뒤에 들어오면 3회분이 창고에 있고,
 
 test('자동 수확기: 창고가 차면 멈추고 작물은 밭에 남는다. 개간이 안 끝난 땅은 거두지 않는다', () => {
   const f = rich();
+  for (const t of f.tiles) t!.plantedAt = 0;
   buyHarvester(f, 0);
   f.barn = { wheat: cfg.harvester.cap - 4 };
   f.fields.desert = { land: 0, readyAt: null, tiles: [{ crop: 'date', plantedAt: 0 }] };

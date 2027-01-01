@@ -5,6 +5,31 @@ const game = (page: Page) => page.evaluate(() => {
   return { farm: g.farm, stage: g.stageOf(g.farm.tiles[4], Date.now()) };
 });
 
+test('처음 시작하면 다 자란 밀이 있고, 목표와 팻말이 거두기 → 땅 넓히기 → 낚시 → 심기 순서로 이끈다', async ({ page }) => {
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  const goal = page.locator('#goal'), sign = page.locator('#lost');
+  await expect(goal).toContainText('다 자란 밀 거두기');
+  await expect(sign).toContainText('다 자란 밀');
+  await page.keyboard.down('KeyW');
+  await expect(page.locator('#hint')).toContainText('E: 수확');
+  await page.keyboard.up('KeyW');
+  await expect(sign).toBeHidden(); // 그 위에 서면 단추 안내만 남는다
+  await page.keyboard.press('KeyE');
+  await expect(goal).toContainText('땅 넓히기 1단계 · 상점에서');
+  await expect(sign).toContainText('땅 넓히기');
+  // 넓힌 뒤
+  await page.evaluate(() => { const f = (window as any).game.farm; f.land = 1; f.tiles.push(...Array(8).fill(null)); });
+  await expect(goal).toContainText('물고기 낚기 · 물가에서');
+  await expect(sign).toContainText('여기서 낚시');
+  await page.evaluate(() => (window as any).game.farm.story.deeds.push('fish'));
+  await expect(goal).toContainText('새 흙칸에 씨앗 심기');
+  await expect(sign).toContainText('씨앗 사기');
+  await page.evaluate(() => { (window as any).game.farm.tiles = (window as any).game.farm.tiles.map((t: any) => t ?? { crop: 'wheat', plantedAt: Date.now() }); });
+  await expect(goal).toContainText('땅 넓히기 2단계');
+  await expect(sign).toBeHidden(); // 돈을 모으는 동안은 가리키지 않는다
+});
+
 test('닫아 둔 시간만큼 자라 있고, 수확→새싹→갈아엎기→씨앗으로 당근 심기가 저장된다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

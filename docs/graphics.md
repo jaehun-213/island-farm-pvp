@@ -66,6 +66,7 @@
 - 땅 확장 장면은 `main.ts`의 `growIsland()`와 `showGrow()`다. 섬을 늘릴 때 물이 쓰는 해안 그림(`water.setLand`)도 같은 비율로 늘려야 거품이 해안과 어긋나지 않는다.
 - 장식은 걷는 땅(n x n) 바깥에만 둔다. 낚시찌는 물이 나올 때까지 멀리 던져지므로 모래사장이 넓어져도 된다.
 - 아주 밝은 반사는 하얗게 타 버리기 쉽다. `water.ts`에서 최댓값을 눌러 두었다.
+- 로고(client/public/logo.svg)는 `tools/logo.py`로 그린다. 타이틀 모습을 크게 바꾸면 불러오는 화면의 흐린 그림(client/index.html `#loading::before`)과 링크 미리보기(client/public/share.jpg)도 다시 찍는다.
 - 항해일지 삽화(client/public/story/)는 `tools/story-pictures/`로 만든다. `scenes.mjs`에 쪽마다 장소·카메라·세울 사람을 적고, `stage.mjs`가 게임 안에서 찍고, `paint.py`가 채색화로 바꾼다. 장소나 캐릭터 모습을 크게 바꾸면 다시 찍는다.
 
 ## 아직 확인하지 못한 것

@@ -17,7 +17,7 @@ test('밭 칸 어디에 서도 E가 배나 상점을 열지 않고, 배는 모�
     // 예전에 배 안내가 뜨던 맨 왼쪽 칸 끝, 탐험선 쪽 칸 끝, 가판대 쪽 모서리
     for (const [x, z] of [[-1.45, -0.2], [1.45, 1.4], [-1.45, -1.45]]) {
       await page.evaluate(([x, z]) => (window as any).game.player.position.set(x, 0, z), [x, z]);
-      await expect(page.locator('#hint')).toContainText(/씨앗|심기|R/);
+      await expect(page.locator('#hint')).toContainText(/씨앗|심기|수확|R/);
       await page.keyboard.press('KeyE');
       expect(await page.evaluate(() => [!!(window as any).game.voyage(), (document.getElementById('shop') as HTMLElement).hidden])).toEqual([false, true]);
     }
