@@ -5,7 +5,7 @@ import { createPlayer } from './character';
 import { withDetail } from './lite';
 
 // 로비 가게 주인들. 다가오면 이쪽을 보고, 대장장이는 아무도 없으면 망치질을 한다
-export const createKeepers = (scene: THREE.Scene) => {
+export const createKeepers = (scene: THREE.Scene, clang: (far: number) => void) => {
   let all: (ReturnType<typeof createPlayer> & { k: (typeof places.lobby.keepers)[number]; next: number })[] = [];
   const show = (on: boolean) => {
     for (const o of all) o.dispose();
@@ -25,7 +25,7 @@ export const createKeepers = (scene: THREE.Scene) => {
       const [dx, dz] = [me.x - o.k.x, me.z - o.k.z], near = Math.hypot(dx, dz) < places.lobby.keeperSees;
       const to = (near ? Math.atan2(dx, dz) : o.k.face) - o.root.rotation.y;
       o.root.rotation.y += Math.atan2(Math.sin(to), Math.cos(to)) * Math.min(1, dt * 5);
-      if (o.k.work && !near && t > o.next) o.play('hammer'), o.next = t + o.k.work;
+      if (o.k.work && !near && t > o.next) o.play('hammer'), o.next = t + o.k.work, setTimeout(clang, 520, Math.hypot(dx, dz)); // 망치가 모루에 닿을 때
       o.animate(dt, t, 0, false);
     }
   };

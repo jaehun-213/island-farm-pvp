@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import sounds from '../../data/sounds.json' with { type: 'json' };
 
 test('화질을 바꾸는 순간에도 빈 화면이 나오지 않는다', async ({ page }) => {
   await page.goto('/?q=min');
@@ -209,4 +210,25 @@ test('불러오는 화면이 걷힌 뒤에는 새로 준비하는 셰이더가 �
   expect(n).toBeGreaterThan(20);
   await page.waitForTimeout(2000);
   expect(await page.evaluate(() => (window as any).links)).toBe(n);
+});
+
+test('첫 입력 뒤에 효과음 녹음을 모두 받아 풀고, 걸으면 발소리가 난다', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    const w = window as any, start = AudioBufferSourceNode.prototype.start, decode = AudioContext.prototype.decodeAudioData;
+    [w.decoded, w.steps] = [0, 0];
+    AudioContext.prototype.decodeAudioData = async function (b: ArrayBuffer) { const r = await decode.call(this, b); w.decoded++; return r; };
+    AudioBufferSourceNode.prototype.start = function (...a: [number?, number?, number?]) { if (!this.loop && this.buffer!.duration < 1) w.steps++; return start.apply(this, a); };
+  });
+  const bad: string[] = [];
+  page.on('response', (r) => { if (r.url().includes('/sounds/') && !r.ok()) bad.push(r.url()); });
+  await page.goto('/?q=min');
+  await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+  await page.keyboard.press('KeyL');
+  const once = Object.values(sounds.takes).reduce((a, n) => a + n, 0);
+  await page.waitForFunction((n) => (window as any).decoded >= n, once + 2, { timeout: 30_000 }); // 내 섬의 파도와 바람까지
+  expect(bad).toEqual([]);
+  const before = await page.evaluate(() => (window as any).steps);
+  await page.keyboard.down('KeyS');
+  await expect.poll(() => page.evaluate(() => (window as any).steps), { timeout: 15_000 }).toBeGreaterThan(before);
 });
