@@ -33,6 +33,12 @@ test('섬 장면이 뜨고 W를 누르면 캐릭터가 앞으로 걷는다', asy
 test('장소마다 그곳에서 쓰는 조작만 알려 준다', async ({ page }) => {
   await page.goto('/?q=min');
   await expect(page.locator('#help')).toContainText('갈아엎기', { timeout: 60_000 });
+  // 섬에서는 걷고, Shift를 누르고 있는 동안 달린다
+  const pace = () => page.evaluate(() => (window as any).game.fight.me.input.pace);
+  await expect.poll(pace).toBeLessThan(1);
+  await page.keyboard.down('ShiftLeft');
+  await expect.poll(pace).toBe(1);
+  await page.keyboard.up('ShiftLeft');
   await page.evaluate(() => (window as any).game.go('easy'));
   await expect(page.locator('#help')).toContainText('재장전');
   await expect(page.locator('#help')).not.toContainText('갈아엎기');

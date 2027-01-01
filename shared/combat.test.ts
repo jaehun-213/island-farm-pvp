@@ -123,6 +123,19 @@ test('로비(평화)에서는 공격해도 총이 나가지 않는다', () => {
   expect(s.b.hp).toBe(items.hp);
 });
 
+test('섬과 로비에서는 걷는 빠르기가 달리기의 약 절반이고, 결투장에서는 그대로다', () => {
+  const far = (pace: number, peace: boolean) => {
+    const s = scene('rifle', 30);
+    s.w.peace = peace;
+    const x = s.a.x;
+    Object.assign(s.a.input, { mx: 1, pace });
+    for (let i = 0; i < 60; i++) stepWorld(s.w, 1 / 60);
+    return s.a.x - x;
+  };
+  expect(far(0.53, true) / far(1, true)).toBeCloseTo(0.53);
+  expect(far(0.53, false)).toBeCloseTo(far(1, false));
+});
+
 test('시간이 0초 흐른 장면에서도 위치와 속도가 깨지지 않는다(깨지면 화면이 검어진다)', () => {
   const s = scene('rifle', 9);
   s.a.input.mx = 1;
