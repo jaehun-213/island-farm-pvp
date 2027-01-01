@@ -39,7 +39,8 @@ import { deliver, nextOrders, ordersOf } from '../../shared/orders';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
 import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
 import { boatModel, createSail } from './look/props';
-import { createMotes, createPuffs, createSound } from './look/fx';
+import { createMotes, createPuffs } from './look/fx';
+import { createSound } from './look/sound';
 import { addHero, editHero, faceOf, hairsOf, heroPrice, plainFace, useHero, withSex, wornBy, type Face } from '../../shared/heroes';
 import { headshot } from './look/headshot';
 import heroCfg from '../../data/heroes.json';
@@ -51,7 +52,6 @@ import { canRaise, canTower, pace, raiseTower, towerNeeds, towerTop } from '../.
 import towerCfg from '../../data/tower.json';
 import { autoHarvest, barnCap, barnCount, barnPrice, barnRoom, buyHarvester, buyTractor, canTractor, growBarn, nextAuto, putBarn, takeBarn, underTractor } from '../../shared/auto';
 import autoCfg from '../../data/auto.json';
-import musicCfg from '../../data/music.json';
 import { createKeepers } from './look/keepers';
 import { createCritters, createLeaper } from './look/critters';
 import { outfits } from './look/skins';
@@ -135,8 +135,8 @@ const geos = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeomet
 // 키 1.8m. 장비를 바꾸면 dress()로 모습을 새로 만든다
 let { root: player, body, animate, play, dispose, mirror, veil, pose, muzzle } = createPlayer(scene);
 let hands: ReturnType<typeof createHands> | null = null; // 1인칭으로 볼 때만 만든다
-const keepers = createKeepers(scene);
-const critters = createCritters(scene), leap = createLeaper(scene, puffs);
+const keepers = createKeepers(scene, sound.anvil);
+const critters = createCritters(scene), leap = createLeaper(scene, puffs, sound.plop);
 // 그림자를 끈 화질(최저)에서도 캐릭터가 떠 보이지 않게 발밑에 둥근 그림자를 깐다
 const blob = (() => {
   const c = document.createElement('canvas');
@@ -521,6 +521,7 @@ const sailStep = (dt: number) => {
     ferry.position.set(v.at.x + d.ox * out, THREE.MathUtils.lerp(v.at.y, cfg.waterLevel + 0.02, Math.min(1, out / 1.2)) + Math.sin(v.t * 2.4) * 0.04, v.at.z + d.oz * out);
     ferry.quaternion.copy(v.q).slerp(travelQ(d.ox * way, d.oz * way), v.leg === 'sailOut' ? smooth(k, 0, 0.5) : 1 - smooth(k, 0.5, 1));
     shared.uWake.value.set(ferry.position.x, ferry.position.z, d.ox * way * pace, d.oz * way * pace);
+    sound.sail();
     ferry.rotateX(Math.sin(v.t * 1.7) * 0.03);
     player.position.copy(ferry.position).setY(ferry.position.y + 0.3);
     face = v.leg === 'sailOut' ? Math.atan2(d.ox, d.oz) : Math.atan2(-d.ox, -d.oz);
@@ -532,7 +533,7 @@ const sailStep = (dt: number) => {
   const yaw = Math.atan2(-Math.sin(face), -Math.cos(face));
   turn.yaw += Math.atan2(Math.sin(yaw - turn.yaw), Math.cos(yaw - turn.yaw)) * Math.min(1, 2.5 * dt);
   if (k < 1) return moving;
-  if (v.leg === 'walkOut') sound.splash(), Object.assign(v, legFor('sailOut', d, v.boat));
+  if (v.leg === 'walkOut') sound.board(), Object.assign(v, legFor('sailOut', d, v.boat));
   else if (v.leg === 'sailOut') {
     if (v.boat) v.boat.visible = true;
     arrive(v);
@@ -840,8 +841,9 @@ const button = ([name, can, run, kind = '']: Act, verb: string = ko.buy) => {
   b.className = kind;
   b.disabled = !can;
   b.onclick = () => {
+    const had = farm.money;
     run();
-    sound.coin();
+    if (farm.money !== had) sound.coin(); // 돈이 오갈 때만 동전 소리
     save();
     renderShop();
   };
@@ -887,9 +889,11 @@ const strolling = () => !shopEl.hidden && win === 'bag' && !isTouch;
 // 캐릭터 창이 열린 동안에는 카메라가 앞에서 내 캐릭터를 비추고, 끌면 돈다
 const heroing = () => !shopEl.hidden && win === 'hero';
 let letGo = false, held = false; // 창을 여느라 게임이 마우스를 풀었는지, 마우스가 고정되어 있었는지
+shopEl.addEventListener('click', (e) => (e.target as HTMLElement).closest('button:not(.close)') && sound.tap());
 const openShop = (open: boolean, kind: Win = win) => {
   if (!open && heroing() && draft && !farm.heroes.length) return; // 첫 캐릭터는 만들어야 시작한다
   if (draft && !(open && kind === 'hero')) (draft = null), dress();
+  const was = !shopEl.hidden, old = win;
   win = kind;
   asking = '';
   skillPick = picked = null;
@@ -899,6 +903,7 @@ const openShop = (open: boolean, kind: Win = win) => {
   document.body.classList.toggle('shopping', open);
   document.body.classList.toggle('strolling', strolling());
   document.body.classList.toggle('heroing', heroing());
+  if (open !== was || open && kind !== old) open ? sound.open(kind) : sound.close();
   if (open) {
     letGo = true;
     document.exitPointerLock?.(); // 상점 버튼을 누를 수 있게 마우스를 풀어 준다. 아이폰에는 이 기능이 없다
@@ -966,7 +971,6 @@ const goodsTile = (side: string, id: string, have: number, o: Parameters<typeof 
   const b = tile(picOf(id), nameIn(side, id), () => 0, { count: have, on: picked?.side === side && picked.id === id, label: `${nameIn(side, id)} ${have}${ko.count} ${ko.choose}`, ...o });
   b.onclick = () => {
     picked = { side, id, n: max };
-    sound.tap();
     renderShop();
     shopEl.querySelector('.tile.on')?.scrollIntoView({ block: 'nearest' }); // 고르는 줄에 가려지지 않게
   };
@@ -979,7 +983,7 @@ const amountBar = (side: string, from: Record<string, number>, verb: string, act
   const go = button(['', p.n > 0, () => { act(p.id, p.n); picked = null; }, pay ? 'gold' : '']), slide = el('input'), steps = [-10, -1, 1, 10].map((d) => {
     const b = el('button', `${d < 0 ? '−' : '+'}${Math.abs(d)}`);
     b.className = 'alt';
-    b.onclick = () => { sound.tap(); set(p.n + d); };
+    b.onclick = () => set(p.n + d);
     return b;
   });
   const set = (n: number) => {
@@ -1045,6 +1049,7 @@ const gearRow = (it: Item) => {
   const div = armPic(it.kind, it.tier, row(`${itemName(it.kind, it.tier, it.found)}\n${power(it.kind, it.tier, it.slots)}${on ? ` · ${ko.wearing}` : ''}`, isArena(place) ? (on ? ko.wearing : ko.draw) : on ? ko.takeOff : ko.wear, !isArena(place) || (!on && !isArmor(it.kind)), () => {
     if (isArena(place)) return drawArm(it);
     if (on) unequip(farm, slotOf(it.kind)); else equipItem(farm, it.id);
+    sound.wear();
     dress();
   }));
   const charms = el('div', ...it.slots.map((_, k) => charmPic(it, k)));
@@ -1055,7 +1060,7 @@ const gearRow = (it: Item) => {
 // 스킨: 모습만 바뀐다
 const skinPic = (id: SkinId | 'none', tier = 0) => photo(`./skins/${id}${tier || ''}.webp`);
 let over = 0; // 스킨샵에서 보는 갑옷 등급(0은 갑옷 없이)
-const wear = (id: SkinId | null) => { wearSkin(farm, id); dress(); };
+const wear = (id: SkinId | null) => { wearSkin(farm, id); dress(); sound.wear(); };
 const renderSkin = () => {
   const card = (id: SkinId | null) => {
     const on = farm.skin === id, mine = !id || farm.skins.includes(id), b = button([on ? ko.wearing : mine ? ko.wear : skinOf(id!).price, !on && (mine || farm.money >= skinOf(id!).price), () => {
@@ -1175,7 +1180,7 @@ const renderSkill = () => {
     b.className = `node ${branch(id)} ${state}${skillPick === id ? ' on' : ''}`;
     [b.style.left, b.style.top] = at.get(id)!.map((v) => `${v}%`);
     b.setAttribute('aria-label', `${ko.skills[id]}. ${gainText(skillOf(id).gives)}. ${S[state]}`);
-    b.onclick = () => { skillPick = id; skillSure = false; sound.tap(); renderShop(); };
+    b.onclick = () => { skillPick = id; skillSure = false; renderShop(); };
     return b;
   }));
   const id = skillPick, now = gainText(total(mine)), foot = el('div');
@@ -1219,7 +1224,7 @@ const renderGear = () => {
   const detail = () => {
     const look = el('div', gearPic(it!)), charms = el('div', ...it!.slots.map((_, k) => { const b = button(['', k < openSlots(it!), () => openCharm(it!, k)]); b.append(charmPic(it!, k)); b.setAttribute('aria-label', `${ko.enchant} ${k + 1}${ko.slotOf}`); return b; }));
     const facts = el('p', ...power(it!.kind, it!.tier, it!.slots).split(' · ').map((t) => el('span', t))), line = charmLine(it!), pay = sellPriceOf(it!), twins = all.find((p) => p.includes(it!))!;
-    const acts = el('footer', button([on ? ko.takeOff : ko.wear, true, () => { if (on) unequip(farm, slot!); else equipItem(farm, it!.id); dress(); }]),
+    const acts = el('footer', button([on ? ko.takeOff : ko.wear, true, () => { if (on) unequip(farm, slot!); else equipItem(farm, it!.id); dress(); sound.wear(); }]),
       button([ko.enchant, true, () => openCharm(it!), 'alt']), button([pay, !on, () => { sellItem(farm, it!.id); chosen = twins.find((i) => i !== it)?.id ?? ''; }, 'gold'], ko.sellOne)); // 입은 것은 벗어야 판다. 같은 것이 더 있으면 이어서 고른다
     acts.lastElementChild!.prepend(ko.sellOne);
     look.className = 'look';
@@ -1270,7 +1275,7 @@ const renderEnchant = () => {
       b.disabled = k >= openSlots(i);
       b.className = i.id === charm.id && k === charm.slot ? 'on' : '';
       b.setAttribute('aria-label', `${itemName(i.kind, i.tier)} ${k + 1}${ko.slotOf}`);
-      b.onclick = () => { charm = { id: i.id, slot: k, pick: null }; sound.coin(); renderShop(); };
+      b.onclick = () => { charm = { id: i.id, slot: k, pick: null }; renderShop(); };
       return b;
     }));
     slots.className = 'charms';
@@ -2617,7 +2622,7 @@ renderer.setAnimationLoop((t) => {
     smokeIn = 0.25;
     for (const at of smoke) puffs.burst({ at, count: 3, color: '#b8b0a8', size: 0.3, speed: 0.25, up: 0.9, life: 2.6, gravity: -0.15, spread: 0.2 });
   }
-  if (tick?.(time)) setTimeout(() => sound.gun(musicCfg.thunder), cfg.bolt.delay * 1000); // 번개가 친 뒤 천둥
+  if (tick?.(time)) setTimeout(() => sound.thunder(), cfg.bolt.delay * 1000); // 번개가 친 뒤 천둥
   flames.forEach((f, k) => f.scale.set(1, 0.8 + 0.3 * Math.sin(time * 13 + k * 2) + 0.15 * Math.sin(time * 29 + k), 1));
   blob.position.set(player.position.x, player.position.y + look.blob.lift, player.position.z);
   // 그림자는 플레이어 주변만 또렷하게
@@ -2764,7 +2769,6 @@ renderer.setAnimationLoop((t) => {
   {
     fishing = { id: fishing.id, pos: 0, dir: 1, zone: Math.random() * (1 - fishCfg.zoneWidth) };
     splash(bobber.position);
-    sound.splash();
     sound.bite();
     buzz('bite');
     puffs.burst({ at: bobber.position, count: 24, color: '#dff4ff', size: 0.05, speed: 0.9, up: 1.8, life: 0.6, gravity: 7 });

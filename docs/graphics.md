@@ -28,8 +28,8 @@
 | suits.ts | 스킨이 갑옷 위에 보이는 모습: 스킨 6종 × 갑옷 3등급(`suitOf`). 주소 뒤에 `?lineup=pirate`처럼 스킨 이름을 붙이면 등급별로 나란히 보인다 |
 | keepers.ts | 로비 가게 주인 넷(다가가면 이쪽을 보고, 대장장이는 망치질을 한다) |
 | critters.ts | 물가를 돌아다니는 작은 동물(게·사막여우·도롱뇽·펭귄·바다거북) |
-| fx.ts | 알갱이 효과, 떠다니는 꽃가루, 소리(파도·바람·새소리 값은 data/music.json) |
-| foley.ts | 수확·심기·갈아엎기 같은 잎·흙 소리 만들기(값은 data/foley.json) |
+| fx.ts | 알갱이 효과, 떠다니는 꽃가루 |
+| sound.ts | 효과음과 바탕 소리 틀기. 소리는 tools/sounds.py가 진짜 녹음(CC0)을 겹쳐 client/public/sounds에 굽는다(장소별 바람·발소리는 data/music.json) |
 | music.ts | 배경 음악 연주(곡은 data/music.json) |
 | lite.ts | 그래픽카드 없는 PC를 알아내 가벼운 재질·모양을 쓰게 한다. 재질은 `std()`, 모양의 잘게 나눈 정도는 `seg()`로 만든다 |
 | view.ts | 화질 4단계(스스로 조절하는 규칙은 shared/tune.ts), 셰이더 미리 준비(`warm`), 빛 번짐·빛줄기·색 보정 |

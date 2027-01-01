@@ -17,7 +17,8 @@ import { discard, join, solid } from './look/common';
 import { type Armor, createPlayer, type Duel } from './look/character';
 import heroes from '../../data/heroes.json';
 import { hairsOf, type Face } from '../../shared/heroes';
-import type { createPuffs, createSound } from './look/fx';
+import type { createPuffs } from './look/fx';
+import type { createSound } from './look/sound';
 
 type Mode = 'easy' | 'normal' | 'hard';
 // 봇도 저마다 다르게 생겼다
@@ -235,7 +236,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     const f = w.fighters.find((x) => x.id === e.who)!, mine = e.who === 'me', far = mine ? 0 : Math.hypot(f.x - me.x, f.z - me.z), big = e.kind === 'shotgun' || e.kind === 'sniper';
     const from = new THREE.Vector3();
     if (mine) myMuzzle(f.slot, from); else lookOf(e.who)?.muzzle(f.slot, from);
-    sound.gun(W.sounds[e.kind], far);
+    sound.gun(e.kind, far);
     flash(from, X.flash, (big ? 1.5 : 1) * (mine ? X.mine : X.others), Math.random() * 3);
     if (big && far < 30) puffs.burst({ at: from, count: 5, color: '#8f8a84', size: 0.09, speed: 0.4, up: 0.35, life: 0.7, gravity: -0.4, spread: 0.05 });
     const eye = eyeOf(me);
@@ -289,14 +290,21 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
 
   const update = (dt: number, time: number) => {
     for (const b of bots) botThink(w, b.f, b.brain, dt);
+    const [loading, flying] = [me.reload > 0, me.y > 0.25];
     const events: Event[] = stepWorld(w, dt);
+    if (loading && me.reload === 0 && me.swap <= 0) sound.loaded(); // 탄창이 다 들어갔다
+    if (flying ? me.y === 0 : false) sound.land();
     for (const e of events) {
       if (e.type === 'shoot') shoot(e);
       else if (e.type === 'swing' || e.type === 'swap' || e.type === 'reload') {
-        const f = w.fighters.find((x) => x.id === e.who)!, near = Math.hypot(f.x - me.x, f.z - me.z) < X.near;
+        const f = w.fighters.find((x) => x.id === e.who)!, far = Math.hypot(f.x - me.x, f.z - me.z);
         if (e.type === 'swing') slashed.set(e.who, w.time);
-        if (near) sound[e.type === 'swing' ? 'knife' : 'click']();
-      } else if (e.type === 'roll') lookOf(e.who)?.play('roll');
+        if (far < X.near) sound[e.type === 'swing' ? 'knife' : e.type](far);
+      } else if (e.type === 'roll') {
+        const f = w.fighters.find((x) => x.id === e.who)!, far = Math.hypot(f.x - me.x, f.z - me.z);
+        lookOf(e.who)?.play('roll');
+        if (far < X.near) sound.roll(far);
+      } else if (e.type === 'jump' && e.who === 'me') sound.jump();
       else if (e.type === 'heal') {
         const f = w.fighters.find((f) => f.id === e.who)!;
         puffs.burst({ at: chest(f), count: 16, color: '#8df07a', size: 0.07, speed: 0.7, up: 1.6, life: 0.7, gravity: -0.5 });
@@ -320,7 +328,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       } else if (e.type === 'kill') {
         const to = w.fighters.find((f) => f.id === e.to)!;
         lookOf(e.to)?.play('die');
-        if (e.to === 'me' || e.from === 'me' || Math.hypot(to.x - me.x, to.z - me.z) < 16) sound.die();
+        if (e.to === 'me' || e.from === 'me' || Math.hypot(to.x - me.x, to.z - me.z) < 16) sound.die(Math.hypot(to.x - me.x, to.z - me.z));
         puffs.burst({ at: new THREE.Vector3(to.x, 0.2, to.z), count: 18, color: '#d8c6a0', size: 0.12, speed: 1.2, up: 1.0, life: 0.9, gravity: 2, spread: 0.6 });
         const b = bots.find((x) => x.f.id === e.to);
         if (b) b.wake = w.time + P.waits[0]; // 봇은 늘 10초. 사람처럼 점점 길어지면 섬에 한 명만 남아 심심하다
