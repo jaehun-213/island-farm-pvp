@@ -37,7 +37,7 @@ export const createSound = () => {
     for (let i = 0; i < 6; i++) next();
   };
   // 한 번 나는 소리. 벌을 번갈아 쓰고 빠르기를 조금씩 바꿔 똑같이 되풀이되지 않게 한다. far: 멀수록 작고 둔하다(m)
-  const play = (id: Once, { vol = 1, rate = 1, wait = 0, far = 0 } = {}) => {
+  const play = (id: Once, { vol = 1, rate = 1, wait = 0, far = 0, side = 0 } = {}) => {
     const from = ready[id];
     if (!ctx || !from || ctx.state !== 'running') return;
     const s = ctx.createBufferSource(), g = ctx.createGain();
@@ -50,7 +50,11 @@ export const createSound = () => {
       f.type = 'lowpass'; f.frequency.value = 16000 / (1 + far * weapons.soundDull);
       s.connect(f).connect(g);
     } else s.connect(g);
-    g.connect(out);
+    if (side) { // 왼쪽(-1)과 오른쪽(1)
+      const p = ctx.createStereoPanner();
+      p.pan.value = side;
+      g.connect(p).connect(out);
+    } else g.connect(out);
     s.start(ctx.currentTime + wait);
   };
   const around = async (id: Loop, rate: number) => {
@@ -158,7 +162,7 @@ export const createSound = () => {
   const farm = (id: Once, rate = 1, rest = 0.09) => {
     if (!ctx || ctx.currentTime < farmAt) return; // 여러 칸을 함께 거둬도 소리는 겹치지 않는다
     farmAt = ctx.currentTime + rest;
-    play(id, { rate });
+    play(id, { rate, side: Math.random() * 0.5 - 0.25 }); // 귀 가까이에서 좌우로 조금씩 옮겨 다닌다
   };
   return {
     start,
@@ -174,7 +178,7 @@ export const createSound = () => {
     close: () => play('close'),
     wear: () => play('wear'),
     cheer: () => { play('hammer'); play('hammer', { wait: 0.24 }); setTimeout(keys, 450, [523, 784], 0.1, 0.6, 0.2); }, // 등대 한 층, 개간 끝
-    step: () => play(places[at].step as Once),
+    step: (side: number) => play(places[at].step as Once, { side: side * musicCfg.feet }),
     jump: () => play('jump'),
     land: () => play('land'),
     roll: (far = 0) => play('roll', { far }),
