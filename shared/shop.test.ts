@@ -16,7 +16,7 @@ test('판매→돈 증가→씨앗 구매→심기가 한 흐름으로 된다', 
   expect([sell(f, 'carrot', 2), f.inventory.carrot, sell(f, 'carrot', 99), sell(f, 'carrot', 1)]).toEqual([2, 3, 3, 0]); // 고른 개수만큼만
   f.money -= 5 * 35;
   expect(buySeed(f, 'carrot')).toBe(true);
-  expect(f.money).toBe(9 * 7 + 90 - 50);
+  expect(f.money).toBe(9 * 7 + 120 - 50);
   plow(f, 0);
   expect(plant(f, 0, 'carrot', 0)).toBe(true);
 });
@@ -29,7 +29,7 @@ test('남은 씨앗은 고른 만큼 산 값의 절반에 팔리고, 사서 되�
   expect([sellSeed(f, 'pumpkin', 9), f.money, sellSeed(f, 'pumpkin', 1), sellSeed(f, 'carrot', 1), f.money]).toEqual([1, 200, 0, 0, 200]);
 });
 
-test('판매가: 작물 7/35/160, 물고기 5/12/30/90/400', () => {
+test('판매가: 작물 7/35/160, 물고기 6/15/40/120/1000', () => {
   expect(['wheat', 'carrot', 'pumpkin'].map(sellPrice)).toEqual([7, 35, 160]);
   expect(['minnow', 'carp', 'bass', 'salmon', 'goldfish'].map(sellPrice)).toEqual([6, 15, 40, 120, 1000]);
 });
