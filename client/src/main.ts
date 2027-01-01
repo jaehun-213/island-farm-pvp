@@ -2065,7 +2065,7 @@ titleEl.onclick = () => {
   if (!isTouch && shopEl.hidden) canvas.requestPointerLock()?.catch?.(() => {}); // 누른 김에 마우스로 둘러보게
 };
 const loadBar = document.getElementById('loadbar')!;
-let ready = 0, walked = 0, sprayIn = 1, smokeIn = 0;
+let ready = 0, foot = 0, sprayIn = 1, smokeIn = 0;
 // 시점 돌리기: PC는 화면을 한 번 누르면 마우스가 잠겨 움직이기만 해도 돈다(Esc로 풀림). 핸드폰은 빈 화면 끌기. 방향키(←→↑↓). 휠이나 두 손가락으로 거리 조절
 const turn = { yaw: 0, pitch: Math.atan2(cfg.camera.height - cfg.camera.lookHeight, cfg.camera.distance), zoom: 1 };
 const RAD = Math.PI / 180, recoil = { up: 0, side: 0 }; // 반동: 시점에 얹었다가 저절로 되돌아온다
@@ -2627,10 +2627,10 @@ renderer.setAnimationLoop((t) => {
   moveSail(time);
   puffs.update(dt, renderer.domElement.height * 1.0);
   if ((input.x || input.z) && me.y === 0 && !riding) {
-    walked += dt * cfg.player.speed;
-    if (walked > 0.75) {
-      walked = 0;
-      sound.step();
+    const now = Math.floor(pose().phase / Math.PI + 0.5); // 발이 땅에 닿는 순간마다, 그 발이 있는 쪽에서
+    if (now !== foot) {
+      foot = now;
+      sound.step(foot % 2 ? 1 : -1);
       puffs.burst({ at: player.position, count: 4, color: dustColor, size: 0.07, speed: 0.5, up: 0.5, life: 0.5, gravity: 1.5 });
     }
   }

@@ -2,15 +2,16 @@
   "master": 1,
   "fade": 1.2,
   "ahead": 0.35,
-  "waves": [{ "loop": "waves", "vol": 1, "rate": 1, "every": 0.041 }],
+  "waves": [{ "loop": "waves", "vol": 0.65, "rate": 1, "every": 0.041 }],
   "bird": { "every": 11 },
+  "feet": 0.35,
   "places": {
-    "home": { "song": "island", "shift": 0, "step": "grass", "birds": ["bird", "bird", "gull"], "air": [{ "loop": "wind", "vol": 0.22, "rate": 1.2, "every": 0.13 }] },
-    "lobby": { "song": "island", "shift": 0, "step": "grass", "birds": ["bird", "gull", "gull"], "air": [{ "loop": "wind", "vol": 0.22, "rate": 1.2, "every": 0.13 }] },
-    "desert": { "song": "island", "shift": 2, "step": "sand", "air": [{ "loop": "wind", "vol": 0.8, "rate": 1.25, "every": 0.07 }, { "loop": "howl", "vol": 0.18, "rate": 0.8, "every": 0.11 }] },
-    "volcano": { "song": "island", "shift": -3, "step": "rock", "air": [{ "loop": "wind", "vol": 1.3, "rate": 0.35, "every": 0.09, "lp": 400 }, { "loop": "fire", "vol": 0.55, "rate": 0.8, "every": 0.17 }] },
-    "polar": { "song": "island", "shift": 4, "step": "snow", "birds": ["gull"], "air": [{ "loop": "howl", "vol": 0.75, "rate": 1.15, "every": 0.08 }, { "loop": "wind", "vol": 0.5, "rate": 1.6, "every": 0.13 }] },
-    "storm": { "song": "island", "shift": -1, "step": "rock", "air": [{ "loop": "rain", "vol": 0.9, "rate": 1, "every": 0.05 }, { "loop": "wind", "vol": 0.9, "rate": 0.8, "every": 0.08 }, { "loop": "wind", "vol": 0.6, "rate": 0.3, "every": 0.31, "lp": 300 }] },
+    "home": { "song": "island", "shift": 0, "step": "grass", "birds": ["bird", "bird", "gull"], "air": [{ "loop": "wind", "vol": 0.15, "rate": 1.2, "every": 0.13 }] },
+    "lobby": { "song": "island", "shift": 0, "step": "grass", "birds": ["bird", "gull", "gull"], "air": [{ "loop": "wind", "vol": 0.15, "rate": 1.2, "every": 0.13 }] },
+    "desert": { "song": "island", "shift": 2, "step": "sand", "air": [{ "loop": "wind", "vol": 0.56, "rate": 1.25, "every": 0.07 }, { "loop": "howl", "vol": 0.13, "rate": 0.8, "every": 0.11 }] },
+    "volcano": { "song": "island", "shift": -3, "step": "rock", "air": [{ "loop": "wind", "vol": 0.91, "rate": 0.35, "every": 0.09, "lp": 400 }, { "loop": "fire", "vol": 0.39, "rate": 0.8, "every": 0.17 }] },
+    "polar": { "song": "island", "shift": 4, "step": "snow", "birds": ["gull"], "air": [{ "loop": "howl", "vol": 0.52, "rate": 1.15, "every": 0.08 }, { "loop": "wind", "vol": 0.35, "rate": 1.6, "every": 0.13 }] },
+    "storm": { "song": "island", "shift": -1, "step": "rock", "air": [{ "loop": "rain", "vol": 0.63, "rate": 1, "every": 0.05 }, { "loop": "wind", "vol": 0.63, "rate": 0.8, "every": 0.08 }, { "loop": "wind", "vol": 0.42, "rate": 0.3, "every": 0.31, "lp": 300 }] },
     "easy": { "song": "arena", "shift": 0, "step": "rock", "birds": ["gull"], "air": [{ "loop": "wind", "vol": 0.4, "rate": 1, "every": 0.09 }] },
     "normal": { "song": "arena", "shift": -2, "step": "rock", "air": [{ "loop": "wind", "vol": 0.7, "rate": 0.8, "every": 0.09 }, { "loop": "howl", "vol": 0.14, "rate": 0.6, "every": 0.13 }] },
     "hard": { "song": "arena", "shift": -4, "step": "rock", "air": [{ "loop": "wind", "vol": 1, "rate": 0.55, "every": 0.07 }, { "loop": "howl", "vol": 0.3, "rate": 0.45, "every": 0.1 }, { "loop": "fire", "vol": 0.3, "rate": 0.6, "every": 0.15 }] }
@@ -18,7 +19,7 @@
   "songs": {
     "island": {
       "bpm": 76,
-      "volume": 1.3,
+      "volume": 0.85,
       "chords": [[48, 60, 64, 67, 72], [45, 57, 60, 64, 69], [41, 57, 60, 65, 69], [43, 55, 59, 62, 67], [48, 60, 64, 67, 72], [40, 55, 59, 64, 67], [41, 57, 60, 65, 69], [43, 55, 59, 62, 67], [41, 57, 60, 65, 69], [43, 55, 59, 62, 67], [40, 55, 59, 64, 67], [45, 57, 60, 64, 69], [38, 57, 62, 65, 69], [43, 55, 59, 62, 67], [48, 60, 64, 67, 72], [43, 55, 60, 62, 67]],
       "bass": [0, null, null, null, 0, null, null, null],
       "pluck": [1, null, 2, 3, 4, null, 3, 2],
