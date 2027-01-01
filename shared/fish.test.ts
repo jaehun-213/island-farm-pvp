@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import crops from '../data/crops.json';
 import fish from '../data/fish.json';
 import ko from '../lang/ko.json';
 import { chances, dexFrom, dexIds, fishTable, goldWidth, localFish, rollFish, waitSeconds } from './fish';
@@ -6,7 +7,7 @@ import { sellPrice } from './shop';
 
 test('확률표: 5종 48/30/13/6/1%, 인챈트 조각 2%', () => {
   expect(fish.table.map((f) => f.chance)).toEqual([48, 30, 13, 6, 1, 2]);
-  expect(fish.table.map((f) => f.price)).toEqual([5, 12, 30, 90, 400, 0]);
+  expect(fish.table.map((f) => f.price)).toEqual([6, 15, 40, 120, 1000, 0]);
 });
 
 test('낚싯대 6단계: 값은 오르고, 단계마다 더 빨리 물고 드문 물고기와 금빛 줄이 는다', () => {
@@ -84,5 +85,15 @@ test('땅마다 물고기가 다르고 확률은 같으며, 뒤의 땅일수록 
     expect(rollFish(0, 0, l)).toBe(fishTable(l)[0].id);
   }
   const worth = lands.map((l) => fishTable(l).reduce((s, f) => s + (f.price * f.chance) / 100, 0));
-  for (let i = 1; i < 5; i++) expect(worth[i] / worth[i - 1]).toBeGreaterThan(2), expect(worth[i] / worth[i - 1]).toBeLessThan(2.6);
+  for (let i = 1; i < 5; i++) expect(worth[i] / worth[i - 1]).toBeGreaterThan(1.9), expect(worth[i] / worth[i - 1]).toBeLessThan(3);
+});
+
+// 한 시간 수입 견주기: 낚시는 그 땅에 있을 때쯤의 낚싯대로 던지고 당기는 데 3초, 열에 여덟은 성공, 넷에 하나는 금빛 줄로 두 마리. 농사는 3단계까지 넓힌 33칸에 가장 버는 작물
+test.each([['home', 2, 0.75], ['desert', 3, 0.9], ['volcano', 4, 0.9], ['polar', 5, 0.9], ['storm', 5, 0.9]] as const)('%s: 쉬지 않고 낚으면 그 땅 농사와 비슷하게 번다', (land, rod, least) => {
+  const price = Object.fromEntries(fishTable(land).map((f) => [f.id, f.price]));
+  const one = chances(rod, land).reduce((s, f) => s + (f.chance / 100) * price[f.id], 0);
+  const fishing = (3600 / (waitSeconds(0.5, rod) + 3)) * 0.8 * 1.25 * one;
+  const farming = 33 * Math.max(...Object.values(crops).filter((c) => c.land === land).map((c) => (c.sellPrice * 3600) / c.growSeconds));
+  expect(fishing / farming).toBeGreaterThan(least);
+  expect(fishing / farming).toBeLessThan(1.1);
 });
