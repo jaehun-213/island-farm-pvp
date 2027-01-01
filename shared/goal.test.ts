@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import L from '../data/lands.json';
+import ko from '../lang/ko.json';
 import { buyHarvester, buyTractor } from './auto';
 import { expand, newFarm } from './farm';
 import { dexIds } from './fish';
@@ -18,6 +19,8 @@ test('다음 목표: 넓히기 3번 → 뱃길 → 개간 → … 순서로 끝�
     const g = goalOf(f, now)!;
     if (g.kind === 'dex') break;
     seen.push(`${g.land}:${g.kind}`);
+    // 다 모았을 때 어디로 갈지 알려 주는 글이 반드시 있다
+    if (g.have >= g.n) expect(ko.goalReady).toHaveProperty(g.kind);
     if (g.kind === 'flower') f.story.deeds.push('iceflower');
     else if (g.kind === 'tractor') f.money = g.n, buyTractor(f);
     else if (g.kind === 'harvester') f.money = g.n, buyHarvester(f, now);
