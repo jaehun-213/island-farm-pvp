@@ -45,3 +45,39 @@ test('걷기는 늘 한 발이 땅에 있고, 달리기는 두 발이 다 뜨는
   expect(r.air).toBeGreaterThan(40);
   expect(r.both).toBe(0);
 });
+
+// 조이스틱을 갑자기 꺾거나 뒤집는다(사용자 영상, 2027-01-01). 몸은 게임처럼 초당 8의 빠르기로 돌아선다
+const zigzag = (speed: number, tall: number, every: number, angle: number, face = true, rest = 0) => {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body); body.scale.x = -1;
+  const legs = createLegs(body, tall, () => {}, () => []), dt = 1 / 60;
+  const foot = (hip: THREE.Object3D) => hip.children[0].children[0].getWorldPosition(new THREE.Vector3());
+  let [low, drop, hop, last, dir] = [0, 0, 0, 0, 0], old: THREE.Vector3[] | null = null;
+  for (let i = 0; i < 900; i++) {
+    if (i % every === every - 1) dir += angle;
+    if (face) root.rotation.y += Math.atan2(Math.sin(dir - root.rotation.y), Math.cos(dir - root.rotation.y)) * Math.min(1, 8 * dt);
+    const go = i % every >= rest; // 뒤집는 사이 조이스틱이 가운데를 지나며 잠깐 멈춘다
+    if (go) root.position.x += Math.sin(dir) * speed * dt, root.position.z += Math.cos(dir) * speed * dt;
+    const high = body.position.y = legs.step(root, dt, go, 0, false, 0, 0);
+    root.updateMatrixWorld(true);
+    const now = body.children.map(foot);
+    if (i > 30) {
+      low = Math.min(low, high); drop = Math.max(drop, Math.abs(high - last));
+      now.forEach((p, k) => { if (old) hop = Math.max(hop, p.distanceTo(old[k])); });
+    }
+    last = high; old = now;
+  }
+  return { low, drop, hop };
+};
+
+test('갑자기 방향을 꺾거나 뒤집어도 몸이 땅으로 꺼지지 않는다', () => {
+  for (const [v, tall, face] of [[slow, 1, true], [run, 1, true], [3.9, 1.44, false]] as const) {
+    const calm = zigzag(v, tall, 9999, 0);
+    for (const angle of [Math.PI, Math.PI * 0.75, Math.PI / 2, Math.PI / 4]) for (const every of [7, 11, 17, 23, 31]) for (const rest of [0, 3]) {
+      const r = zigzag(v, tall, every, angle, face, rest);
+      expect(r.low).toBeGreaterThan(calm.low - 0.05 * tall); // 전에는 0.35m 더 꺼졌다
+      expect(r.drop).toBeLessThan(calm.drop + 0.025 * tall);
+      expect(r.hop).toBeLessThan(calm.hop * 2); // 발도 순간이동하지 않는다
+    }
+  }
+});
