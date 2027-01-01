@@ -175,7 +175,7 @@ test.describe('핸드폰', () => {
     const shop = page.locator('#shop');
     await expect(shop).toContainText('1,000,000원'); // 상점을 여는 터치로 물건이 사지지 않는다
     for (const name of ['밀 씨앗', '당근 씨앗', '호박 씨앗']) await shop.getByRole('button', { name: `${name} 1개` }).tap();
-    for (const name of ['낚싯대 2단계', '땅 확장 1단계']) await shop.locator('.row', { hasText: name }).getByRole('button').tap();
+    for (const name of ['낚싯대 2단계', '땅 넓히기 1단계']) await shop.locator('.row', { hasText: name }).getByRole('button').tap();
     const shard = shop.locator('.row', { hasText: '인챈트 조각' });
     await shard.getByRole('button', { name: '500,000원' }).tap();
     await expect(shard).toContainText('내 조각 1개');

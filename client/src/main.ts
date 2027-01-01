@@ -1355,7 +1355,7 @@ const showGoal = (now: number) => {
   document.body.classList.toggle('unarmed', !worn(farm, 'main'));
   const g = goalOf(farm, now);
   const what = !g ? '' : g.kind === 'give' ? `${ko.places[g.land]} ${ko.goalFor} ${names[g.id!]}` : g.kind === 'dig' ? `${ko.places[g.land]} ${ko.dig[g.land as 'desert']}`
-    : g.kind === 'clear' ? ko.clearing[g.land as 'desert'] : g.kind === 'flower' ? `${ko.crops.iceflower} ${ko.goalFlower}`
+    : g.kind === 'clear' ? ko.clearing[g.land as 'desert'] : g.kind === 'flower' ? `${ko.places.polar} ${ko.crops.iceflower} ${ko.goalFlower}`
     : g.kind === 'gun' ? `${ko.goalFirst} ${ko.goalGun}` : g.kind === 'tower' ? `${ko.tower} ${g.stage}${ko.floor}${g.id ? ` · ${names[g.id]}` : ''}` : g.kind === 'dex' ? `${ko.dex} ${ko.goalFill}` : g.kind === 'tractor' || g.kind === 'harvester' ? `${ko[g.kind]} ${ko.goalBuy}`
     : g.kind === 'open' ? `${ko.places[g.land]} ${ko.goalOpen}` : `${ko.places[g.land]} ${ko.goalExpand} ${g.stage}${ko.goalStage}`;
   const count = !g || g.kind === 'clear' || g.kind === 'flower' ? '' : g.have >= g.n ? ` · ${ko.goalReady[g.kind === 'dig' && g.land === place ? 'digHere' : g.kind as 'open']}`
@@ -1662,10 +1662,10 @@ const renderShop = () => {
       pic('shard', row(`${ko.fish.shard}\n${ko.shardHave} ${farm.inventory.shard ?? 0}${ko.count} · ${ko.shardUp}`, shardCost(farm, Date.now()), farm.money >= shardCost(farm, Date.now()), () => buyShard(farm, Date.now()))),
       // 땅 넓히기는 그 땅의 가판대에서만(로비 상점에는 없다)
       ...!isFarm(place) ? [] : landCost !== undefined
-        ? [pic('field', row(`${ko.places[here]} ${ko.land} ${fd.land + 1}${ko.rodLevel} \n+${farmCfg.expandTiles}${ko.tile}`, landCost, farm.money >= landCost && isReady(fd, Date.now()), () => {
+        ? [pic('field', row(`${ko.places[here]} ${ko.goalExpand} ${fd.land + 1}${ko.rodLevel} \n+${farmCfg.expandTiles}${ko.tile}`, landCost, farm.money >= landCost && isReady(fd, Date.now()), () => {
           if (expand(farm, here)) growIsland();
         }))]
-        : [pic('field', row(`${ko.land}\n${ko.landMax}`, '', false, () => 0))],
+        : [pic('field', row(`${ko.goalExpand}\n${ko.landMax}`, '', false, () => 0))],
       ...autoRows()));
   cols.className = 'cols';
   const at = scrolls('section');
