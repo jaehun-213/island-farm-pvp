@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LITE, seg } from './lite';
 import palette from '../../../data/palette.json';
+import { lab } from './lab';
 import { bevel, C, join, lamp, main, paint, rng, solid, type Bit } from './common';
 
 const leafy = paint({ roughness: 0.55, side: THREE.DoubleSide }, 0.45);
@@ -73,6 +74,7 @@ export const hutModel = () => {
   const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), lamp);
   lantern.position.set(-1.12, 1.42, 1.17);
   g.add(glow, lantern);
+  if (lab?.lamp) for (const [x, y, z, k] of [[-1.12, 1.3, 1.5, 1], [0.5, 1.0, 1.6, 0.8]]) { const l = new THREE.PointLight('#ffd596', lab.lamp * k, 7, 1.6); l.position.set(x, y, z); g.add(l); }
   return g;
 };
 

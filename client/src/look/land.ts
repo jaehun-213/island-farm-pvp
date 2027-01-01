@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LITE, std } from './lite';
+import { labGrass, labInk } from './lab';
 import look from '../../../data/look.json';
 import palette from '../../../data/palette.json';
 import { bushModel, hutModel, beachBits } from './props';
@@ -113,7 +114,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vH; uniform vec3 uSun; uniform vec3 uSunColor; uniform float uDry;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.30, 1.15, vH);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.42, 0.2) * (diffuseColor.g + 0.1), uDry);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.30, 1.15, vH);' + labGrass + '\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.42, 0.2) * (diffuseColor.g + 0.1), uDry);')
       .replace('#include <opaque_fragment>', `
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 1.5);
@@ -477,6 +478,7 @@ export const homeDecor: Decor = ({ h, put, rock, palm, bush }) => {
   ([[-h - 1.35, -h - 1.1, 0, 0.4], [h + 0.35, -h - 2.7, 2, 2.6], [h + 4.4, -h - 1.0, 1, 0.9], [h + 3.9, -h - 3.6, 0, 2.2]] as const).forEach(([x, z, k, ry]) => palm(x, z, k, ry));
   for (const [x, z, s] of [[h + 0.3, -h - 2.0, 0.3], [h + 4.9, -h - 2.2, 0.55], [h + 5.4, -h - 1.4, 0.32], [-h - 2.6, -h - 1.6, 0.55], [-h - 3.2, -h - 0.9, 0.3], [-h - 1.5, h * 0.3, 0.3], [-h - 1.9, h * 0.3 + 0.4, 0.17], [h + 2.7, -h * 0.3, 0.4], [h + 7.6, -h - 6.4, 1.1], [h + 1.0, -h - 7.2, 0.75], [h + 9.0, -h - 5.6, 0.6], [-h - 6, -h - 5.5, 1.3], [-h - 7.3, -h - 4.7, 0.7], [h * 0.3, -h - 2.3, 0.16], [-h * 0.5, -h - 1.35, 0.1]]) rock(x, z, s);
   const hut = put(hutModel(), h + 2.35, -h - 1.75, -0.32);
+  labInk(hut);
   // 나룻배·탐험선은 모든 밭 섬이 같이 쓰는 farmBoats(biomes.ts)가 놓는다
   [[h + 0.95, -h - 1.5, 0.9], [h + 3.7, -h - 0.75, 0.8], [h + 3.95, -h - 1.6, 1.05], [-h - 0.75, -h - 1.55, 0.85], [-h - 1.95, -h - 0.55, 0.7], [h + 1.0, -h * 0.3, 0.6], [h + 0.9, -h - 3.3, 0.8]].forEach(([x, z, s], i) => bush(x, z, s, i));
   return { blockers: [hut] };

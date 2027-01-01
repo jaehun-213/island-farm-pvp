@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { std } from './lite';
 import look from '../../../data/look.json';
+import { labRoot, labSky } from './lab';
 import { rand as rng } from '../../../shared/place';
 
 // 모든 셰이더가 같이 쓰는 값(시간, 해, 플레이어 위치)
@@ -32,7 +33,7 @@ export const shared = {
 };
 
 // 하늘색: 해와의 각도, 높이로 계산한다. 물 반사와 먼 안개도 같은 식을 쓴다
-export const skyGLSL = /* glsl */ `
+export const skyGLSL = labSky(/* glsl */ `
 vec3 skyBase(vec3 d, vec3 sun){
   float y = max(d.y, 0.0);
   float s = max(dot(d, sun), 0.0);
@@ -48,7 +49,7 @@ vec3 skyBase(vec3 d, vec3 sun){
   return c;
 }
 vec2 skyUv(vec3 d){ return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, sqrt(clamp(d.y, 0.0, 1.0))); }
-`;
+`);
 
 // 바람 자국: 마루가 구불구불한 잔물결의 기울기. 멀어지면 지운다(자글거림 방지)
 export const rippleGLSL = /* glsl */ `
@@ -230,17 +231,18 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
   const hook = (withGlow: boolean) => (s: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float sway; uniform float uTime; varying float vSway; ${windGLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute float sway; uniform float uTime; varying float vSway; varying float vRoot; ${windGLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vSway = sway;
+        vSway = sway; vRoot = 1.0;
         #ifdef USE_INSTANCING
+          vRoot = position.y;
           vec3 ww = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
         #else
           vec3 ww = (modelMatrix * vec4(position, 1.0)).xyz;
         #endif
         transformed += windAt(ww, uTime) * sway * vec3(1.0, 0.0, 1.0);`);
     if (withGlow) s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; uniform vec2 uClear; varying float vSway;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; uniform vec2 uClear; varying float vSway; varying float vRoot;').replace('#include <color_fragment>', '#include <color_fragment>\n' + labRoot)
       .replace('#include <opaque_fragment>', `
         // 카메라 바로 앞을 가리는 잎과 깃대는 고르게 솎아 비운다
         if (vViewPosition.z < uClear.y && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= smoothstep(uClear.x, uClear.y, vViewPosition.z)) discard;

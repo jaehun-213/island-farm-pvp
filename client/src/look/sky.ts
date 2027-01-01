@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LITE } from './lite';
 import look from '../../../data/look.json';
+import { labCloud, labDome } from './lab';
 import { rng, shared, skyGLSL } from './common';
 
 // 구름용 3차원 무늬(뭉게뭉게한 세포 무늬). 사방으로 이어진다
@@ -100,7 +101,7 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
     defines: { STEPS: q.cloudSteps },
     uniforms: { uNoise: { value: cloudNoise() }, uSun: shared.uSun },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: bakeFrag, depthTest: false, depthWrite: false,
+    fragmentShader: labCloud(bakeFrag), depthTest: false, depthWrite: false,
   }));
   quad.frustumCulled = false;
   const qs = new THREE.Scene();
@@ -111,7 +112,7 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, defines: LITE ? { LITE: 1 } : {}, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }', // 늘 가장 먼 곳
-    fragmentShader: /* glsl */ `
+    fragmentShader: labDome(/* glsl */ `
       uniform sampler2D uClouds; uniform float uSpin; uniform vec3 uSun, uTint; uniform float uTime, uStorm, uBow, uFlash; varying vec3 vD;
       ${skyGLSL}
       float dots(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -149,7 +150,7 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`,
+      }`),
   }));
   dome.renderOrder = 10; // 땅과 물건을 먼저 그려, 가려진 하늘은 계산하지 않는다
   dome.frustumCulled = false;

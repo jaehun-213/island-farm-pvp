@@ -27,6 +27,7 @@ import { type Kind, armOfTier, buyItem, defenseOf, equipItem, isArmor, priceOf, 
 import weapons from '../../data/weapons.json';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
 import { type Item, type CropId, type Farm, type Field, expand, fixClock, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
+import { lab, labAt, labInk, labOn, labStage } from './look/lab';
 import { discard, join, patternTexture, shared, solid, sunDir } from './look/common';
 import { Crowd } from './look/crowd';
 import { createSky } from './look/sky';
@@ -109,7 +110,7 @@ const puffs = createPuffs(scene);
 createMotes(scene, first.post ? 130 : 40);
 const sound = createSound();
 const fight = createFight(scene, camera, puffs, sound);
-scene.fog = new THREE.FogExp2(0x88b4d4, look.haze);
+scene.fog = new THREE.FogExp2(lab?.fog ?? 0x88b4d4, look.haze);
 
 const sun = new THREE.DirectionalLight(new THREE.Color().fromArray(look.sunColor), look.sunPower);
 sun.castShadow = true;
@@ -118,8 +119,8 @@ sun.shadow.bias = -0.0004;
 sun.shadow.radius = 2.5;
 Object.assign(sun.shadow.camera, { left: -cfg.light.shadowExtent, right: cfg.light.shadowExtent, top: cfg.light.shadowExtent, bottom: -cfg.light.shadowExtent, near: 1, far: 50 });
 scene.add(sun, sun.target, camera); // 카메라에는 1인칭의 팔이 붙는다
-const fill = new THREE.DirectionalLight(0xd8e4ff, look.fillPower); // 역광이라 어두운 앞면을 살려 주는 보조 조명
-fill.position.set(0.5, 0.7, 1);
+const fill = new THREE.DirectionalLight(lab?.fill ?? 0xd8e4ff, look.fillPower); // 역광이라 어두운 앞면을 살려 주는 보조 조명
+fill.position.fromArray(lab?.fillAt ?? [0.5, 0.7, 1]);
 scene.add(fill);
 if (LITE) scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x8a8060, 1.5)); // 가벼운 모드에는 하늘빛 주변광이 없어 대신한다
 for (const l of [sun, fill]) l.layers.enable(1);
@@ -159,7 +160,7 @@ player.rotation.y = Math.PI; // 처음엔 카메라 반대쪽(앞)을 본다
 // 밭: 브라우저에 저장. 심은 시각을 저장하므로 닫아 둔 동안에도 자란다
 const SAVE_KEY = 'island-farm';
 // 주소 뒤에 ?try=desert(volcano, polar, storm)를 붙이면 그 땅에 막 도착한 상태를 저장 없이 해 볼 수 있다
-const tryLand = new URLSearchParams(location.search).get('try') ?? '', trying = isLand(tryLand) && tryLand !== 'home';
+const tryLand = new URLSearchParams(location.search).get('try') ?? '', trying = labOn || (isLand(tryLand) && tryLand !== 'home');
 // 안드로이드 설치 앱(app/)에서 열렸는지. 크롬에서 넘겨받은 진행은 앱이 주소 뒤 #save=에 붙여 준다
 const inApp = navigator.userAgent.includes('IslandStakesApp');
 if (inApp && location.hash.startsWith('#save=')) {
@@ -170,10 +171,16 @@ if (inApp && location.hash.startsWith('#save=')) {
   history.replaceState(null, '', location.pathname);
 }
 const loadFarm = (): Farm => {
+  if (labOn) { // 대표 장면: 다 자란 내 섬 밭. 저장하지 않는다
+    const f = newFarm(Date.now());
+    [f.land, f.story.seen] = [3, ['wake', 'ship']];
+    f.tiles = tileCoords(33).map(([x, z]) => ({ crop: x < -0.5 ? 'wheat' : x < 0.5 ? (z < 0 ? 'carrot' : 'pumpkin') : x < 1.5 ? 'pumpkin' : 'wheat', plantedAt: 1 }));
+    return f;
+  }
   if (trying) {
     const f = newFarm(Date.now());
     [f.land, f.money, f.story.seen] = [3, 5e6, ['wake', 'ship']];
-    for (const id of landIds.slice(1, landIds.indexOf(tryLand) + 1) as Exclude<LandId, 'home'>[]) f.fields[id] = { land: id === tryLand ? 0 : 3, readyAt: id === tryLand ? null : 0, tiles: Array(9).fill(null) };
+    for (const id of landIds.slice(1, landIds.indexOf(tryLand as LandId) + 1) as Exclude<LandId, 'home'>[]) f.fields[id] = { land: id === tryLand ? 0 : 3, readyAt: id === tryLand ? null : 0, tiles: Array(9).fill(null) };
     return f;
   }
   try {
@@ -323,12 +330,12 @@ const layout = () => {
     const [x, z] = coords[cropModels.length];
     cropModels.push({ crop: '', stage: 0, x, z, wide: 1, tall: 1, pop: 1 });
   }
-  showCritters();
+  if (!labOn) showCritters(); // 걸어 다니는 게는 그림마다 자리가 달라져 뺀다
 };
 layout();
 
 // 장소 분위기: 내 섬·로비는 늦은 오후, PvP는 이지 → 노멀 → 하드로 갈수록 어둡고 붉게
-const calm = { dust: '#b99a6c', dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, storm: 0, calm: 1, ripple: 0, mote: [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
+const calm = { dust: '#b99a6c', dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: lab?.fog ?? '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, storm: 0, calm: 1, ripple: 0, mote: lab?.mote ?? [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
 let dustColor = calm.dust; // 걸을 때 이는 먼지 색
 const setMood = (to: PlaceId) => {
   const m = { ...calm, ...(places.moods as Record<string, Partial<typeof calm>>)[to] };
@@ -2419,7 +2426,7 @@ const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
 (window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, get pose() { return pose; }, camera, fishModel, lineup, farm, cropModels, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, arena, renderer, scene });
 
-if (trying) {
+if (trying && !labOn) {
   const d = enter(tryLand as PlaceId, 'home');
   player.position.set(d.x, 0, d.z);
 }
@@ -2513,7 +2520,7 @@ renderer.setAnimationLoop((t) => {
     for (let i = 0; i < look.bakeTiles; i++) baked = sky.bakeStep();
     ready = primed ? 1 : baked === 1 && warmed ? 0.95 : baked * 0.6 + +warmed * 0.3;
     loadBar.style.width = `${ready * 100}%`;
-    if (ready === 1) view.hold(), loadEl.classList.add('done'), title || (showHelp(), firstHero());
+    if (ready === 1) labOn && ([player, stall, barn.root].forEach(labInk), player.position.set(...labAt.at), Object.assign(turn, labAt.turn), pivot.set(9, 9, 9), labStage(() => view.render(), renderer)), view.hold(), loadEl.classList.add('done'), title || (showHelp(), firstHero());
   }
   const sailing = sailStep(dt);
   if (strolling() && !fight.me.alive) openShop(false);
@@ -2620,7 +2627,7 @@ renderer.setAnimationLoop((t) => {
   mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);
   animate(simDt, time, (input.x || input.z) && !riding && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, isArena(place) ? fight.duel(me) : undefined);
   keepers.update(dt, time, player.position, camera.position);
-  critters.update(dt, player.position, camera.position);
+  if (!labOn) critters.update(dt, player.position, camera.position); // 세 그림에서 같은 자리에 있게
   leap(dt, !isArena(place) && !fishing && !voyage && !growing && !title, place, player.position, camera, shape.height);
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;

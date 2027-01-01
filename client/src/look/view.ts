@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import look from '../../../data/look.json';
+import { labGrade } from './lab';
 import { shared, sunDir } from './common';
 import { createTune } from '../../../shared/tune';
 import { gpu, LITE } from './lite';
@@ -46,7 +47,7 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
       }
       gl_FragColor = vec4(sum / 22.0 * vec3(1.0, 0.80, 0.55), 1.0);
     }` });
-  const last = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: /* glsl */ `
+  const last = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: (post ? labGrade : String)(/* glsl */ `
     uniform sampler2D tDiffuse, uBeams, uBloom; uniform float uPower; varying vec2 vUv; ${safe}
     void main(){
       gl_FragColor = vec4(safe(texture2D(tDiffuse, vUv).rgb), 1.0);
@@ -61,7 +62,7 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
       c += mix(vec3(-0.004, 0.004, 0.016), vec3(0.018, 0.006, -0.014), smoothstep(0.15, 0.9, l));
       vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.38;
       gl_FragColor.rgb = c;` : ''}
-    }` });
+    }`) });
   const bloom = new UnrealBloomPass(new THREE.Vector2(), look.bloom.strength, look.bloom.radius, look.bloom.threshold);
   const { materialHighPassFilter: bright, compositeMaterial: mix, renderTargetBright, renderTargetsHorizontal: H, renderTargetsVertical: V } = bloom;
   Object.assign(bright.uniforms, uniforms);

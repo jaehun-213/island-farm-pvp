@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LITE } from './lite';
 import look from '../../../data/look.json';
+import { lab, labWater } from './lab';
 import { shared, skyGLSL } from './common';
 
 const waves = /* glsl */ `
@@ -67,7 +68,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         vW = w.xyz; vM = uMirrorMat * w;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
-    fragmentShader: /* glsl */ `
+    fragmentShader: labWater(/* glsl */ `
       uniform float uTime, uLandSize, uLevel, uSpin; uniform vec4 uWake; uniform sampler2D uLand, uPattern, uClouds; uniform vec3 uSun, uSunColor, uTint; uniform float uStorm; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
       varying vec3 vW; varying vec2 vP; varying float vH; varying float vAmp;
       ${waves} ${skyGLSL}
@@ -160,14 +161,14 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         gl_FragColor = vec4(col * uTint, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`,
+      }`),
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = level;
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
   // 바다 바닥: 섬 둘레 땅이 끝난 뒤에도 물 아래로 하늘이 비치지 않게 깊은 물색 판을 깐다
-  const bed = new THREE.Mesh(new THREE.CircleGeometry(880, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.006, 0.12, 0.17), fog: false }));
+  const bed = new THREE.Mesh(new THREE.CircleGeometry(880, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color().fromArray(lab?.water.bed ?? [0.006, 0.12, 0.17]), fog: false }));
   bed.position.y = look.beach.floor + 0.05 - level;
   mesh.add(bed);
   // 물에 비친 섬: 물 아래로 뒤집은 카메라로 한 번 더 찍는다(1번 층 물체만)
