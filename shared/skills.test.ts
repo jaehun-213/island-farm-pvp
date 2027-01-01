@@ -55,7 +55,7 @@ test('적힌 크기대로 듣는다: 농사·낚시·결투', () => {
   learn(farmer, 'farm');
   expect([gain(farmer, 'harvest'), harvest(farmer, 0, grown, 'home', more - 0.01), harvest(farmer, 1, grown, 'home', more + 0.01)]).toEqual([more, 2, 1]);
   learn(farmer, 'trade');
-  expect([worth(farmer, 'wheat', 100), worth(farmer, 'minnow', 100), worth(newFarm(0), 'wheat', 100)]).toEqual([Math.floor(700 * (1 + gain(farmer, 'sell')) + 1e-6), 500, 700]);
+  expect([worth(farmer, 'wheat', 100), worth(farmer, 'minnow', 100), worth(newFarm(0), 'wheat', 100)]).toEqual([Math.floor(700 * (1 + gain(farmer, 'sell')) + 1e-6), 600, 700]);
   expect(goldWidth(1, 0.3)).toBeCloseTo(goldWidth(1) * 1.3);
   const luck = total(['fish', 'eye', 'pearl', 'jewel', 'sea']).rare!, all = chances(2, 'home', luck);
   expect(all.reduce((n, c) => n + c.chance, 0)).toBeCloseTo(100);

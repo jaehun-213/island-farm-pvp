@@ -7,7 +7,7 @@ test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로
   await page.goto('/');
   await page.evaluate(() => {
     const d = JSON.parse(localStorage.getItem('island-farm')!);
-    Object.assign(d.farm, { money: 0, inventory: { wheat: 3, goldfish: 5 } });
+    Object.assign(d.farm, { money: 0, inventory: { wheat: 3, goldfish: 2 } });
     localStorage.setItem('island-farm', JSON.stringify(d));
   });
   await page.reload();
@@ -72,7 +72,7 @@ test('상점·창고: 작물과 물고기를 한 번에 팔고 넣되, 뱃길에
   await expect(page.locator('#ripe')).toHaveText('다 자람: 사막 2칸'); // 떠나 있어도 거둘 때를 안다
   await open('shop');
   await shop.getByRole('button', { name: /한 번에 팔기/ }).click();
-  expect(await farm()).toMatchObject({ money: 45, inventory: { wheat: 0, carp: 0, goldfish: 1 } }); // 황금물고기는 남극 뱃길에 쓴다
+  expect(await farm()).toMatchObject({ money: 51, inventory: { wheat: 0, carp: 0, goldfish: 1 } }); // 황금물고기는 남극 뱃길에 쓴다
   await page.keyboard.press('Escape');
   await expect(shop).toBeHidden();
 
