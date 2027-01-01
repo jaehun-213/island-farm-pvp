@@ -6,7 +6,7 @@ test('땅 확장: 상점에서 500원에 사면 8칸이 늘고 새 칸에 심을
   await page.goto('/');
   await page.evaluate(() => {
     const d = JSON.parse(localStorage.getItem('island-farm')!);
-    Object.assign(d.farm, { money: 500, seeds: { wheat: 1 } });
+    Object.assign(d.farm, { money: 500, seeds: { wheat: 1 }, story: { seen: [], deeds: ['harvest'] } });
     localStorage.setItem('island-farm', JSON.stringify(d));
   });
   await page.reload();

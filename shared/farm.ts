@@ -55,7 +55,8 @@ export const newFarm = (now: number): Farm => ({
   fields: {},
   equip: {},
   pvp: newRecord(),
-  tiles: Array.from({ length: farm.size * farm.size }, () => ({ crop: farm.startCrop as CropId, plantedAt: now })),
+  // 뒷줄은 다 자라 있어 시작하자마자 거두고, 나머지도 차례로 익는다
+  tiles: farm.startGrown.map((k) => ({ crop: farm.startCrop as CropId, plantedAt: now - k * crops[farm.startCrop as CropId].growSeconds * 1000 })),
 });
 
 // 저장된 시각이 지금보다 뒤면(기기 시계를 되돌렸거나 시계가 다른 기기로 옮겼을 때) 지금으로 당긴다. 그냥 두면 그때까지 자라지도 열리지도 않는다

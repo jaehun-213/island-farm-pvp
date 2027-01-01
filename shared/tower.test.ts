@@ -50,6 +50,7 @@ test('열 층을 다 쌓으면 끝이고, 층마다 네 땅의 작물이 하나�
 
 test('층마다 자라는 시간이 줄고, 보이는 단계·남은 시간·수확·자동 수확기가 모두 같은 시간을 쓴다', () => {
   const f = ready();
+  for (const t of f.tiles) t!.plantedAt = 0;
   f.tower = towerTop;
   expect(pace(f)).toBeCloseTo(0.7);
   const grown = crops.wheat.growSeconds * 0.7 * 1000;

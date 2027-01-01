@@ -7,6 +7,7 @@ test('시작하면 9칸 모두 밀이 심어져 있다', () => {
   const f = newFarm(0);
   expect(f.tiles).toHaveLength(9);
   expect(f.tiles.every((t) => t?.crop === 'wheat')).toBe(true);
+  expect(f.tiles.map((t) => stageOf(t, 0))).toEqual([2, 2, 2, 1, 1, 1, 0, 0, 0]); // 뒷줄은 바로 거둘 수 있다
 });
 
 test.each(Object.keys(crops) as CropId[])('%s: 심기→3단계 성장→수확→새싹→인벤토리', (crop) => {
@@ -42,6 +43,7 @@ test('심어진 칸에는 못 심고, 갈아엎으면 비고 환불은 없다', 
 
 test('새싹을 갈아엎으면 씨앗이 돌아오고, 반 넘게 자란 것은 돌아오지 않는다', () => {
   const f = newFarm(0);
+  for (const t of f.tiles) t!.plantedAt = 0;
   plow(f, 0, 'home', 59_000);
   expect(f.seeds.wheat).toBe(1);
   plow(f, 1, 'home', 60_000);

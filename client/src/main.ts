@@ -894,6 +894,7 @@ const openShop = (open: boolean, kind: Win = win) => {
   if (!open && heroing() && draft && !farm.heroes.length) return; // 첫 캐릭터는 만들어야 시작한다
   if (draft && !(open && kind === 'hero')) (draft = null), dress();
   const was = !shopEl.hidden, old = win;
+  if (!open && heroing()) player.rotation.y = turn.yaw + Math.PI; // 만들기가 끝나면 등을 보이고 섬을 바라본다
   win = kind;
   asking = '';
   skillPick = picked = null;
@@ -1361,9 +1362,10 @@ const showGoal = (now: number) => {
   const g = goalOf(farm, now);
   const what = !g ? '' : g.kind === 'give' ? `${ko.places[g.land]} ${ko.goalFor} ${names[g.id!]}` : g.kind === 'dig' ? `${ko.places[g.land]} ${ko.dig[g.land as 'desert']}`
     : g.kind === 'clear' ? ko.clearing[g.land as 'desert'] : g.kind === 'flower' ? `${ko.places.polar} ${ko.crops.iceflower} ${ko.goalFlower}`
+    : g.kind === 'harvest' ? ko.goalHarvest : g.kind === 'fish' ? ko.goalFish : g.kind === 'plant' ? ko.goalPlant
     : g.kind === 'gun' ? `${ko.goalFirst} ${ko.goalGun}` : g.kind === 'tower' ? `${ko.tower} ${g.stage}${ko.floor}${g.id ? ` · ${names[g.id]}` : ''}` : g.kind === 'dex' ? `${ko.dex} ${ko.goalFill}` : g.kind === 'tractor' || g.kind === 'harvester' ? `${ko[g.kind]} ${ko.goalBuy}`
     : g.kind === 'open' ? `${ko.places[g.land]} ${ko.goalOpen}` : `${ko.places[g.land]} ${ko.goalExpand} ${g.stage}${ko.goalStage}`;
-  const count = !g || g.kind === 'clear' || g.kind === 'flower' ? '' : g.have >= g.n ? ` · ${ko.goalReady[g.kind === 'dig' && g.land === place ? 'digHere' : g.kind as 'open']}`
+  const count = !g || g.kind === 'clear' || g.kind === 'flower' ? '' : g.have >= g.n ? ` · ${ko.goalReady[g.kind === 'dig' && g.land === place ? 'digHere' : g.kind === 'plant' && Object.values(farm.seeds).some((c) => c! > 0) ? 'harvest' : g.kind as 'open']}`
     : ` ${g.have.toLocaleString()}/${g.n.toLocaleString()}${g.kind === 'give' || (g.kind === 'tower' && g.id) ? ko.count : g.kind === 'dex' ? '' : ko.won}`;
   setText('goal', what && `${ko.goal}: ${what}${count}`);
   goalEl.style.setProperty('--p', `${g ? Math.min(100, Math.floor((g.have / g.n) * 100)) : 0}%`);
@@ -2237,6 +2239,33 @@ const quietFoe = () => {
   if (!fight.me.alive || foes.some((f) => far(f) < cfg.lost.near && sees(fight.w, fight.me, f))) sawFoe = fight.w.time;
   return fight.w.time - sawFoe > cfg.lost.quiet ? foes.sort((a, b) => far(a) - far(b))[0] : undefined;
 };
+// 화면 안이면 그 자리 위에, 밖이면 그쪽 가장자리에 글을 띄운다
+const pin = (at: { x: number; z: number }, high: number, text: string, range: { top: number; bottom: number }) => {
+  lostAt.set(at.x, high, at.z).applyMatrix4(camera.matrixWorldInverse);
+  const behind = lostAt.z > 0, side = Math.sign(lostAt.x) || 1;
+  lostAt.applyMatrix4(camera.projectionMatrix);
+  const x = behind ? side : lostAt.x, edge = Math.abs(x) > cfg.lost.edge;
+  const { w: W, h: H } = full;
+  const px = ((THREE.MathUtils.clamp(x, -cfg.lost.edge, cfg.lost.edge) + 1) / 2) * W, py = edge ? cfg.lost.side * H : THREE.MathUtils.clamp((1 - lostAt.y) / 2, range.top, range.bottom) * H;
+  lostEl.classList.toggle('edge', edge);
+  setText('lost', edge ? (x < 0 ? `◀ ${text}` : `${text} ▶`) : text);
+  lostEl.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
+};
+// 처음 하는 사람에게 지금 목표가 있는 자리를 가리킨다. 그 자리에 서면 단추 안내가 이어받는다
+const showGuide = (now: number) => {
+  const g = place === 'home' && !riding ? goalOf(farm, now) : null, me = player.position;
+  lostEl.classList.toggle('guide', !!g);
+  if (!g || g.have < g.n || farm.land > 2) return;
+  const far = (p: { x: number; z: number }) => Math.hypot(p.x - me.x, p.z - me.z);
+  const tile = (ok: (t: (typeof farm.tiles)[number]) => boolean) => coords.map(([x, z]) => ({ x, z })).filter((_, i) => ok(farm.tiles[i])).sort((a, b) => far(a) - far(b))[0];
+  const seeds = Object.values(farm.seeds).some((c) => c! > 0), edge = Math.abs(me.x) > Math.abs(me.z) ? { x: Math.sign(me.x) * limit, z: me.z } : { x: me.x, z: (Math.sign(me.z) || 1) * limit };
+  const [at, text, done] = g.kind === 'harvest' ? [tile((t) => stageOf(t, now, pace(farm)) === 2), ko.guide.harvest, stageOf(farm.tiles[tileUnder()], now, pace(farm)) === 2] as const
+    : g.kind === 'plant' && seeds ? [tile((t) => !t), ko.guide.plant, tileUnder() >= 0 && !farm.tiles[tileUnder()]] as const
+    : g.kind === 'fish' ? [edge, ko.guide.fish, !!castSpot()] as const
+    : g.kind === 'plant' || g.kind === 'expand' ? [stall.position, g.kind === 'plant' ? ko.guide.seed : ko.guide.expand, nearStall()] as const : [null, '', true] as const;
+  lostEl.hidden = !at || done;
+  if (!lostEl.hidden) pin(at!, at === stall.position ? cfg.guide.stall : cfg.guide.high, text, cfg.guide);
+};
 const showLost = (on: boolean) => {
   const t = Date.now() / 1000;
   const bot = mine?.taken ? fight.bots().find((b) => b.f.id === mine!.taken && b.bag.includes(mine!))?.f : undefined;
@@ -2250,16 +2279,9 @@ const showLost = (on: boolean) => {
   lostEl.classList.toggle('foe', !!foe);
   if (lostEl.hidden || !at) return;
   const far = Math.hypot(at.x - player.position.x, at.z - player.position.z);
-  lostAt.set(at.x, 2.6, at.z).applyMatrix4(camera.matrixWorldInverse);
-  const behind = lostAt.z > 0, side = Math.sign(lostAt.x) || 1;
-  lostAt.applyMatrix4(camera.projectionMatrix);
-  const x = behind ? side : lostAt.x, edge = Math.abs(x) > cfg.lost.edge;
-  const { w: W, h: H } = full;
-  const px = ((THREE.MathUtils.clamp(x, -cfg.lost.edge, cfg.lost.edge) + 1) / 2) * W, py = edge ? cfg.lost.side * H : THREE.MathUtils.clamp((1 - lostAt.y) / 2, cfg.lost.top, cfg.lost.bottom) * H;
   const text = `${bot ? `${ko.lostBy} ${bot.name}` : mine ? ko.lost : ko.foeNear} ${Math.round(far)}m${bot || !mine ? '' : ` · ${Math.ceil(pvpCfg.dropSeconds - (t - mine.at))}${ko.sec}`}`;
   lostEl.hidden = !!mine && !bot && far < cfg.lost.close; // 바로 옆에 있을 때는 상대 이름을 가리기만 한다
-  setText('lost', edge ? (x < 0 ? `◀ ${text}` : `${text} ▶`) : text);
-  lostEl.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
+  pin(at, 2.6, text, cfg.lost);
 };
 // 꾸러미 줍기: 장비는 빈 자리면 바로 입는다
 const lootText = (l: Loot) => [...(l.money ? [won(l.money)] : []), ...l.items.map(gearName), ...Object.entries(l.goods).map(([k, n]) => `${names[k]} ${n}`)].join(' · '); // 돈이 먼저다. 긴 글은 끝이 핸드폰 단추에 가린다
@@ -2743,6 +2765,7 @@ renderer.setAnimationLoop((t) => {
   showLost(isArena(place) && !voyage);
 
   const now = Date.now();
+  if (!isArena(place)) voyage || fishing || growing || title || titleK || !shopEl.hidden || showGuide(now);
   siteStep(now);
   const fd = field();
   showCover(fd, now);

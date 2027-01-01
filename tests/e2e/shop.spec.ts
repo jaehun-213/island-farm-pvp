@@ -59,6 +59,7 @@ test('상점·창고: 작물과 물고기를 한 번에 팔고 넣되, 뱃길에
   await page.evaluate(() => {
     const g = (window as any).game;
     Object.assign(g.farm, { money: 0, inventory: { wheat: 3, carp: 2, goldfish: 1 } });
+    for (const t of g.farm.tiles) t.plantedAt = Date.now();
     g.farm.fields.desert = { land: 0, readyAt: 1, tiles: [{ crop: 'melon', plantedAt: 0 }, { crop: 'melon', plantedAt: 0 }, ...Array(7).fill(null)] };
     g.go('lobby');
   });
