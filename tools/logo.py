@@ -3,6 +3,7 @@
 import math
 import sys
 from fontTools.misc.transform import Transform
+from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
@@ -40,9 +41,18 @@ for i, (g, x, w) in enumerate(row):
     word.append(draw(gs, g, Transform().translate(cx, cy).rotate(tilt).translate(-w / 2, 0).scale(k, -k)))
 word = ''.join(word)
 
-# 띠의 한글
+# 띠의 한글: 띠가 휜 대로 따라 휘고, 글자의 위아래 가운데가 띠의 한가운데에 온다
 gs, k, row, width = glyphs(korean, '농사짓고 낚시하고 겨루는 섬', 44, 1)
-line = ''.join(draw(gs, g, Transform().translate(W / 2 - width / 2 + x, 286).scale(k, -k)) for g, x, _ in row)
+ends = [b for b in (BoundsPen(gs) for _ in row)]
+for pen, (g, _, _) in zip(ends, row):
+    gs[g].draw(pen)
+ends = [p.bounds for p in ends if p.bounds]
+half = (min(b[1] for b in ends) + max(b[3] for b in ends)) / 2
+line = ''
+for g, x, w in row:
+    t = (W / 2 - width / 2 + x + w / 2 - 214) / 572
+    lean = math.atan2(2 * 24 * (2 * t - 1), 572)
+    line += draw(gs, g, Transform().translate(214 + 572 * t, 272 - 48 * t * (1 - t)).rotate(lean).translate(-w / 2, 0).scale(k, -k).translate(0, -half))
 
 ribbon = 'M214 237Q500 213 786 237L786 307Q500 283 214 307z'
 svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 52 {W + 44} {H - 46}">
