@@ -179,12 +179,12 @@ export const createSound = () => {
     land: () => play('land'),
     roll: (far = 0) => play('roll', { far }),
     engine: (go: boolean) => hold('engine', go ? 0.9 : 0.6, go ? 1.2 : 0.85),
-    // 뱃길: 뱃머리에 물이 갈라지고 가끔 나무가 삐걱댄다
+    // 뱃길: 낮은 물살이 부풀었다 잦아들고, 물결이 뱃전을 치고, 가끔 나무가 삐걱댄다
     sail: () => {
-      hold('stream', 0.9);
+      hold('hull', 0.9);
       if (!ctx || ctx.currentTime < creakAt) return;
       if (creakAt) play('creak');
-      creakAt = ctx.currentTime + 1.6 + Math.random() * 2.5;
+      creakAt = ctx.currentTime + 2.4 + Math.random() * 3;
     },
     board: () => { play('wood'); play('wood', { wait: 0.22 }); play('splash', { vol: 0.5, wait: 0.35 }); },
     anvil: (far: number) => play('anvil', { far }),
