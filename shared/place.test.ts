@@ -1,4 +1,3 @@
-import { readdirSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { arenaLayout, lobbyLayout } from './place';
 import { pushOut, seeThrough, step } from './move';
@@ -55,7 +54,7 @@ test('음악: 모든 장소에 곡이 있고, PvP 곡이 섬 곡보다 빠르며
 });
 
 test('바탕 소리: 장소마다 바람과 발소리가 있고, 적힌 녹음 파일이 모두 있다. 숲새는 내 섬과 로비에서만 운다', () => {
-  const files = new Set(readdirSync('client/public/sounds')), all = Object.entries(M.places as Record<string, { air: { loop: string }[]; step: string; birds?: string[] }>);
+  const files = new Set(Object.keys(import.meta.glob('../client/public/sounds/*')).map((p) => p.split('/').pop()!)), all = Object.entries(M.places as Record<string, { air: { loop: string }[]; step: string; birds?: string[] }>);
   const takes = S.takes as Record<string, number>, loops = S.loops as Record<string, number>;
   for (const [id, n] of Object.entries(takes)) for (let k = 0; k < n; k++) expect(files, id).toContain(`${id}${k}.mp3`);
   for (const id of Object.keys(loops)) expect(files).toContain(`${id}0.mp3`);
