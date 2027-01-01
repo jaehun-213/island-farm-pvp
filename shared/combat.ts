@@ -7,7 +7,7 @@ import type { Block } from './place';
 // 전투 한 판의 상태와 규칙. 사람도 봇도 같은 입력(Input)으로 움직이고, 맞았는지는 여기서만 판정한다(나중에 서버가 그대로 쓴다)
 export { gunOf, type Gun, type GunKind };
 // face·aim: 눈에서 쏘는 쪽(좌우·위아래). slot: 바꿔 들 무기(0 주무기, 1 보조무기)
-export type Input = { mx: number; mz: number; face: number; aim: number; attack: boolean; zoom: boolean; reload: boolean; slot: number; roll: boolean; jump: boolean };
+export type Input = { mx: number; mz: number; face: number; aim: number; attack: boolean; zoom: boolean; reload: boolean; slot: number; roll: boolean; jump: boolean; pace: number }; // pace: 섬과 로비에서 걷기(data/scene.json walk)와 달리기(1)
 export type Fighter = {
   id: string; name: string; bot: boolean; color: string;
   x: number; z: number; y: number; vy: number; vx: number; vz: number; face: number; aim: number;
@@ -26,7 +26,7 @@ export type Event =
   | { type: 'kill'; from: string; to: string; kind: Arm['kind']; head: boolean };
 export type World = { fighters: Fighter[]; blocks: Block[]; limit: number; time: number; peace: boolean; rand: () => number; packs?: Pack[] };
 
-export const idle = (): Input => ({ mx: 0, mz: 0, face: 0, aim: 0, attack: false, zoom: false, reload: false, slot: 0, roll: false, jump: false });
+export const idle = (): Input => ({ mx: 0, mz: 0, face: 0, aim: 0, attack: false, zoom: false, reload: false, slot: 0, roll: false, jump: false, pace: 1 });
 export const armOf = (f: Fighter) => f.arms[f.slot];
 export const magOf = (a: Arm) => a.gun?.mag ?? 0;
 const calm = (arms: Arm[]) => ({
@@ -171,7 +171,7 @@ export function stepWorld(w: World, dt: number) {
     f.ads = Math.max(0, Math.min(1, f.ads + ((zooming ? 1 : -1) * dt) / arm.ads));
     const slow = Math.min(f.swing >= 0 ? C.slow.swing : 1, 1 - (1 - C.slow.ads) * f.body.heavy * f.ads);
     const back = Math.max(0, -(i.mx * Math.sin(f.face) + i.mz * Math.cos(f.face)) / (Math.hypot(i.mx, i.mz) || 1));
-    const run = w.peace ? f.body.stride : arm.run;
+    const run = w.peace ? f.body.stride * i.pace : arm.run;
     let p = rolling
       ? step(f, { x: f.rollX, z: f.rollZ }, dt, C.roll.distance / C.roll.seconds, w.limit, w.blocks, C.radius)
       : step(f, { x: i.mx, z: i.mz }, dt, C.move * run * slow * (1 - (1 - C.slow.back) * back * +!w.peace) * Math.min(1, Math.hypot(i.mx, i.mz)), w.limit, w.blocks, C.radius);

@@ -9,6 +9,7 @@ import { hairColor, hairOf } from './hair';
 import heroes from '../../../data/heroes.json';
 import { plainFace, type Face } from '../../../shared/heroes';
 import { gunModel } from './guns';
+import { createLegs } from './gait';
 import { fuse, type BodyMat, type Piece } from './rig';
 import { gunOf } from '../../../shared/combat';
 import type { Arm } from '../../../shared/items';
@@ -19,7 +20,7 @@ export type Act = 'harvest' | 'plant' | 'plow' | 'hammer' | 'catch' | 'miss' | '
 export type Look = { top?: Armor; pants?: Armor; arms?: Arm[]; outfit?: Outfit; face?: Face }; // arms: 결투장에서 드는 주무기·보조무기
 // 결투장에서 총을 다루는 모습. reload·swing은 -1이거나 진행 정도(0~1), swap은 꺼내는 중(1→0), shot은 마지막으로 쏜 뒤 지난 초
 export type Duel = { slot: number; ads: number; reload: number; swing: number; swap: number; shot: number; pitch: number };
-export type Pose = { act: Act | null; at: number; walk: number; phase: number };
+export type Pose = { act: Act | null; at: number; walk: number; phase: number; bob: number }; // phase: 반 바퀴(π)마다 발이 하나씩 땅에 닿는다. bob: 몸이 낮아졌다 높아지는 정도(0~1)
 const FIGHT: Act[] = ['hurt', 'roll', 'die'];
 export type V3 = [number, number, number];
 
@@ -209,6 +210,7 @@ const packBits = (): Bit[] => {
 };
 const legBits = (s: number, cloth: THREE.Color, boot: THREE.Color): Bit[] => [
   { g: turned([[0.105, 0.03], [0.108, -0.06], [0.098, -0.17], [0.092, -0.23]], 0, Math.PI * 2, 20), c: tone(cloth.clone().multiplyScalar(0.75), cloth.clone().multiplyScalar(1.1), -0.2, 0) },
+  { g: ball(14), c: cloth.clone().multiplyScalar(0.9), s: 0.086, p: [0, -0.215, 0] }, // 무릎: 굽혀도 틈이 없게
   { g: new THREE.TorusGeometry(0.088, 0.021, seg(10, 4), seg(24)), c: cloth.clone().multiplyScalar(1.45), p: [0, -0.23, 0], r: [Math.PI / 2, 0, 0] },
   { g: turned([[0.072, -0.22], [0.078, -0.30], [0.074, -0.40]], 0, Math.PI * 2, 18), c: boot },
   { g: new THREE.TorusGeometry(0.075, 0.020, seg(10, 4), seg(22)), c: C('#8b5a37'), p: [0, -0.285, 0], r: [Math.PI / 2, 0, 0] },
@@ -438,14 +440,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   };
   const pieces: Piece[] = [];
   const put = (bone: THREE.Object3D, bits: Bit[], m: Piece['m'] | BodyMat) => void (bits.length && pieces.push({ bone, g: join(bits), m }));
-  const legs = [-1, 1].map((s) => {
-    const g = group(body, s * 0.1, tall ? TALL.hip : 0.5, 0);
-    if (tall) g.scale.y = TALL.leg;
-    put(g, [...legBits(s, pants, C(fit?.boot ?? boot)), ...(full?.leg?.(s) ?? [])], CLOTH);
-    put(g, low.leg(s), legging >= 2 ? METAL : CLOTH);
-    put(g, low.legSoft(s), CLOTH);
-    return g;
-  });
+  const legs = createLegs(body, tall ? TALL.leg : 1, (bone, bits, kind) => put(bone, bits, kind && legging >= 2 ? METAL : CLOTH), (s) => [[...legBits(s, pants, C(fit?.boot ?? boot)), ...(full?.leg?.(s) ?? []), ...low.legSoft(s)], low.leg(s)]);
   const torso = group(body, 0, tall ? TALL.hip : 0.5, 0);
   if (tall) torso.scale.setScalar(TALL.torso);
   put(torso, [{ g: ball(24), c: pants, s: [0.182, 0.13, 0.15], p: [0, 0.01, 0] }, ...torsoBits(shirt, tone1), ...(full ? full.torso() : armor ? [] : keeper ? vestBits(...keeper.vest) : [...vestBits(), ...packBits()]), ...gear.torso, ...low.hip], CLOTH);
@@ -563,7 +558,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   all.forEach((o) => o.traverse((c) => c.layers.enable(1)));
 
   let veiled = false;
-  let phase = 0, walk = 0, cast = 0, tug = 0, act: Act | null = null, at = 0, blink = 2;
+  let walk = 0, cast = 0, tug = 0, act: Act | null = null, at = 0, blink = 2;
   const smooth = THREE.MathUtils.smoothstep;
   const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, hammer: 0.9, catch: 1.9, miss: 1.1, hurt: 0.26, roll: 0.45, die: 0.7, ride: 0.2, stand: 0 };
   // 행동 동작. 규칙은 이미 끝난 뒤라 움직이면 바로 끊긴다
@@ -579,14 +574,13 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   const animate = (dt: number, t: number, moving: number, fishing: boolean, biting = false, duel?: Duel) => {
     const ease = (v: number, to: number, k: number) => v + (to - v) * Math.min(1, dt * k);
     walk = ease(walk, moving, 10); cast = ease(cast, +fishing, 9); tug = ease(tug, +biting, 12);
-    phase += dt * 10.5 * walk;
     const fight = !!act && FIGHT.includes(act);
     if (act === 'die' || act === 'ride') at = Math.min(1, at + dt / span[act]);
     else if (act && ((at += dt / span[act]) >= 1 || (moving && at > 0.15 && !fight))) { act = null; prize.clear(); }
     const on = act === 'die' || act === 'ride' ? 1 : act ? Math.min(1, at * (fight ? 10 : 6), (1 - at) * 6) : 0;
-    const s = Math.sin(phase), breath = Math.sin(t * 2.0);
-    let armL = -s * 0.75 * walk, armR = s * 0.75 * walk, zL = -0.17 - breath * 0.012, zR = 0.17 + breath * 0.012;
-    let bend = 0.09 * walk, hop = Math.abs(Math.cos(phase)) * 0.05 * walk, squat = 0, nod = Math.sin(t * 1.0) * 0.022 - 0.05 * walk, happy = 0;
+    const sway = legs.swing(), s = Math.sin(sway), fast = legs.run(), breath = Math.sin(t * 2.0);
+    let armL = -s * (0.5 + 0.45 * fast) * walk, armR = s * (0.5 + 0.45 * fast) * walk, zL = -0.17 - breath * 0.012, zR = 0.17 + breath * 0.012;
+    let bend = (0.03 + 0.14 * fast) * walk, hop = 0, squat = 0, nod = Math.sin(t * 1.0) * 0.022 - 0.05 * walk, happy = 0;
     armL += (-1.12 + tug * Math.sin(t * 26) * 0.10 - armL) * cast; armR += (-1.28 + tug * Math.sin(t * 26) * 0.12 - armR) * cast;
     zL += (0.36 - zL) * cast; zR += (-0.34 - zR) * cast; bend += (-0.10 * tug - bend * 0) * cast;
     if (act === 'harvest') {
@@ -628,17 +622,17 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     if (duel) bend = act === 'hurt' ? bend * 0.5 : 0.1 + 0.06 * walk, twist = gunned ? (opts.arms![duel.slot].kind === 'pistol' ? 0.12 : 0.55) * (1 - +(act === 'die') * at) : -0.25;
     hoeHand.visible = act === 'plow' || act === 'hammer'; hoeBack.visible = ownHoe && !hoeHand.visible;
     if (act === 'ride') { armL = armR = -1.12 + Math.sin(t * 38) * 0.008; zL = 0.2; zR = -0.2; bend = 0.04; } // 트랙터 운전대를 잡고 앉는다
-    legs[0].rotation.x = s * 0.8 * walk - squat * 1.6; legs[1].rotation.x = -s * 0.8 * walk + squat * 1.6;
-    if (act === 'ride') legs[0].rotation.x = legs[1].rotation.x = -1.25;
+    const high = legs.step(root, dt, moving > 0, squat * 0.55, act === 'roll' || act === 'die' || act === 'ride', act === 'roll' ? squat * 1.4 : 0, hop);
+    if (act === 'ride') legs.sit();
     arms[0].rotation.set(armL, 0, zL); arms[1].rotation.set(armR, 0, zR);
-    body.position.set(0, hop - squat * 0.55, 0);
+    body.position.set(0, high, 0);
     body.rotation.set(0, 0, 0);
     if (spin) { const c = 0.5; body.rotation.x = spin; body.position.y += c * (1 - Math.cos(spin)); body.position.z -= c * Math.sin(spin); }
     if (fall) { body.rotation.x = fall; body.position.y += 0.14 * -fall / (Math.PI / 2); }
-    torso.rotation.set(bend, Math.sin(phase) * 0.10 * walk + twist, Math.cos(phase) * 0.035 * walk);
+    torso.rotation.set(bend, s * 0.10 * walk + twist, Math.cos(sway) * 0.035 * walk);
     torso.scale.y = (tall ? TALL.torso : 1) * (1 + breath * 0.008);
-    head.rotation.set(nod - bend * 0.55 - (duel?.pitch ?? 0) * 0.5, -twist * +tall + Math.sin(t * 0.43) * +!duel * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - Math.sin(phase) * 0.08 * walk, Math.sin(t * 0.6) * 0.02);
-    if (duel) wield(dt, duel, act === 'die' ? at : 0, Math.sin(phase * 2) * 0.05 * walk);
+    head.rotation.set(nod - bend * 0.55 - (duel?.pitch ?? 0) * 0.5, -twist * +tall + Math.sin(t * 0.43) * +!duel * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - s * 0.08 * walk, Math.sin(t * 0.6) * 0.02);
+    if (duel) wield(dt, duel, act === 'die' ? at : 0, Math.sin(sway * 2) * 0.05 * walk);
     blink = blink < -0.13 ? 2 + Math.random() * 3 : blink - dt;
     const lid = blink < 0 ? Math.abs(blink + 0.065) / 0.065 : 1;
     for (const e of eyes) { e.scale.y = (tall ? 0.66 : 1) * (act === 'die' ? 0.08 : act === 'hurt' ? 0.5 : Math.max(0.08, lid)); e.scale.x = tall ? 0.88 : 1; e.visible = happy <= 0.5; }
@@ -668,5 +662,5 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
       [o.onBeforeShadow, o.onAfterShadow] = on ? [show(Infinity), show(0)] : [() => {}, () => {}];
     }
   };
-  return { root, parts: all, body: rig.meshes, animate, play, dispose, mirror, veil, muzzle, pose: (): Pose => ({ act, at, walk, phase }) };
+  return { root, parts: all, body: rig.meshes, animate, play, dispose, mirror, veil, muzzle, pose: (): Pose => ({ act, at, walk, phase: legs.phase(), bob: Math.abs(Math.sin(legs.swing())) }) };
 };

@@ -3,6 +3,7 @@
   "player": {
     "height": 1.8,
     "speed": 3,
+    "walk": 0.53,
     "turnSpeed": 12,
     "radius": 0.3
   },
@@ -45,6 +46,7 @@
     "pinch": 0.45,
     "fullRatio": 0.95,
     "fullCheckMs": 400,
+    "runZone": 0.9,
     "deadZone": 0.15,
     "barRatio": 0.75,
     "barSeconds": 8,

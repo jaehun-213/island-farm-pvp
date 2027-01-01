@@ -464,7 +464,7 @@ const travelQ = (dx: number, dz: number) => new THREE.Quaternion().setFromEuler(
 const legFor = (leg: Leg, d: Dock, boat?: THREE.Object3D) => {
   const at = boat ? boat.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(d.x + d.ox * 4, cfg.waterLevel, d.z + d.oz * 4);
   const q = boat ? boat.getWorldQuaternion(new THREE.Quaternion()) : travelQ(d.ox, d.oz);
-  const len = leg.startsWith('walk') ? Math.hypot(at.x - d.x, at.z - d.z) / cfg.player.speed + 0.15 : S.seconds;
+  const len = leg.startsWith('walk') ? Math.hypot(at.x - d.x, at.z - d.z) / (cfg.player.speed * cfg.player.walk) + 0.15 : S.seconds;
   return { leg, t: 0, len, dock: d, boat, at, q };
 };
 const restLeft = (d: Dock) => (isArena(d.to) ? waitLeft(farm.pvp, Date.now() / 1000) : 0); // 쓰러진 채 떠나왔으면 결투장에 들어갈 때까지 남은 초
@@ -1729,6 +1729,7 @@ const press = (code: string) => {
   if (voyage || !fight.me.alive) return;
   // C로도 구른다: 윈도우는 Shift를 다섯 번 이어 누르면 '고정 키' 창을 띄워 결투를 끊는다
   if (code === 'KeyV' && shopEl.hidden) return changeOption({ [viewKey()]: !options[viewKey()] });
+  if (code.startsWith('Shift') && !isArena(place)) return; // 섬과 로비에서는 누르고 있는 동안 달린다
   if (code === 'Space' || code === 'KeyC' || code.startsWith('Shift')) return void ((shopEl.hidden || strolling()) && !growing && !riding && (code === 'Space' ? (jumpNext = true) : (rollNext = true)));
   if (isArena(place) && shopEl.hidden && !growing) {
     if (code === 'Digit1' || code === 'Digit2') return void (mySlot = +code.slice(5) - 1);
@@ -2523,6 +2524,8 @@ renderer.setAnimationLoop((t) => {
   if (seaYaw !== null) turn.yaw += Math.atan2(Math.sin(seaYaw - turn.yaw), Math.cos(seaYaw - turn.yaw)) * Math.min(1, cfg.camera.seaSpeed * dt);
   const side = (held('KeyD') - held('KeyA') || stick.x) * move;
   const ahead = (held('KeyS') - held('KeyW') || stick.z) * move;
+  // 섬과 로비: 조이스틱을 끝까지 밀거나 Shift를 누르고 있으면 달리고, 아니면 걷는다
+  const hurry = riding || held('ShiftLeft') || Math.hypot(stick.x, stick.z) >= cfg.touch.runZone ? 1 : cfg.player.walk;
   // 화면에서 보는 쪽이 앞이 되게 돌린다
   const [sinY, cosY] = [Math.sin(turn.yaw), Math.cos(turn.yaw)];
   const input = { x: side * cosY + ahead * sinY, z: ahead * cosY - side * sinY };
@@ -2554,7 +2557,7 @@ renderer.setAnimationLoop((t) => {
   [fight.w.limit, fight.w.blocks] = [limit, blocks];
   // 조금 일찍 누른 구르기는 잠깐 기억했다가 될 때 바로 한다
   rollLeft = rollNext ? cfg.feel.buffer : me.rolling > 0 ? 0 : rollLeft - dt;
-  Object.assign(me.input, { mx: input.x, mz: input.z, face, aim, attack, roll: rollLeft > 0 && move > 0, jump: jumpNext && move > 0, zoom, reload: reloadNext, slot: mySlot });
+  Object.assign(me.input, { mx: input.x, mz: input.z, face, aim, attack, roll: rollLeft > 0 && move > 0, jump: jumpNext && move > 0, zoom, reload: reloadNext, slot: mySlot, pace: hurry });
   jumpNext = rollNext = reloadNext = false;
   const simDt = stopLeft > 0 ? dt * cfg.feel.slow : dt; // 멈칫하는 동안은 싸움과 몸짓만 느리게
   stopLeft -= real;
@@ -2627,7 +2630,7 @@ renderer.setAnimationLoop((t) => {
   moveSail(time);
   puffs.update(dt, renderer.domElement.height * 1.0);
   if ((input.x || input.z) && me.y === 0 && !riding) {
-    const now = Math.floor(pose().phase / Math.PI + 0.5); // 발이 땅에 닿는 순간마다, 그 발이 있는 쪽에서
+    const now = Math.floor(pose().phase / Math.PI); // 발이 땅에 닿는 순간마다, 그 발이 있는 쪽에서
     if (now !== foot) {
       foot = now;
       sound.step(foot % 2 ? 1 : -1);
@@ -2740,7 +2743,7 @@ renderer.setAnimationLoop((t) => {
   if (eye) {
     // 눈높이로 다가간다. 보는 쪽은 그대로다
     const p = pose(), dip = p.act === 'roll' ? Math.sin(p.at * Math.PI) * E.dip : 0;
-    toMe.set(player.position.x, player.position.y + (isArena(place) ? C.eye : E.height) - dip + Math.abs(Math.cos(p.phase)) * E.bob * p.walk, player.position.z);
+    toMe.set(player.position.x, player.position.y + (isArena(place) ? C.eye : E.height) - dip + p.bob * E.bob * p.walk, player.position.z);
     camera.position.lerp(toMe, eye);
     camera.lookAt(from.copy(camera.position).sub(hitAt.set(sinV * Math.cos(pitch), Math.sin(pitch), cosV * Math.cos(pitch))));
   }

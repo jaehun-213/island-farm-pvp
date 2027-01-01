@@ -1,0 +1,131 @@
+import * as THREE from 'three';
+import type { Bit } from './common';
+
+// 다리: 엉덩이·무릎·발목을 나누고, 땅을 딛은 발은 그 자리에 박아 둔 채 몸만 지나가게 한다(무게를 받치는 발이 밀리지 않는다).
+// 걸음 나비와 박자는 실제로 간 거리에서 나온다. 사람과 네발짐승이 함께 따르는 보폭 공식(Alexander 1976: 보폭/다리 = 2.3 × (v²/gL)^0.3)을 쓴다.
+const KNEE = 0.215, ANKLE = 0.415, SOLE = 0.5, TOE = 0.11, HEEL = -0.08; // 다리 길이 0.5m 기준
+const { lerp, clamp, smoothstep, smootherstep } = THREE.MathUtils;
+type Foot = { x: number; z: number; h: number; tip: number; down: boolean; from: number; fx: number; fz: number; fh: number; ft: number; step: number };
+
+export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE.Object3D, bits: Bit[], kind: number) => void, bits: (s: number) => Bit[][]) => {
+  const L = SOLE * tall, [a, b, sole] = [KNEE * tall, (ANKLE - KNEE) * tall, (SOLE - ANKLE) * tall];
+  const turn = new THREE.Euler(), flat = new THREE.Quaternion(), tipped = new THREE.Quaternion();
+  const box = new THREE.Box3(), mat = new THREE.Matrix4();
+  // 조각의 가운데 높이로 허벅지·정강이·발을 가른다
+  const part = ({ g, p = [0, 0, 0], r = [0, 0, 0], s = 1 }: Bit) => {
+    g.computeBoundingBox();
+    mat.compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s));
+    const y = box.copy(g.boundingBox!).applyMatrix4(mat).getCenter(new THREE.Vector3()).y;
+    return y > -0.225 ? 0 : y > -0.41 ? 1 : 2;
+  };
+  const legs = [-1, 1].map((s) => {
+    const joints = [0, KNEE, ANKLE].map(() => new THREE.Group()), [hip, knee, ankle] = joints;
+    body.add(hip); hip.add(knee); knee.add(ankle);
+    hip.rotation.order = 'YZX';
+    knee.position.y = -a; ankle.position.y = -b;
+    const flesh = joints.map((j, i) => { // 늘인 다리는 관절이 아니라 살에만 늘인다
+      const g = new THREE.Group();
+      g.position.y = [0, KNEE, ANKLE][i] * tall; g.scale.y = tall;
+      j.add(g);
+      return g;
+    });
+    bits(s).forEach((list, kind) => flesh.forEach((g, i) => put(g, list.filter((x) => part(x) === i), kind)));
+    return { hip, knee, ankle };
+  });
+
+  const feet = [0, 1].map((): Foot => ({ x: 0, z: 0, h: 0, tip: 0, down: true, from: 0, fx: 0, fz: 0, fh: 0, ft: 0, step: 1 }));
+  let phase = 0, duty = 0.5, run = 0, going = false, born = false, lx = 0, lz = 0, vx = 0, vz = 0, yaw = 0, back = false, lift = 0;
+  const swing = () => phase - Math.PI * duty; // 0이면 왼발이 몸 바로 밑을 지난다
+  // rigid: 구르기·쓰러짐·타기처럼 발이 몸에 붙어 도는 동작. hop: 두 발이 함께 뜨는 높이
+  const step = (root: THREE.Object3D, dt: number, moving: boolean, drop: number, rigid: boolean, tuck: number, hop: number) => {
+    const [c, s] = [Math.cos(root.rotation.y), Math.sin(root.rotation.y)];
+    const [dx, dz] = [root.position.x - lx, root.position.z - lz], dist = Math.hypot(dx, dz), jump = !born || dist > 1;
+    [lx, lz] = [root.position.x, root.position.z];
+    const local = (f: Foot) => [(f.x - lx) * c - (f.z - lz) * s, (f.x - lx) * s + (f.z - lz) * c];
+    const world = (f: Foot, x: number, z: number) => { f.x = lx + x * c + z * s; f.z = lz - x * s + z * c; };
+    const speed = jump || dt <= 0 ? 0 : dist / dt, go = moving && !rigid && speed > 0.25;
+    if (go) {
+      const k = going ? Math.min(1, dt * 14) : 1;
+      vx += ((dx * c - dz * s) / dt - vx) * k; vz += ((dx * s + dz * c) / dt - vz) * k;
+    }
+    // 골반은 가는 쪽으로 튼다. 뒷걸음이면 반대로 틀어 발만 거꾸로 딛는다
+    const dir = Math.atan2(vx, vz);
+    back = Math.abs(dir) > (back ? 1.4 : 1.75);
+    const want = go ? clamp(back ? dir - Math.sign(dir) * Math.PI : dir, -1.1, 1.1) * 0.85 : 0;
+    yaw += (want - yaw) * Math.min(1, dt * 12);
+    const rest = (i: number) => [(i ? -1 : 1) * 0.1 * Math.cos(yaw), (i ? 1 : -1) * 0.1 * Math.sin(yaw)]; // 몸은 좌우를 뒤집어 그린다: 0번이 왼발(+x)
+    if (jump || rigid) {
+      born = true; going = false;
+      feet.forEach((f, i) => { const [x, z] = rest(i); world(f, x, z); Object.assign(f, { h: 0, tip: 0, down: true, step: 1 }); });
+    } else if (go) {
+      const v = Math.max(speed, 0.5), hat = Math.hypot(vx, vz) || 1, froude = (v * v) / (9.8 * L);
+      run = smoothstep(froude, 0.85, 1.9);
+      const cycle = L * lerp(2.3, 2.7, run) * froude ** 0.3, reach = L * lerp(1.05, 0.95, run);
+      duty = Math.min(0.62, reach / cycle);
+      if (!going) {
+        const n = Math.floor(phase / Math.PI);
+        phase = (n + duty) * Math.PI; // 마지막에 딛은 발로 서서 다른 발부터 내딛는다
+        feet.forEach((f) => (f.down = true));
+      }
+      going = true;
+      phase += (dist / cycle) * Math.PI * 2;
+      feet.forEach((f, i) => {
+        const u = (((phase / (Math.PI * 2) + i / 2) % 1) + 1) % 1, [rx, rz] = rest(i), [hx, hz] = [(vx / hat) * reach / 2, (vz / hat) * reach / 2];
+        if (u < duty) {
+          if (!f.down) world(f, rx + hx - 2 * hx * (u / duty), rz + hz - 2 * hz * (u / duty)); // 디딘 순간의 자리. 그다음부터는 그대로 둔다
+          f.down = true; f.h = 0;
+          const q = u / duty;
+          f.tip = lerp(-0.22, 0, smoothstep(q, 0, 0.16)) * (1 - run) + lerp(0.5, 0.7, run) * smoothstep(q, 0.5, 1) ** 1.3;
+          return;
+        }
+        if (f.down) [f.fx, f.fz] = local(f), Object.assign(f, { down: false, from: u, ft: f.tip, fh: f.h });
+        const w = (u - f.from) / (1 - f.from || 1), m = -(1 - f.from) * cycle * 0.55, [ww, www] = [w * w, w * w * w];
+        const glide = (p0: number, p1: number, t: number) => (2 * www - 3 * ww + 1) * p0 + (www - 2 * ww + w) * t + (3 * ww - 2 * www) * p1 + (www - ww) * t;
+        world(f, glide(f.fx, rx + hx, (vx / hat) * m), glide(f.fz, rz + hz, (vz / hat) * m));
+        f.h = f.fh * (1 - w) + L * lerp(0.1, 0.34, run) * Math.sin(Math.PI * w ** 0.8);
+        f.tip = lerp(f.ft, -0.22 * (1 - run), smoothstep(w, 0.15, 0.9)) + 0.35 * run * Math.sin(Math.PI * w) ** 2;
+      });
+    } else {
+      // 멈추면 한 발씩 제자리로 옮겨 디딘다. 서서 몸을 돌릴 때도 같다
+      feet.forEach((f) => { f.x += dx; f.z += dz; });
+      if (going) { going = false; feet.forEach((f) => { if (!f.down) [f.fx, f.fz] = local(f), (f.step = 0), (f.fh = f.h), (f.ft = f.tip); }); }
+      feet.forEach((f, i) => {
+        const [x, z] = local(f), [rx, rz] = rest(i);
+        if (f.step >= 1 && feet[1 - i].step >= 1 && Math.hypot(x - rx, z - rz) > 0.06) Object.assign(f, { step: 0, fx: x, fz: z, fh: 0, ft: f.tip });
+        if (f.step >= 1) return void (f.tip *= Math.max(0, 1 - dt * 14));
+        f.step = Math.min(1, f.step + dt / 0.15); f.down = true;
+        const k = smootherstep(f.step, 0, 1);
+        world(f, lerp(f.fx, rx, k), lerp(f.fz, rz, k));
+        f.h = f.fh * (1 - k) + 0.05 * Math.sin(Math.PI * f.step); f.tip = f.ft * (1 - k);
+      });
+    }
+    // 몸 높이: 걸을 때는 한 발로 설 때가, 뛸 때는 두 발이 다 뜬 때가 가장 높다
+    const bob = Math.cos(2 * swing());
+    const aim = going ? L * lerp(-0.035 + 0.018 * bob, -0.085 - 0.06 * bob, run) : 0;
+    lift += (aim - lift) * Math.min(1, dt * (going ? 30 : 12));
+    let high = lift - drop;
+    const ends = feet.map((f, i) => {
+      const [x, z] = local(f), t = (f.tip > 0 ? TOE : HEEL), [ct, st] = [Math.cos(f.tip), Math.sin(f.tip)];
+      const [ox, oz] = [-Math.sin(yaw), Math.cos(yaw)], fore = t * (1 - ct) + sole * st; // 발끝이나 뒤꿈치를 축으로 발을 기울인다
+      const end = { x: -x + ox * fore, y: sole * ct + t * st + f.h + tuck + hop, z: z + oz * fore, hx: (i ? 1 : -1) * 0.1 * Math.cos(yaw), hz: (i ? 1 : -1) * 0.1 * Math.sin(yaw) };
+      if (f.down && !rigid) high = Math.min(high, end.y + Math.sqrt(Math.max(0, (a + b - 0.002) ** 2 - (end.x - end.hx) ** 2 - (end.z - end.hz) ** 2)) - L - hop); // 딛은 발이 닿게 몸을 낮춘다
+      return end;
+    });
+    ends.forEach((e, i) => {
+      const { hip, knee, ankle } = legs[i], [px, pz] = [e.x - e.hx, e.z - e.hz], [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
+      hip.position.set(e.hx, L, e.hz);
+      const x = px * cy + pz * sy, z = -px * sy + pz * cy, y = e.y - L - high - hop; // 골반이 튼 만큼 되돌린 자리
+      const far = Math.hypot(x, y, z) || 1, d = clamp(far, 0.3 * L, a + b - 0.001);
+      const bend = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1)), fold = Math.PI - Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+      const pitch = Math.atan2(-z, Math.hypot(x, y)) - bend, tilt = Math.atan2(x, -y);
+      hip.rotation.set(pitch, -yaw, tilt);
+      knee.rotation.x = fold;
+      flat.setFromEuler(turn.set(-pitch - fold, 0, -tilt, 'XZY')).multiply(tipped.setFromEuler(turn.set(feet[i].tip, 0, 0)));
+      ankle.quaternion.copy(flat); // 다리가 기울어도 발바닥은 땅과 나란하다
+    });
+    return high + hop;
+  };
+  // 트랙터에 앉은 다리
+  const sit = () => legs.forEach((l, i) => { l.hip.position.set((i ? 1 : -1) * 0.1, L, 0); l.hip.rotation.set(-1.4, 0, 0); l.knee.rotation.x = 1.15; l.ankle.rotation.set(0.1, 0, 0); });
+  return { step, sit, swing, phase: () => phase, run: () => (going ? run : 0) };
+};

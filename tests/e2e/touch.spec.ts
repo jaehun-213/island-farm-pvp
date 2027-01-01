@@ -134,6 +134,7 @@ test.describe('핸드폰', () => {
     await page.mouse.move(cx, cy);
     await page.mouse.down();
     await page.mouse.move(cx, cy - pad.height / 2);
+    await expect.poll(() => page.evaluate(() => (window as any).game.fight.me.input.pace)).toBe(1); // 끝까지 밀면 달린다
     await expect.poll(z).toBeLessThan(-0.5);
     // 왼쪽 위 가판대까지
     await page.mouse.move(cx - pad.width / 2, cy - pad.height / 2);
