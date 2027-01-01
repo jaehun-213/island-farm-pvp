@@ -861,6 +861,7 @@ const bagEl = document.getElementById('bag')!, moneyEl = document.getElementById
 let moneyShown = farm.money;
 let bagShown = '';
 const icon = (id: string) => `<svg viewBox="0 0 32 32" aria-hidden="true">${itemIcon[id]}</svg>`;
+moneyEl.style.setProperty('--coin', `url("data:image/svg+xml,${encodeURIComponent(icon('coin').replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'))}")`); // 창의 값 앞 동전과 같은 그림
 // 줄 앞의 그림: 작물·물고기·갑옷·기계는 게임 속 모습(tools/item-pictures.mjs), 나머지는 아이콘
 const photo = (src: string, name = '') => Object.assign(document.createElement('img'), { src, alt: '', draggable: false, decoding: 'sync', className: name });
 const pic = (id: string, div: HTMLElement) => {

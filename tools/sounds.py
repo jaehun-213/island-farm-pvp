@@ -58,6 +58,31 @@ def putt(size, beats):  # 낡은 한 기통 트랙터: 바닥을 치는 통통 �
         out += np.sin(2 * np.pi * 62 * s * (1 + 0.5 * np.exp(-s * 60))) * np.exp(-s * 26) * (0.8 + 0.3 * rnd.random())
     return 0, out
 
+# 배가 물을 가르는 소리. 진짜 돛단배 녹음을 재어 맞췄다: 낮고 도톰한 쏴아(250~1000Hz가 가장 크고 그 위로 줄어든다)가
+# 3~5초마다 부풀고, 뱃머리가 물결을 넘을 때마다 뱃전이 철썩 울린다. 방울 하나하나가 들리면 시냇물 소리가 된다
+HULL = ([31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], [-22, -9, -5, 0, -0.5, -1, -4.5, -11, -17, -30])  # 높이(Hz)마다의 크기(dB)
+def hull(size):
+    n, rnd, f = int(size * R), np.random.default_rng(7), np.fft.rfftfreq(int(size * R), 1 / R)
+    def tint(x, at, db, wide):  # 소리의 높낮이 분포를 표대로 바꾼다
+        X = np.fft.rfft(x); edge = np.geomspace(20, R / 2, wide); k = np.digitize(f, edge)
+        now = np.sqrt(np.bincount(k, np.abs(X) ** 2, wide + 1) / np.maximum(np.bincount(k, minlength=wide + 1), 1) + 1e-12)
+        mid = np.sqrt(edge[:-1] * edge[1:]); want = 10 ** (np.interp(np.log(f + 1), np.log(at), db) / 20) / np.sqrt(f + 20)
+        return np.fft.irfft(X * want / np.interp(f, mid, now[1:wide]), n)
+    wash = np.zeros(n); src = [read(O + f'ocean_wave-{k}') for k in (1, 3, 4)]; m = int(0.7 * R); w = np.sin(np.linspace(0, np.pi, m)) ** 2
+    for k in range(int(size * 14)):  # 파도 녹음을 잘게 잘라 고르게 겹쳐, 끊김도 튀는 방울도 없는 물살로 만든다
+        s = src[k % 3]; q = rnd.integers(0, len(s) - m); g = s[q:q + m]
+        np.add.at(wash, (int(k * R / 14) + np.arange(m)) % n, g * w / (np.sqrt((g * g).mean()) + 1e-6))
+    wash = tint(wash, *HULL, 40); wash /= np.sqrt((wash ** 2).mean())
+    t = np.arange(n) / R; out = wash.copy(); rise = np.zeros(n)
+    body = tint(np.roll(wash, n // 3), [31, 70, 130, 260, 500, 1000, 2000, 4000, 16000], [-20, -3, 0, 0, -4, -9, -15, -22, -40], 40); body /= np.sqrt((body ** 2).mean())
+    at, k = 0.5, 0
+    while at < size - 0.6:  # 물결 하나: 재빨리 부딪혀 낮게 울리고(뱃전), 물살이 뒤따라 부풀었다 잦아든다
+        big = (1, 0.45, 0.7, 0.35)[k % 4] * rnd.uniform(0.85, 1.15); s = (t - at) % size
+        out += body * big * 5.5 * np.minimum(s / 0.07, 1) * np.exp(-s / 0.16)
+        rise += big * np.minimum(s / 0.35, 1) ** 2 * np.exp(-np.maximum(s - 0.35, 0) / 0.7)
+        at += rnd.uniform(1.1, 2.1); k += 1
+    return 0, out * (0.4 + 1.1 * rise)
+
 grass = lambda k: I + f'footstep_grass_00{k}'
 leaf = [(O + 'leaves-1', 0.05), (O + 'leaves-5', 0.5), (O + 'leaves-3', 0.02), (O + 'leaves-2', 0.0)]
 
@@ -114,7 +139,7 @@ S = {
   'anvil': (0.09, [lambda k=k: mix(cut(O + f'clang-{k}', 0, 1.1, 1, rate=1.25, hp=250, a=0.001, b=0.9)) for k in (1, 3)]),
   'hammer': (0.13, [lambda k=k: mix(cut(O + f'hammer-{k}', 0, 0.19, 1, rate=0.9, b=0.06)) for k in (1, 2)]),
   'wood': (0.07, [lambda k=k: mix(cut(I + f'footstep_wood_00{k}', 0, 0.12, 1, a=0.002, b=0.05)) for k in (0, 1)]),
-  'creak': (0.045, [lambda k=k: mix(cut(G + f'creak{k}', 0, 0.6 if k < 3 else 0.32, 1, rate=0.8, a=0.05, b=0.2)) for k in (1, 2, 3)]),
+  'creak': (0.040, [lambda k=k: mix(cut(G + f'creak{k}', 0, 0.6 if k < 3 else 0.32, 1, rate=0.55, lp=1500, a=0.08, b=0.35)) for k in (1, 2, 3)]),
   # 하늘과 바다
   'thunder': (0.34, [lambda r=r: mix(cut(O + 'gunshot-1', 2.04, 1.0, 0.6, rate=0.3, lp=2600, a=0.01, b=2.4), cut(O + 'thunder-1', 0.3, 3.7, 1, at=0.12, rate=0.8 * r, a=0.1, b=1.8), cut(O + 'thunder-1', 0.8, 3.2, 0.6, at=1.4, rate=0.55 * r, lp=500, a=0.5, b=2.5)) for r in (1, 0.86)]),
   'gull': (0.022, [lambda s=s, q=q, n=n: mix(cut(O + s, q, n, 1, hp=900, a=0.08, b=0.3)) for s, q, n in (('seagull-1', 0.2, 2.6), ('seagull-2', 0, 1.4), ('seagull-3', 0, 1.45))]),
@@ -126,9 +151,9 @@ S = {
   'rain': (0.050, [lambda: loop(9, bed(O + 'rain-2', 9, hp=250, vol=1), bed(O + 'rain-3', 3, hp=900, vol=0.2, fade=0.8))]),
   'fire': (0.045, [lambda: loop(9, bed(O + 'campfire-1', 9, hp=60))]),
   'engine': (0.11, [lambda: loop(3, bed(F + 'generator-2', 3, start=4, vol=0.25, hp=150), (0, putt(3, 33)[1]))]),
-  'stream': (0.060, [lambda: loop(2.6, bed(O + 'water_flow-1', 2.6, fade=0.8))]),
+  'hull': (0.070, [lambda: loop(16, hull(16))]),
 }
-LOOPS = {'waves': 17, 'wind': 13, 'howl': 5, 'rain': 9, 'fire': 9, 'engine': 3, 'stream': 2.6}  # 한 바퀴의 길이(초)
+LOOPS = {'waves': 17, 'wind': 13, 'howl': 5, 'rain': 9, 'fire': 9, 'engine': 3, 'hull': 16}  # 한 바퀴의 길이(초)
 PAD = 0.15  # 이어지는 소리는 앞뒤를 더 붙여, mp3가 넣는 빈틈이 되풀이에 끼지 않게 한다
 
 os.makedirs(OUT, exist_ok=True)
