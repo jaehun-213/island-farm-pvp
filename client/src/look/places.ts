@@ -73,8 +73,7 @@ export const lobbyDecor = (L: Lobby, names: Record<string, string>): Decor => (k
     const t = r() * 4, side = Math.floor(t), u = (t - side) * 2 - 1, out = h + 1.2 + r() * 2.2;
     const [x, z] = [[u * h, -out], [out, u * h], [u * h, out], [-out, u * h]][side];
     if (nearDock(x, z)) continue;
-    k.palm(x, z, n % 3, r() * 6);
-    n++;
+    k.palm(x, z, n % 3, r() * 6, ++n);
   }
   for (let i = 0; i < 14; i++) {
     const a = r() * Math.PI * 2, d = h + 2 + r() * 3;
@@ -121,7 +120,7 @@ export const arenaDecor = (mode: PlaceId, ruins: Ruin[], dock: Dock, label: stri
     const [x, z] = [[u * h, -out], [out, u * h], [u * h, out], [-out, u * h]][side];
     if (Math.hypot(x - dock.x, z - dock.z) < 5) continue;
     if (mode === 'hard' || (mode === 'normal' && i % 2)) k.put(deadTree(i), x, z, r() * 6, 0.9 + r() * 0.5);
-    else k.palm(x, z, i % 3, r() * 6);
+    else k.palm(x, z, i % 3, r() * 6, i + 1);
   }
   if (mode === 'easy') for (let i = 0; i < 24; i++) {
     const a = r() * Math.PI * 2, d = h * (0.2 + r() * 0.7), [x, z] = [Math.cos(a) * d, Math.sin(a) * d];

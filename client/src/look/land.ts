@@ -40,7 +40,7 @@ export type Kit = {
   pattern: THREE.Texture;
   moored: THREE.Object3D[]; // 매어 둔 배. 바위는 배 밑을 비켜 놓는다
   rock: (x: number, z: number, s: number, tall?: number, bare?: boolean) => THREE.Object3D; // bare: 이끼 없는 바위
-  palm: (x: number, z: number, kind: number, ry: number) => THREE.Object3D;
+  palm: (x: number, z: number, kind: number, ry: number, n?: number) => THREE.Object3D; // n: 몇 번째 나무. 저마다 키와 기운 쪽이 다르다
   bush: (x: number, z: number, s: number, kind?: number) => THREE.Object3D;
 };
 export type Decor = (k: Kit) => { blockers?: THREE.Object3D[]; boats?: THREE.Object3D[]; smoke?: THREE.Vector3[]; flames?: THREE.Object3D[]; beach?: number[]; tick?: (time: number) => boolean | void } | void; // beach: 해변에 둘 작은 소품 종류(없으면 모두)
@@ -277,7 +277,11 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         }
         return o;
       },
-      palm: (x, z, k, ry) => put(solid(palmGeos[k], leafMat), x, z, ry, 1, shape.height(x, z) - 0.05),
+      palm: (x, z, k, ry, n = 0) => {
+        const o = put(solid(palmGeos[k], leafMat), x, z, ry, n ? 0.84 + 0.36 * ((n * 0.618) % 1) : 1, shape.height(x, z) - 0.05);
+        o.rotation.x = n ? 0.24 * ((n * 0.377) % 1 - 0.5) : 0;
+        return o;
+      },
       bush: (x, z, sz, k = 0) => put(bushModel(k % 3), x, z, k * 1.9, sz, shape.height(x, z) - 0.08 * sz),
     };
     const made = decor(kit) || {};
