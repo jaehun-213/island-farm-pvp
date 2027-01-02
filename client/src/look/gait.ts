@@ -164,5 +164,5 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
   const sit = () => legs.forEach((l, i) => { l.hip.position.set((i ? 1 : -1) * 0.1, L, 0); l.hip.rotation.set(-1.4, 0, 0); l.knee.rotation.x = 1.15; l.ankle.rotation.set(0.1, 0, 0); });
   // 막 땅을 딛은 발의 자리(먼지가 이는 곳)
   const foot = () => feet[((Math.floor(phase / Math.PI) % 2) + 2) % 2];
-  return { step, sit, swing, foot, phase: () => phase, run: () => (going ? run : 0) };
+  return { step, sit, swing, foot, joints: legs.map((l) => ({ ...l, sole })), phase: () => phase, run: () => (going ? run : 0) };
 };

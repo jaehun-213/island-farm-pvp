@@ -297,6 +297,7 @@ export const armorBits = (tier: Armor): Suit => {
 
 // 결투장에서만 쓰는 어른스러운 몸: 키(1.8)는 그대로 두고 다리를 늘이고 머리를 줄인다. 맞는 자리(data/combat.json head·body)와 맞춘 값
 const WEIGHT = { lag: 9, lean: 0.075, most: 0.28, stiff: 190, damp: 17, give: 120, soak: 11, land: 1.82 }; // 몸이 늦게 따라오는 빠르기, 1m/s 차이에 기우는 각, 가장 큰 각, 용수철, 무릎의 용수철, 내려설 때 눌리는 세기(떨어지던 빠르기 그대로 이어진다)
+const HUG = { at: new THREE.Vector3(0.12, 0.16, 0.2), turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.35, 0)) };
 const TALL = { leg: 1.44, hip: 0.72, torso: 1.15, head: 0.62 };
 
 const hoeBits = (): Bit[] => [
@@ -524,7 +525,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     arm.scale.y = Math.min(1.75, Math.max(0.7, len / 0.33));
   };
   let ready = 0; // 총을 겨눈 정도. 쏘거나 조준하면 올리고, 잠시 지나면 내린다
-  const wield = (dt: number, d: Duel, dead: number, bob: number) => {
+  const wield = (dt: number, d: Duel, dead: number, bob: number, curl: number) => {
     const g = guns[d.slot], other = guns[1 - d.slot], knife = g.kind === 'knife', pistol = g.kind === 'pistol';
     ready += (+(d.ads > 0 || d.shot < 1.2 || d.reload >= 0) - ready) * Math.min(1, dt * 12);
     const up = ready * (1 - dead), kick = Math.max(0, 1 - d.shot / 0.12), load = d.reload < 0 ? 0 : Math.sin(Math.min(1, d.reload * 1.1) * Math.PI);
@@ -538,8 +539,8 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
       const f = pistol ? [0.045, -0.015, 0.4 - 0.12 * (1 - up)] : [0, -0.05, 0.2]; // 어깨를 축으로 겨눈다
       at.set(f[0], f[1] + bob * 0.4, f[2] - kick * 0.05).applyQuaternion(turn).add(new THREE.Vector3(pistol ? 0 : 0.135, 0.4 - 0.1 * (1 - up) - 0.25 * dead, pistol ? 0.02 : 0.03));
     }
-    g.root.position.copy(at);
-    g.root.quaternion.copy(turn);
+    g.root.position.copy(at).lerp(HUG.at, curl);
+    g.root.quaternion.copy(turn).slerp(HUG.turn, curl); // 구를 때는 가슴 앞에 가로로 안는다
     g.root.visible = true;
     g.root.updateMatrix();
     const hand = new THREE.Vector3(...g.marks.grip).applyMatrix4(g.root.matrix);
@@ -571,6 +572,11 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   scene.add(...all);
   all.forEach((o) => o.traverse((c) => c.layers.enable(1)));
 
+  // 구를 때 땅에 닿는 곳: [뼈, 위, 앞, 반지름]
+  const spot = new THREE.Vector3(), touch: [THREE.Object3D, number, number, number][] = [
+    [head, 0.2, 0, (armor || full ? 0.43 : 0.36) * (tall ? TALL.head * TALL.torso : 1)], [torso, 0.28, armor || tall ? -0.06 : -0.2, armor || tall ? 0.22 : 0.18], [torso, 0, 0, 0.2],
+    ...legs.joints.flatMap(({ knee, ankle, sole }): typeof touch => [[knee, 0, 0.02, 0.1], [ankle, -sole, 0.11, 0], [ankle, -sole, -0.08, 0]]),
+  ];
   let veiled = false;
   let walk = 0, cast = 0, tug = 0, act: Act | null = null, at = 0, blink = 2;
   // 무게: 몸은 발보다 조금 늦게 따라온다. 빨라지면 앞으로, 멈추면 뒤로, 돌면 안쪽으로 기울었다가 돌아오고, 내려서면 무릎이 눌렸다 펴진다
@@ -658,7 +664,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     if (act === 'ride') { armL = armR = -1.12 + Math.sin(t * 38) * 0.008; zL = 0.2; zR = -0.2; bend = 0.04; } // 트랙터 운전대를 잡고 앉는다
     flying = ease(flying, +air, 11);
     zL += 0.55 * flying + lean[2] * 1.3; zR -= 0.55 * flying + lean[2] * 1.3; bend += 0.1 * flying; // 공중에서는 팔을 벌려 균형을 잡는다
-    const high = legs.step(root, dt, moving > 0, squat * 0.55, act === 'roll' || act === 'die' || act === 'ride', act === 'roll' ? squat * 1.4 : 0, hop, air ? smooth(root.position.y, 0.02, 0.45) : -1);
+    const high = legs.step(root, dt, moving > 0, squat * 0.55, act === 'roll' || act === 'die' || act === 'ride', act === 'roll' ? squat * 1.4 * (1 - smooth(at, 0.7, 0.95)) : 0, hop, air ? smooth(root.position.y, 0.02, 0.45) : -1);
     if (act === 'ride') legs.sit();
     arms[0].rotation.set(armL, 0, zL); arms[1].rotation.set(armR, 0, zR);
     body.position.set(0, high, 0);
@@ -667,14 +673,14 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     torso.rotation.set(bend, s * 0.10 * walk + twist, Math.cos(sway) * 0.035 * walk + lean[1] * (duel ? 0.6 : 1));
     torso.scale.y = (tall ? TALL.torso : 1) * (1 + breath * 0.008);
     torso.scale.y *= 1 - 0.18 * curl; head.position.y = 0.545 * (1 - 0.3 * curl);
-    if (spin) {
-      // 엉덩이, 머리, 등짐, 발 가운데 가장 낮은 것이 땅에 닿게 몸을 든다(머리가 땅에 박히지 않는다)
-      const [c, s] = [Math.cos(spin), Math.sin(spin)], [cb, sb] = [Math.cos(torso.rotation.x), Math.sin(torso.rotation.x)], hip = high + torso.position.y, far = head.position.y * torso.scale.y + (tall ? 0.2 : 0.3);
-      const low = Math.max(0, ...[[hip, 0, 0.22], [hip + cb * far, sb * far, tall ? 0.2 : 0.3], [hip + cb * 0.3 + sb * 0.2, sb * 0.3 - cb * 0.2, 0.17]].map(([y, z, wide]) => wide - y * c + z * s));
-      body.rotation.x = spin; body.position.y += low; body.position.z -= hip * s + sb * far * 0.5 * c;
-    }
     head.rotation.set(nod - bend * 0.55 - (duel?.pitch ?? 0) * 0.5, -twist * +tall + Math.sin(t * 0.43) * +!duel * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - s * 0.08 * walk, Math.sin(t * 0.6) * 0.02);
-    if (duel) wield(dt, duel, act === 'die' ? at : 0, Math.sin(sway * 2) * 0.05 * walk);
+    if (duel) wield(dt, duel, act === 'die' ? at : 0, Math.sin(sway * 2) * 0.05 * walk, curl);
+    if (spin) {
+      // 머리(투구), 등, 엉덩이, 무릎, 발 가운데 가장 낮은 것이 늘 땅에 닿는다. 묻히지도 뜨지도 않는다
+      body.rotation.x = spin; body.position.set(0, 0, -(high + torso.position.y) * Math.sin(spin));
+      root.updateMatrixWorld(true);
+      body.position.y = root.position.y - Math.min(...touch.map(([o, y, z, wide]) => spot.set(0, y, z).applyMatrix4(o.matrixWorld).y - wide));
+    }
     blink = blink < -0.13 ? 2 + Math.random() * 3 : blink - dt;
     const lid = blink < 0 ? Math.abs(blink + 0.065) / 0.065 : 1;
     for (const e of eyes) { e.scale.y = (tall ? 0.66 : 1) * (act === 'die' ? 0.08 : act === 'hurt' ? 0.5 : Math.max(0.08, lid)); e.scale.x = tall ? 0.88 : 1; e.visible = happy <= 0.5; }
