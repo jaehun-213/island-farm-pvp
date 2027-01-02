@@ -124,8 +124,10 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         float crest = smoothstep(0.05, 0.75, vH);
         body += uShallow * 0.75 * (crest * (0.25 + 0.95 * back) * vAmp + smoothstep(0.10, 0.5, b0) * (0.35 + 0.9 * back));
         body *= 0.86 + 0.25 * N.y;
-        float path = depth / max(V.y, 0.35);
-        float alpha = max(1.0 - exp(-path * 0.85), smoothstep(2.2, 4.5, depth)); // 깊은 곳은 바닥이 비치지 않는다
+        // 시선이 닿을 바닥의 깊이까지 본다. 바로 아래만 보면 비탈이 꺾여 내려가는 곳에서 바닥이 가로줄로 끊겨 보인다
+        vec2 hit = vP - V.xz / max(V.y, 0.25) * min(depth, 2.0) * 1.8;
+        float reach = max(depth, vW.y - texture2D(uLand, clamp(hit, -0.5 * uLandSize, 0.5 * uLandSize) / uLandSize + 0.5).r);
+        float alpha = max(1.0 - exp(-reach / max(V.y, 0.35) * 0.85), smoothstep(1.8, 4.0, reach)); // 깊은 곳은 바닥이 비치지 않는다
         // 해 반짝임
         float rl = max(dot(R, uSun), 0.0);
         float tight = mix(uTight.x, uTight.y, farK);
@@ -171,6 +173,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         // 비구름 아래 바다는 옥빛을 잃고 잿빛 섞인 청록이 된다
         col = mix(col, dot(col, vec3(0.3, 0.5, 0.2)) * vec3(0.62, 0.86, 0.98), uStorm * 0.75);
         alpha = max(alpha, uStorm * 0.8 * smoothstep(0.02, 0.5, depth));
+        alpha *= smoothstep(0.0, 0.025, depth); // 물 끝은 모래에 스며들듯 옅어진다
         gl_FragColor = vec4(col * uTint, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

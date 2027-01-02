@@ -2208,7 +2208,7 @@ const findBoxes = () => {
   ruinList = isFarm(place) ? [stall, tower.root, ...blockers] : blockers;
 };
 // 비쳐 보이게 하는 재질은 물체마다 하나씩 만든다
-type Thin = { solid?: THREE.Material; ghost?: THREE.Material };
+type Thin = { solid?: THREE.Material; ghost?: THREE.Material; skin?: THREE.SkinnedMesh };
 const ghostOf = (o: THREE.Mesh) => {
   const u = o.userData as Thin;
   if (!u.ghost) {
@@ -2230,6 +2230,18 @@ const seeThru = (o: THREE.Mesh, hides: boolean, dt: number, to: number) => {
   u.ghost!.opacity += ((hides ? to : 1) - u.ghost!.opacity) * Math.min(1, cfg.camera.ghostSpeed * dt);
   o.material = u.ghost!.opacity > 0.98 ? u.solid! : u.ghost!;
   return true;
+};
+// 내 몸은 겉면의 깊이부터 남겨, 비쳐 보여도 뒤통수로 눈이나 몸속의 끈이 겹쳐 보이지 않게 한다. 물보다 나중에 그려 너머의 물결은 남는다
+const thinSelf = (o: THREE.SkinnedMesh, hides: boolean, dt: number) => {
+  seeThru(o, hides, dt, cfg.camera.ghostSelf);
+  const u = o.userData as Thin, thin = !!u.ghost && o.material === u.ghost;
+  if (thin && !u.skin) {
+    u.skin = new THREE.SkinnedMesh(o.geometry, Object.assign(u.ghost!.clone(), { onBeforeCompile: u.solid!.onBeforeCompile, customProgramCacheKey: u.solid!.customProgramCacheKey, colorWrite: false, depthWrite: true }));
+    u.skin.bind(o.skeleton, o.bindMatrix);
+    u.skin.boundingSphere = o.boundingSphere;
+    o.add(Object.assign(u.skin, { renderOrder: 6.5 }));
+  }
+  if (u.skin) u.skin.visible = thin, o.renderOrder = thin ? 7 : 0;
 };
 findBoxes();
 let selfHid = false; // 내 몸이 상대를 가려 비쳐 보이는 중
@@ -2777,7 +2789,7 @@ renderer.setAnimationLoop((t) => {
     from.set(foe.x, foe.y + 1.1, foe.z).sub(camera.position);
     selfHid = from.addScaledVector(toMe, -from.dot(toMe)).length() < wide;
   }
-  for (const o of body) seeThru(o, selfHid, dt, cfg.camera.ghostSelf);
+  for (const o of body) thinSelf(o, selfHid, dt);
   camera.position.y = Math.max(camera.position.y, cfg.camera.floor);
   buildStep();
   const show = showGrow(real);

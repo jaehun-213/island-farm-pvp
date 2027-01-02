@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { LITE, seg } from './lite';
 import palette from '../../../data/palette.json';
-import { bevel, C, join, lamp, main, paint, rng, solid, type Bit } from './common';
+import places from '../../../data/places.json';
+import { bevel, C, join, lamp, main, noise2, paint, rng, shared, solid, type Bit } from './common';
 
 const leafy = paint({ roughness: 0.55, side: THREE.DoubleSide }, 0.45);
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -46,6 +47,13 @@ export const hutModel = () => {
     // 지붕: 짚단을 줄줄이 겹친다
     const top = 2.62, base = 1.5, halfX = 1.5, halfZ = 1.32;
     const rows = 9;
+    // 짚단 하나: 납작하게 눌리고 끝이 들쭉날쭉하며, 결마다 밝기가 다르다
+    const thatch = (len: number) => {
+      const g = new THREE.ConeGeometry(LITE ? 0.13 : 0.085, len, 6, 1, true).translate(0, -len / 2 + 0.05, 0).scale(1, 1, 0.55), p = g.attributes.position;
+      for (let i = 7; i < 14; i++) p.setY(i, p.getY(i) + (i % 2 ? 0.05 : -0.05) * (0.5 + r()));
+      return g;
+    };
+    const straw = (k: number, light: number) => { const c = C('#f6cf80').lerp(C('#bd8745'), r() * k).multiplyScalar(light), turn = r() * 6; return (x: number, _y: number, z: number) => c.clone().multiplyScalar(0.86 + 0.2 * Math.sin(Math.atan2(z, x) * 3 + turn)); };
     for (let k = 0; k < rows; k++) {
       const t = k / rows, y = base + (top - base) * t;
       const [hx, hz] = [halfX * (1 - t * 0.66), halfZ * (1 - t * 0.98)];
@@ -56,14 +64,16 @@ export const hutModel = () => {
       for (const [x, z, a] of ring) {
         const slope = Math.abs(Math.sin(a)) > 0.5 ? 0.72 : 0.86;
         const len = 0.40 + r() * 0.1;
-        const straw = new THREE.ConeGeometry(LITE ? 0.13 : 0.075, len, 5, 1, true);
-        straw.translate(0, -len / 2 + 0.05, 0);
-        straw.rotateX(-slope + (r() - 0.5) * 0.12);
-        bits.push({ g: straw, of: 'cloth', c: C('#f6cf80').lerp(C('#bd8745'), r() * 0.75).multiplyScalar(0.82 + t * 0.25), p: [x + (r() - 0.5) * 0.03, y + 0.07 + (r() - 0.5) * 0.04, z], r: [0, a, 0], sway: 0.0015 });
+        bits.push({ g: thatch(len).rotateX(-slope + (r() - 0.5) * 0.12), of: 'cloth', c: straw(0.75, 0.82 + t * 0.25), p: [x + (r() - 0.5) * 0.03, y + 0.07 + (r() - 0.5) * 0.04, z], r: [0, a, 0], sway: 0.0015 });
       }
     }
-    bits.push({ g: box(3.0, 0.03, 2.64), c: '#6b4a2a', p: [0, 1.6, 0] });
-    bits.push({ g: new THREE.CapsuleGeometry(0.1, 0.95, 5, 10), c: '#c9964c', p: [0, 2.66, 0], r: [0, 0, Math.PI / 2] });
+    bits.push({ g: box(2.5, 0.03, 2.2), c: '#6b4a2a', p: [0, 1.6, 0] });
+    // 꼭대기: 짚을 양쪽으로 걸쳐 덮고 통나무로 눌러, 틈으로 뒤가 보이지 않는다
+    bits.push({ g: box(1.16, 0.3, 0.26), c: '#8a6232', p: [0, 2.46, 0] });
+    for (let x = -0.64; x < 0.65; x += LITE ? 0.14 : 0.07) for (const a of [0, Math.PI]) {
+      bits.push({ g: thatch(0.42).rotateX(-0.78 + (r() - 0.5) * 0.1), of: 'cloth', c: straw(0.6, 1), p: [x + (r() - 0.5) * 0.03, 2.69, a ? 0.02 : -0.02], r: [0, a, 0], sway: 0.0015 });
+    }
+    bits.push({ g: new THREE.CapsuleGeometry(0.06, 1.2, 5, 10), c: '#a9743c', p: [0, 2.69, 0], r: [0, 0, Math.PI / 2] });
     // 벽에 기댄 서프보드. 띠마다 면을 나눠 색이 번지지 않게 한다
     const bands = [1, 0.32, 0.24, 0.14, -0.06, -1].map(Math.acos);
     for (let i = 0; i < 5; i++) bits.push({ g: new THREE.SphereGeometry(1, 20, i % 4 ? 2 : 8, 0, Math.PI * 2, bands[i], bands[i + 1] - bands[i]), of: 'gloss', c: i % 2 ? '#ff7f6e' : '#fff3d8', s: [0.17, 0.72, 0.035], p: [0.99, 0.92, 0.93], r: [-0.12, 0, 0.1] });
@@ -114,6 +124,10 @@ export const bushModel = (kind: number) => solid(once(`bush${kind}`, () => {
 }), leafy);
 
 // 해변 소품: 조개, 불가사리, 자갈, 떠밀려 온 나무
+export const pebbles = (() => {
+  const r = rng(20);
+  return Array.from({ length: 6 }, () => ({ c: r(), s: [0.02 + r() * 0.03, 0.015 + r() * 0.015, 0.02 + r() * 0.025] as [number, number, number], p: [(r() - 0.5) * 0.22, 0.01, (r() - 0.5) * 0.22] as [number, number, number] }));
+})();
 export const beachBits = (kind: number) => solid(once(`beach${kind}`, () => {
   const r = rng(kind * 9 + 2);
   if (kind === 0) {
@@ -128,8 +142,20 @@ export const beachBits = (kind: number) => solid(once(`beach${kind}`, () => {
     ...Array.from({ length: 5 }, (_, i): Bit => ({ g: new THREE.SphereGeometry(1, 14, 8).scale(0.046, 0.019, 0.019).translate(0.044, 0, 0).rotateY(i * 1.2566), c: '#ff8a5c', of: 'stone', p: [0, 0.009, 0] })),
     ...Array.from({ length: 15 }, (_, i): Bit => ({ g: new THREE.SphereGeometry(0.0042, 6, 4).translate(0.022 + (i % 3) * 0.021, 0.029 - (i % 3) * 0.003, 0).rotateY(Math.floor(i / 3) * 1.2566), c: '#ffd2b0', of: 'stone' })),
   ];
-  if (kind === 2) return Array.from({ length: 6 }, (): Bit => ({ g: new THREE.SphereGeometry(1, 10, 8), c: C('#a79a8b').lerp(C('#6d655e'), r()), of: 'stone', s: [0.02 + r() * 0.03, 0.015 + r() * 0.015, 0.02 + r() * 0.025], p: [(r() - 0.5) * 0.22, 0.01, (r() - 0.5) * 0.22] }));
-  if (kind === 3) return [{ g: cyl(0.026, 0.035, 0.6, 9), c: '#a98f72', p: [0, 0.028, 0], r: [0, 0, Math.PI / 2 - 0.05] }, { g: cyl(0.01, 0.02, 0.24, 7), c: '#97795a', p: [0.1, 0.1, 0.03], r: [0.4, 0, -0.7] }];
+  if (kind === 2) return pebbles.map(({ c, s, p }): Bit => ({ g: new THREE.SphereGeometry(1, 10, 8), c: C('#a79a8b').lerp(C('#6d655e'), c), of: 'stone', s, p }));
+  if (kind === 3) { // 파도에 닳은 나뭇가지: 조금 휘고, 마디가 불룩하고, 끝이 둥글다
+    const stick = (r0: number, r1: number, len: number, bend: number) => {
+      const g = new THREE.CapsuleGeometry(1, 8, 3, 11, LITE ? 3 : 8), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i) / 10 + 0.5, k = (r1 + (r0 - r1) * y) * (1 + 0.16 * Math.sin(y * 17 + r1 * 90) + 0.1 * Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 3 + y * 5));
+        p.setXYZ(i, p.getX(i) * k + Math.sin(y * 3.1) * bend, (y - 0.5) * len, p.getZ(i) * k);
+      }
+      g.computeVertexNormals();
+      return g;
+    };
+    const grain = (x: number, y: number, z: number) => C('#b39a7c').lerp(C('#8a7057'), 0.5 + 0.5 * Math.sin(Math.atan2(z, x) * 5 + y * 9));
+    return [{ g: stick(0.022, 0.034, 0.62, 0.035), c: grain, p: [0, 0.028, 0], r: [0, 0.4, Math.PI / 2 - 0.05] }, { g: stick(0.008, 0.018, 0.26, 0.02), c: grain, p: [0.1, 0.1, 0.03], r: [0.4, 0, -0.7] }];
+  }
   return Array.from({ length: 5 }, (_, i): Bit => ({ g: new THREE.TorusGeometry(0.028 - i * 0.005, 0.013 - i * 0.002, 7, 12), c: C('#fff2e2').lerp(C('#d98f6a'), i / 5), of: 'gloss', p: [i * 0.013, 0.02, 0], r: [0, Math.PI / 2, 0] }));
 }), main);
 
@@ -140,7 +166,7 @@ const hull = (scale: number, flip: boolean, floor = 0, from = 0, to = 1) => {
   for (let i = 0; i <= U; i++) for (let j = 0; j <= V; j++) {
     const t = (i / U) * 2 - 1, a = (j / V) * Math.PI;
     const w = 0.42 * Math.pow(1 - Math.abs(t) ** 2.6, 0.7) * scale, rise = 0.16 * t * t;
-    pos.push(t * 1.15 * scale, Math.max(floor, 0.36 + rise - Math.pow(Math.sin(a), 0.7) * 0.36 * (1 - 0.35 * t * t) * scale), Math.cos(a) * w);
+    pos.push(t * 1.15 * scale, Math.max(floor, 0.36 + rise - Math.pow(Math.sin(a), 0.7) * 0.36 * (1 + 0.15 * t * t) * scale), Math.cos(a) * w);
   }
   for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
     const a = i * (V + 1) + j, b = a + V + 1;
@@ -155,15 +181,39 @@ const hull = (scale: number, flip: boolean, floor = 0, from = 0, to = 1) => {
   g.setIndex(idx.filter((_, n) => { const j = Math.floor(n / 6) % V, k = Math.min(j, V - 1 - j); return k >= lo && k < hi; }));
   return g;
 };
-// 모래사장에 올려 둔 나무배
+// 배가 물에 잠긴 자리를 두르는 거품: 배 몸통을 잠긴 높이에서 자른 둘레를 따라 번진다
+const washGeo = (() => {
+  const deep = places.sail.float.deep, N = 72, g = new THREE.BufferGeometry(), pos: number[] = [], tone: number[] = [], idx: number[] = [], rings = [[-0.03, 0], [0, 1], [0.045, 0.8], [0.14, 0]];
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2, t = Math.cos(a), cut = Math.min(1, ((0.36 + 0.16 * t * t - deep) / (0.36 * (1 + 0.15 * t * t))) ** (1 / 0.7));
+    const x = t * 1.15, z = Math.sign(Math.sin(a)) * Math.sqrt(1 - cut * cut) * 0.42 * (1 - Math.abs(t) ** 2.6) ** 0.7, far = Math.hypot(x, z * 2.4) || 1, n = noise2(x * 6 + 9, z * 6 + 4);
+    for (const [out, k] of rings) pos.push(x + (x / far) * out * (0.5 + n), deep + 0.012, z + ((z * 2.4) / far) * out * (0.5 + n)), tone.push(1, 1, 1, k * (0.35 + 0.65 * n));
+    if (i < N) for (let k = 0; k < 3; k++) { const p = i * 4 + k; idx.push(p, p + 1, p + 4, p + 1, p + 5, p + 4); }
+  }
+  // 들린 뱃머리와 뱃고물 밑의 그늘
+  const mid = pos.length / 3, dark: number[] = [];
+  pos.push(0, deep + 0.006, 0), tone.push(0, 0, 0, 0.5);
+  for (let i = 0; i <= 32; i++) for (const k of [0.8, 1.06]) pos.push(Math.cos((i / 16) * Math.PI) * 1.15 * k, deep + 0.006, Math.sin((i / 16) * Math.PI) * 0.34 * k), tone.push(0, 0, 0, k < 1 ? 0.45 : 0);
+  for (let i = 0; i < 32; i++) { const p = mid + 1 + i * 2; dark.push(mid, p + 2, p, p, p + 2, p + 1, p + 2, p + 3, p + 1); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 4));
+  g.setIndex([...dark, ...idx]);
+  return g;
+})();
+const washMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+washMat.onBeforeCompile = (s) => {
+  Object.assign(s.uniforms, shared);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFoam, uSunColor;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uFoam + uSunColor * 0.25;');
+};
+// 나무배
 export const boatModel = () => solid(once('boat', () => {
   const bits: Bit[] = [];
   for (const [c, from, to] of [['#fff0d2', 0, 0.15], ['#ff7f6e', 0.15, 0.25], ['#2f8f93', 0.25, 1]] as const) bits.push({ g: hull(1, true, 0, from, to), of: 'gloss', c });
-  bits.push({ g: hull(0.94, false, 0.2), c: '#a8784a', p: [0, 0.02, 0] });
-  for (const x of [-0.45, 0.1, 0.6]) bits.push({ g: box(0.17, 0.03, 0.7 - Math.abs(x) * 0.25), c: '#c4935c', p: [x, 0.31, 0] });
+  bits.push({ g: hull(0.94, false, 0.25), c: '#a8784a', p: [0, 0.02, 0] });
+  for (const x of [-0.45, 0.1, 0.6]) bits.push({ g: box(0.17, 0.03, 0.7 - Math.abs(x) * 0.25), c: '#c4935c', p: [x, 0.34, 0] });
   bits.push({ g: cyl(0.014, 0.014, 1.5, 7), c: '#d8b27a', p: [0, 0.42, 0.16], r: [0, 0.12, Math.PI / 2 - 0.05] }, { g: box(0.3, 0.015, 0.11), c: '#d8b27a', p: [0.82, 0.46, 0.06], r: [0, 0.12, 0.05] });
   return bits;
-}), main);
+}), main).add(Object.assign(new THREE.Mesh(washGeo, washMat), { renderOrder: 6 }));
 
 // 멀리 지나가는 돛단배
 export const createSail = (scene: THREE.Scene) => {

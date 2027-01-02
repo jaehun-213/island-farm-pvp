@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LITE, std } from './lite';
 import look from '../../../data/look.json';
 import palette from '../../../data/palette.json';
-import { bushModel, hutModel, beachBits } from './props';
+import { bushModel, hutModel, beachBits, pebbles } from './props';
 import { fbm, join, noise2, paint, rippleGLSL, rng, shared, skyGLSL, solid, windGLSL, type Bit } from './common';
 
 const B = look.beach;
@@ -77,7 +77,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         soilG = mix(soilG, vec3(0.16, 0.12, 0.05) * (0.8 + 0.4 * n1.a), uDry);
         float gm = 1.0 - smoothstep(0.35, 0.72, dEdge + (n2.a - 0.5) * 0.7);
         vec3 c = mix(sand, soilG, gm);
-        wet = 1.0 - smoothstep(0.03, 0.15, vWP.y - uLevel + (n1.a - 0.5) * 0.08);
+        wet = 1.0 - smoothstep(0.04, 0.19, vWP.y - uLevel + (n1.a - 0.5) * 0.08);
         c *= mix(vec3(1.0), vec3(0.5, 0.47, 0.42), wet);
         float under = max(uLevel - vWP.y, 0.0);
         float ca = texture2D(uPattern, q * 0.17 + vec2(uTime * 0.013, uTime * 0.008)).b * texture2D(uPattern, q * 0.21 - vec2(uTime * 0.011, -uTime * 0.012)).b;
@@ -85,7 +85,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         c *= exp(-under * vec3(0.95, 0.12, 0.16));
         diffuseColor.rgb = c;`)
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uBed, smoothstep(1.2, 5.0, under));\n#include <opaque_fragment>') // 땅이 끝나는 곳이 바다 밑 판과 이어져 보이게
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, wet);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.13, wet);')
       .replace('#include <normal_fragment_maps>', `
         { vec2 r1 = texture2D(uPattern, (vWP.xz + bent) * 0.42).rg - 0.5, r2 = texture2D(uPattern, (mat2(0.8, 0.6, -0.6, 0.8) * vWP.xz + bent) * 1.3).rg - 0.5;
           vec2 b = ((r1 * 0.55 + r2 * 0.4) * (1.0 - uRipple * 0.5) + ripple(vWP.xz, length(vViewPosition)) * uRipple * (1.0 - smoothstep(0.0, 0.3, -vWP.y))) * (1.0 - wet * 0.8);
@@ -127,7 +127,14 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
           outgoingLight += diffuseColor.rgb * uSunColor * mix(vH, 0.52, vFar) * lit * vec3(0.95, 1.0, 0.35) * (0.18 + 0.75 * back); }
         #include <opaque_fragment>`);
   };
-  let grass: THREE.InstancedMesh[] = [], flowers: THREE.InstancedMesh | null = null;
+  let grass: THREE.InstancedMesh[] = [], flowers: THREE.InstancedMesh | null = null, soft: THREE.InstancedMesh | null = null;
+  // 작은 물건 밑의 둥근 그늘. 가운데가 진하고 가장자리로 갈수록 옅다
+  const shadeGeo = new THREE.RingGeometry(0, 1, 12, 3).rotateX(-Math.PI / 2), shadeMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, depthWrite: false, vertexColors: true });
+  shadeMat.onBeforeCompile = (s) => { // 해의 반대쪽으로 조금 치우친다
+    Object.assign(s.uniforms, shared);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uSun;').replace('#include <project_vertex>', 'vec4 mvPosition = modelMatrix * instanceMatrix * vec4(transformed, 1.0);\nmvPosition.xz -= uSun.xz / max(uSun.y, 0.35) * 0.02;\nmvPosition = viewMatrix * mvPosition;\ngl_Position = projectionMatrix * mvPosition;');
+  };
+  shadeGeo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: shadeGeo.attributes.position.count }, (_, i) => [0, 0, 0, [0.8, 0.75, 0.45, 0][Math.floor(i / 13)]]).flat(), 4));
 
   const leafMat = paint({ roughness: 0.6, side: THREE.DoubleSide }, 0.55);
   const paintMat = rockMat(level), flowerMat = paint(); // 한 번에 찍어 그리는 들꽃이 재질을 나눠 쓰면 매 장면 다시 준비하느라 느리다
@@ -188,16 +195,21 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     // 풀 심기
     const r = rng(5);
     const half = n / 2 + 4;
-    const spots: [number, number, number][] = [];
+    const spots: [number, number, number][] = [], tufts = new Map<string, [number, number, number]>(); // 포기의 자리와 잎 수
     const want = look.grass.perTile;
     const tries = Math.floor(half * half * 4 * want);
     for (let i = 0; i < tries && spots.length < look.grass.max; i++) {
       if (i % 3000 === 0) yield;
-      const [x, z] = [(r() * 2 - 1) * half, (r() * 2 - 1) * half];
+      let [x, z] = [(r() * 2 - 1) * half, (r() * 2 - 1) * half];
       if (clear(x, z)) continue;
       const d = shape.edge(x, z);
       const lush = noise2(x * 1.7 + 3, z * 1.7);
       if (d > 0.7 - 0.6 * r() + (lush - 0.5) * 0.5) continue;
+      if (d > 0.22) { // 모래 위에서는 한 장씩 꽂히지 않고 포기로 모여 난다
+        const [i, j] = [Math.floor(x / 0.26), Math.floor(z / 0.26)], [cx, cz] = [(i + 0.2 + 0.6 * noise2(i * 5.3, j * 3.7)) * 0.26, (j + 0.2 + 0.6 * noise2(i * 2.9 + 40, j * 6.1)) * 0.26];
+        [x, z] = [cx + (x / 0.26 - i - 0.5) * 0.07, cz + (z / 0.26 - j - 0.5) * 0.07];
+        tufts.set(`${i},${j}`, [cx, cz, (tufts.get(`${i},${j}`)?.[2] ?? 0) + 1]);
+      }
       spots.push([x, z, d]);
     }
     // 풀은 구역별로 나눠, 화면 밖 구역은 그리지 않는다
@@ -296,16 +308,24 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     }
     tex.needsUpdate = true;
     const br = rng(71);
-    const slope = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), many = Math.max(1, n / 7), litter = made.beach ?? [0, 1, 2, 3, 4];
+    const shades: THREE.Matrix4[] = [], slope = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), many = Math.max(1, n / 7), litter = made.beach ?? [0, 1, 2, 3, 4];
     for (let i = 0, k = 0; i < 900 * many && k < (LITE ? 12 : 46) * many; i++) {
       const [x, z] = [(br() * 2 - 1) * (h + 3), (br() * 2 - 1) * (h + 3)];
       const d = shape.edge(x, z);
       if (d < 0.72 || d > 1.22) continue;
-      const o = put(beachBits(litter[k % litter.length]), x, z, br() * 6, 0.7 + br() * 0.7, surface(x, z) - 0.006);
+      const o = put(beachBits(litter[k % litter.length]), x, z, br() * 6, 0.7 + br() * 0.7, surface(x, z) - 0.006) as THREE.Mesh;
       slope.set(surface(x - 0.1, z) - surface(x + 0.1, z), 0.2, surface(x, z - 0.1) - surface(x, z + 0.1)).normalize();
       o.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(up, slope)); // 비탈에 눕힌다
+      const { min, max } = (o.geometry.computeBoundingBox(), o.geometry.boundingBox!), kind = litter[k % litter.length];
+      for (const [cx, cz, w, l] of kind === 2 ? pebbles.map(({ s, p }) => [p[0], p[2], s[0], s[2]]) : [[(min.x + max.x) / 2, (min.z + max.z) / 2, (max.x - min.x) / 2, (max.z - min.z) / 2]]) shades.push(new THREE.Matrix4().compose(at3.set(cx, 0, cz).multiplyScalar(o.scale.x).applyQuaternion(o.quaternion).add(o.position).addScaledVector(slope, 0.012), o.quaternion, size3.set(w * 1.3 + 0.03, 1, l * 1.3 + 0.03).multiplyScalar(o.scale.x)));
       k++;
     }
+    // 모래에 놓인 작은 소품과 풀 포기 밑의 그늘. 그림자 지도에는 너무 작아 따로 깐다
+    for (const [x, z, n] of tufts.values()) if (n > 2) shades.push(m.compose(at3.set(x, surface(x, z) + 0.008, z), q.setFromUnitVectors(up, slope.set(surface(x - 0.1, z) - surface(x + 0.1, z), 0.2, surface(x, z - 0.1) - surface(x, z + 0.1)).normalize()), size3.set(0.05 + Math.min(n, 8) * 0.01, 1, 0.05 + Math.min(n, 8) * 0.01)).clone());
+    const under = new THREE.InstancedMesh(shadeGeo, shadeMat, shades.length);
+    shades.forEach((m, i) => under.setMatrixAt(i, m));
+    under.renderOrder = 1;
+    next.add(under);
     // 큰 물체만 물에 비치고, 아주 작은 소품(조개·조약돌)은 그림자를 드리우지 않는다
     yield;
     next.updateMatrixWorld(true);
@@ -336,7 +356,8 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     landTex?.dispose();
     for (const g of grass) g.dispose();
     flowers?.dispose();
-    [landTex, grass, flowers] = [tex, leaves, buds];
+    soft?.dispose();
+    [landTex, grass, flowers, soft] = [tex, leaves, buds, under];
     setGrass(grassKeep);
     uniforms.uLand.value = tex;
     uniforms.uLandSize.value = size;
