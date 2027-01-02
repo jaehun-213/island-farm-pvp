@@ -4,7 +4,7 @@ import { LITE, std } from './lite';
 import look from '../../../data/look.json';
 import palette from '../../../data/palette.json';
 import { bushModel, hutModel, beachBits } from './props';
-import { fbm, join, noise2, paint, rippleGLSL, rng, shared, solid, windGLSL, type Bit } from './common';
+import { fbm, join, noise2, paint, rippleGLSL, rng, shared, skyGLSL, solid, windGLSL, type Bit } from './common';
 
 const B = look.beach;
 const col = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
@@ -472,9 +472,24 @@ export const createFarIslands = (scene: THREE.Scene, detail: number) => {
   // 땅마다 먼 섬 색도 바꾼다: 사막은 누렇게, 화산섬은 검게, 남극은 눈 덮인 산
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFarY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFarY = position.y;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFarY; uniform vec3 uFarTint; uniform float uFarSnow, uFarGray;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(1.0, 1.2, 0.4))), uFarGray) * uFarTint, vec3(0.9, 0.94, 1.0), uFarSnow * smoothstep(0.5, 5.0, vFarY));');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFar = vec3(modelMatrix[3][0], 0.0, modelMatrix[3][2]) + position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vFar; uniform vec3 uSun, uTint, uFarTint; uniform float uFarSnow, uFarGray, uStorm; ${skyGLSL}
+      float dot1(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.55); }
+      float lump(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(dot1(i), dot1(i + vec2(1.0, 0.0)), f.x), mix(dot1(i + vec2(0.0, 1.0)), dot1(i + 1.0), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { // 숲: 나무 뭉치마다 밝기가 다르고 해를 등진 쪽이 어둡다. 물가에는 들쭉날쭉한 모래밭
+        vec2 q = vFar.xz + vFar.y * vec2(0.5, 0.3), to = normalize(uSun.xz + 1e-4);
+        float wide = lump(q * 0.05), mid = lump(q * 0.16), small = lump(q * 0.4), side = mid + small - lump(q * 0.16 + to * 0.3) - lump(q * 0.4 + to * 0.45);
+        float wood = smoothstep(0.0, 0.05, diffuseColor.g - diffuseColor.r);
+        diffuseColor.rgb *= mix(0.75 + 0.5 * mid, (0.45 + 0.45 * wide + 0.35 * mid + 0.35 * small) * clamp(1.0 + side * 0.9, 0.5, 1.6), wood);
+        diffuseColor.rgb = mix(vec3(0.68, 0.55, 0.36), diffuseColor.rgb, smoothstep(0.9, 2.3, vFar.y + (mid + small - 1.0) * 1.3));
+        diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(1.0, 1.2, 0.4))), uFarGray) * uFarTint, vec3(0.9, 0.94, 1.0), uFarSnow * smoothstep(0.5, 5.0, vFar.y)); }`)
+      .replace('#include <opaque_fragment>', `
+      { // 공기: 멀수록, 낮을수록 그쪽 하늘빛에 잠긴다(가까운 것보다 진하고 어두우면 거리가 거꾸로 읽힌다)
+        vec3 d = vFar - cameraPosition; float far = length(d);
+        vec3 air = skyBase(normalize(vec3(d.x, 0.03 * far, d.z)), uSun) * uTint; air = mix(air, vec3(dot(air, vec3(0.333))), uStorm * 0.8);
+        gl_FragColor = vec4(mix(outgoingLight, air, mix(0.34, 0.62, smoothstep(330.0, 620.0, far)) * (1.0 - 0.3 * smoothstep(0.0, 70.0, vFar.y))), 1.0); }`);
   };
   const make = (x: number, z: number, R: number, H: number, seed: number) => {
     const N = Math.round(110 * detail);
@@ -490,12 +505,11 @@ export const createFarIslands = (scene: THREE.Scene, detail: number) => {
     }
     g.computeVertexNormals();
     const c = new Float32Array(p.count * 3);
-    const [forest, light, rock, sand] = [col('#1f4a1c'), col('#5f8a35'), col('#6e6257'), col('#d8c08c')];
+    const [forest, light, rock] = [col('#1f4a1c'), col('#5f8a35'), col('#6e6257')];
     for (let i = 0; i < p.count; i++) {
       const steep = 1 - g.attributes.normal.getY(i);
       const t = fbm(p.getX(i) * 0.13, p.getZ(i) * 0.13, 4);
       const k = forest.clone().lerp(light, t).lerp(rock, THREE.MathUtils.smoothstep(steep + (t - 0.5) * 0.4, 0.42, 0.62));
-      if (p.getY(i) < 1.3) k.lerp(sand, 0.9);
       c.set([k.r, k.g, k.b], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));

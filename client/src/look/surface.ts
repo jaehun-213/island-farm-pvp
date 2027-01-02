@@ -17,7 +17,7 @@ C.fog_fragment = C.fog_fragment.replace(mix, `vec3 fogTo = fogColor;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTo, fogFactor);`);
 
 // 2. 빛을 마주 볼 때 윤곽에 솜털처럼 맺히는 빛. 빛이 꺼지면 함께 사라진다
-C.opaque_fragment = `${LIT}
+C.opaque_fragment = `${LIT.replace('#if ', '#if !defined(PLAIN) && ')}
   { vec3 key = directionalLights[0].color; key /= max(key.r, max(key.g, key.b)) + 1.3;
     float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
     outgoingLight += (diffuseColor.rgb * 0.8 + 0.05) * key * pow(edge, 2.6) * (0.15 + 1.6 * pow(${facing}, 2.0)) * smoothstep(-0.35, 0.35, (vec4(normal, 0.0) * viewMatrix).y); }

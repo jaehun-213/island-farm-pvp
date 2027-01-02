@@ -31,6 +31,7 @@
   },
   "haze": 0.0011,
   "warFill": [0.686, 0.776, 1],
+  "warRim": [2.3, 2.1, 2.2],
   "hemi": 1.5,
   "lampGlow": 2.6,
   "quality": {

@@ -387,7 +387,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       r.scale.set(j.sxz, j.sy, j.sxz);
       r.rotation.y += Math.atan2(Math.sin(f.face - r.rotation.y), Math.cos(f.face - r.rotation.y)) * Math.min(1, 14 * dt);
       b.look.mirror(Math.max(Math.abs(f.x), Math.abs(f.z)) > places.arena.size / 2 - places.arena.shore);
-      b.look.animate(dt, time, f.alive && Math.hypot(f.vx, f.vz) > 0.4 ? 1 : 0, false, false, duel(f));
+      b.look.animate(dt, time, f.alive && Math.hypot(f.vx, f.vz) > 0.4 ? 1 : 0, false, false, duel(f), f.y > 0.02);
     }
     for (const j of jolts.values()) j.k *= Math.exp(-F.recover * dt);
     for (const sp of sparks) {

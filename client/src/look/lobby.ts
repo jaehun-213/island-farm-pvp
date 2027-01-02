@@ -334,6 +334,7 @@ export const benchModel = () => solid(join([
 
 // PvP 섬 폐허: 무너진 돌벽(위가 들쭉날쭉), 기둥, 화로, 마른 나무
 const stoneMat = paint({ roughness: 0.92 });
+(stoneMat.defines ??= {}).PLAIN = ''; // 돌마다 빛나는 테두리가 서면 벽 앞의 사람이 묻힌다
 export const wallModel = (w: number, d: number, seed: number, moss: number) => {
   const r = rng(seed);
   const bits: Bit[] = [];
@@ -344,7 +345,7 @@ export const wallModel = (w: number, d: number, seed: number, moss: number) => {
     const bw = Math.min(0.45 + r() * 0.4, len / 2 - u), y = 0.2 + k * 0.38;
     const top = Math.max(1.75, peak * (0.55 + 0.45 * Math.abs(Math.sin(u * 0.7 + dip))) + 0.2); // 총알을 막는 벽이므로 너머로 머리가 보이지 않게 쌓는다
     if (y < top) {
-      const c = C('#c2ae8a').lerp(C('#7d6f5c'), r() * 0.85).lerp(C('#56703a'), Math.max(0, 1 - y / 1.2) * moss * r());
+      const c = C('#ab9a7c').lerp(C('#857762'), r() * 0.85).lerp(C('#56703a'), Math.max(0, 1 - y / 1.2) * moss * r());
       const sx = bw - 0.04, sz = T * (0.88 + r() * 0.2);
       bits.push({ g: box(alongX ? sx : sz, 0.36 + r() * 0.04, alongX ? sz : sx, 0.07), c, p: alongX ? [u + bw / 2, y, (r() - 0.5) * 0.06] : [(r() - 0.5) * 0.06, y, u + bw / 2], r: [(r() - 0.5) * 0.05, (r() - 0.5) * 0.08, (r() - 0.5) * 0.06] });
     }

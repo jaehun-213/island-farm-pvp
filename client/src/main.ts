@@ -355,7 +355,7 @@ const buildStep = () => {
 layout();
 
 // 장소 분위기: 내 섬·로비는 시간 그대로, 다른 땅은 시간의 빛 위에 겹치고, PvP는 늘 노을이며 이지 → 노멀 → 하드로 갈수록 어둡고 붉게(look/daytime.ts)
-const calm = { dust: '#b99a6c', dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, storm: 0, calm: 1, ripple: 0, mote: [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
+const calm = { dust: '#cbbd98', dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, storm: 0, calm: 1, ripple: 0, mote: [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
 let dustColor = calm.dust; // 걸을 때 이는 먼지 색
 const setMood = (to: PlaceId) => {
   const own = (places.moods as Record<string, Partial<typeof calm>>)[to], m = { ...calm, ...own };
@@ -2691,7 +2691,7 @@ renderer.setAnimationLoop((t) => {
 
   autoStep(dt, time, Date.now(), !!(input.x || input.z));
   mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);
-  animate(simDt, time, (input.x || input.z) && !riding && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, isArena(place) ? fight.duel(me) : undefined);
+  animate(simDt, time, (input.x || input.z) && !riding && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, isArena(place) ? fight.duel(me) : undefined, me.y > 0.02 && player.position.y === me.y);
   keepers.update(dt, time, player.position, camera.position);
   critters.update(dt, player.position, camera.position);
   leap(dt, !isArena(place) && !fishing && !voyage && !growing && !title, place, player.position, camera, shape.height, sea);

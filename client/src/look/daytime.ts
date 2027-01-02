@@ -51,6 +51,7 @@ export const createDaytime = (o: { renderer: THREE.WebGLRenderer; scene: THREE.S
     for (let i = 0; i < 3; i++) {
       now.sun[i] = war ? m.sun[i] : Math.min(1, now.sun[i] * m.sun[i] / base[i]);
       now.fillColor[i] = war ? look.warFill[i] : now.fillColor[i];
+      if (war) now.rim[i] = look.warRim[i]; // 어두운 결투장에서도 벽 앞의 상대가 윤곽으로 보이게
       now.fog[i] = war ? fogTo[i] : now.fog[i] + (fogTo[i] * k - now.fog[i]) * 0.6;
       now.mote[i] = m.mote[i] * (war ? 1 : Math.max(now.dim, 0.6));
     }

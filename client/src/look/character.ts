@@ -290,7 +290,7 @@ export const armorBits = (tier: Armor): Suit => {
 };
 
 // 결투장에서만 쓰는 어른스러운 몸: 키(1.8)는 그대로 두고 다리를 늘이고 머리를 줄인다. 맞는 자리(data/combat.json head·body)와 맞춘 값
-const WEIGHT = { lag: 9, lean: 0.075, most: 0.28, stiff: 190, damp: 17, land: 1.7 }; // 몸이 늦게 따라오는 빠르기, 1m/s 차이에 기우는 각, 가장 큰 각, 용수철, 내려설 때 눌리는 세기
+const WEIGHT = { lag: 9, lean: 0.075, most: 0.28, stiff: 190, damp: 17, land: 3.1 }; // 몸이 늦게 따라오는 빠르기, 1m/s 차이에 기우는 각, 가장 큰 각, 용수철, 내려설 때 눌리는 세기
 const TALL = { leg: 1.44, hip: 0.72, torso: 1.15, head: 0.62 };
 
 const hoeBits = (): Bit[] => [
@@ -566,7 +566,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   let walk = 0, cast = 0, tug = 0, act: Act | null = null, at = 0, blink = 2;
   // 무게: 몸은 발보다 조금 늦게 따라온다. 빨라지면 앞으로, 멈추면 뒤로, 돌면 안쪽으로 기울었다가 돌아오고, 내려서면 무릎이 눌렸다 펴진다
   const was = new THREE.Vector3(NaN), slow = new THREE.Vector2(), lean = [0, 0, 0], push = [0, 0, 0]; // 앞뒤, 좌우, 눌림
-  let fell = 0;
+  let fell = 0, flying = 0;
   const weigh = (dt: number) => {
     const d = was.distanceTo(root.position) < 1 && dt > 0 ? 1 / dt : 0, [vx, vz] = [(root.position.x - was.x) * d || 0, (root.position.z - was.z) * d || 0];
     if (d && root.position.y === 0 && was.y > 0) push[2] += WEIGHT.land * fell;
@@ -593,7 +593,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     prize.clear();
     if (item) { item.traverse((c) => (c.layers.enable(1), c.userData.shown = true)); prize.add(item); }
   };
-  const animate = (dt: number, t: number, moving: number, fishing: boolean, biting = false, duel?: Duel) => {
+  const animate = (dt: number, t: number, moving: number, fishing: boolean, biting = false, duel?: Duel, air = false) => {
     const ease = (v: number, to: number, k: number) => v + (to - v) * Math.min(1, dt * k);
     walk = ease(walk, moving, 10); cast = ease(cast, +fishing, 9); tug = ease(tug, +biting, 12);
     const fight = !!act && FIGHT.includes(act);
@@ -627,13 +627,14 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
       hop += Math.abs(Math.sin(at * Math.PI * 4)) * 0.13 * on * (1 - at); happy = on;
       prize.scale.setScalar(Math.max(0.01, up)); prize.rotation.set(0, 0, Math.sin(t * 16) * 0.10); prize.position.y = 0.90 + hop;
     } else if (act === 'miss') { nod += 0.38 * on; bend += 0.12 * on; armL += 0.1 * on; }
-    let twist = 0, spin = 0, fall = 0;
+    let twist = 0, spin = 0, fall = 0, curl = 0;
     if (act === 'hurt') {
       const k = Math.sin(at * Math.PI);
       bend -= 0.32 * k; nod -= 0.25 * k; zL += 0.5 * k; zR -= 0.5 * k; armL -= 0.4 * k; armR -= 0.4 * k;
     } else if (act === 'roll') {
       // 앞구르기: 엉덩이를 축으로 한 바퀴 돈다
-      spin = Math.PI * 2 * smooth(at, 0.05, 0.95); squat = 0.18 * Math.sin(at * Math.PI);
+      spin = Math.PI * 2 * smooth(at, 0.02, 0.95); squat = 0.22 * smooth(at, 0, 0.25) * (1 - 0.3 * smooth(at, 0.7, 1)); // 몸을 공처럼 말고, 끝나면 웅크린 채 일어선다
+      curl = smooth(at, 0, 0.22) * (1 - smooth(at, 0.74, 1)); bend += 1.7 * curl; nod += 0.7 * curl; lean[2] = squat; push[2] = 0;
       armL += (-1.6 - armL) * on; armR += (-1.6 - armR) * on; zL += (0.1 - zL) * on; zR += (-0.1 - zR) * on;
     } else if (act === 'die') {
       const k = 1 - (1 - at) ** 2;
@@ -644,17 +645,25 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     if (duel) bend = act === 'hurt' ? bend * 0.5 : 0.1 + 0.06 * walk, twist = gunned ? (opts.arms![duel.slot].kind === 'pistol' ? 0.12 : 0.55) * (1 - +(act === 'die') * at) : -0.25;
     hoeHand.visible = act === 'plow' || act === 'hammer'; hoeBack.visible = ownHoe && !hoeHand.visible;
     weigh(dt);
-    if (act !== 'ride') bend += (lean[0] + lean[2] * 0.9) * (duel ? 0.6 : 1), squat += lean[2];
+    if (act !== 'ride') bend += (lean[0] + lean[2] * 0.9) * (duel ? 0.6 : 1), squat = act === 'roll' ? squat : squat + lean[2];
     if (act === 'ride') { armL = armR = -1.12 + Math.sin(t * 38) * 0.008; zL = 0.2; zR = -0.2; bend = 0.04; } // 트랙터 운전대를 잡고 앉는다
-    const high = legs.step(root, dt, moving > 0, squat * 0.55, act === 'roll' || act === 'die' || act === 'ride', act === 'roll' ? squat * 1.4 : 0, hop);
+    flying = ease(flying, +air, 11);
+    zL += 0.55 * flying + lean[2] * 1.3; zR -= 0.55 * flying + lean[2] * 1.3; bend += 0.1 * flying; // 공중에서는 팔을 벌려 균형을 잡는다
+    const high = legs.step(root, dt, moving > 0, squat * 0.55, act === 'roll' || act === 'die' || act === 'ride', act === 'roll' ? squat * 1.4 : 0, hop, air ? smooth(root.position.y, 0.02, 0.45) : -1);
     if (act === 'ride') legs.sit();
     arms[0].rotation.set(armL, 0, zL); arms[1].rotation.set(armR, 0, zR);
     body.position.set(0, high, 0);
     body.rotation.set(0, 0, 0);
-    if (spin) { const c = 0.5; body.rotation.x = spin; body.position.y += c * (1 - Math.cos(spin)); body.position.z -= c * Math.sin(spin); }
     if (fall) { body.rotation.x = fall; body.position.y += 0.14 * -fall / (Math.PI / 2); }
     torso.rotation.set(bend, s * 0.10 * walk + twist, Math.cos(sway) * 0.035 * walk + lean[1] * (duel ? 0.6 : 1));
     torso.scale.y = (tall ? TALL.torso : 1) * (1 + breath * 0.008);
+    torso.scale.y *= 1 - 0.18 * curl; head.position.y = 0.545 * (1 - 0.3 * curl);
+    if (spin) {
+      // 엉덩이, 머리, 등짐, 발 가운데 가장 낮은 것이 땅에 닿게 몸을 든다(머리가 땅에 박히지 않는다)
+      const [c, s] = [Math.cos(spin), Math.sin(spin)], [cb, sb] = [Math.cos(torso.rotation.x), Math.sin(torso.rotation.x)], hip = high + torso.position.y, far = head.position.y * torso.scale.y + (tall ? 0.2 : 0.3);
+      const low = Math.max(0, ...[[hip, 0, 0.22], [hip + cb * far, sb * far, tall ? 0.2 : 0.3], [hip + cb * 0.3 + sb * 0.2, sb * 0.3 - cb * 0.2, 0.17]].map(([y, z, wide]) => wide - y * c + z * s));
+      body.rotation.x = spin; body.position.y += low; body.position.z -= hip * s + sb * far * 0.5 * c;
+    }
     head.rotation.set(nod - bend * 0.55 - (duel?.pitch ?? 0) * 0.5, -twist * +tall + Math.sin(t * 0.43) * +!duel * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - s * 0.08 * walk, Math.sin(t * 0.6) * 0.02);
     if (duel) wield(dt, duel, act === 'die' ? at : 0, Math.sin(sway * 2) * 0.05 * walk);
     blink = blink < -0.13 ? 2 + Math.random() * 3 : blink - dt;
