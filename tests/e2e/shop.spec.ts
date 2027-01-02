@@ -4,7 +4,7 @@ test('상점: 판매→돈 증가→씨앗·낚싯대 구매가 한 흐름으로
   test.setTimeout(120_000); // 느린 검사 서버에서도 끝나게
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await page.goto('/?q=min');
   await page.evaluate(() => {
     const d = JSON.parse(localStorage.getItem('island-farm')!);
     Object.assign(d.farm, { money: 0, inventory: { wheat: 3, goldfish: 2 } });

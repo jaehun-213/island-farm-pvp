@@ -140,6 +140,7 @@ test.describe('핸드폰', () => {
     await page.mouse.move(cx - pad.width / 2, cy - pad.height / 2);
     await expect(page.locator('#status')).toContainText('E: 상점');
     await page.mouse.up();
+    await page.waitForTimeout(500); // 0.1초에 걸쳐 느려지며 선다
     const stopped = await z();
     await page.waitForTimeout(300);
     expect(await z()).toBe(stopped); // 손을 떼면 멈춘다

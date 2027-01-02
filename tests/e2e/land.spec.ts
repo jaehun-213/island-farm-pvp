@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('땅 확장: 상점에서 500원에 사면 8칸이 늘고 새 칸에 심을 수 있다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await page.goto('/?q=min');
   await page.evaluate(() => {
     const d = JSON.parse(localStorage.getItem('island-farm')!);
     Object.assign(d.farm, { money: 500, seeds: { wheat: 1 }, story: { seen: [], deeds: ['harvest'] } });

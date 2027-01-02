@@ -74,7 +74,8 @@ await go(-1.9, -1.2); await use(); await frames(8); await note('shop');
 const names = await p.locator('#shop').getByRole('button').evaluateAll((l) => l.map((x) => x.textContent.trim().slice(0, 30))); console.log('상점 단추', names.join(' | '));
 await p.evaluate(() => [...document.querySelectorAll('#shop button')].find((x) => x.textContent.trim() === '500')?.click());
 await at('땅 넓히기'); await frames(70); await shot('grow'); await until(() => window.game.farm.tiles.length > 9); await frames(60); await p.keyboard.press('Escape'); await frames(5); await note('grown');
-await at('낚시'); await p.evaluate(async () => { const g = window.game; Object.assign(g.fight.me, { x: 0, z: 3.2 }); g.player.position.set(0, 0, 3.2); }); await use('f'); await frames(30);
+await at('낚시'); await p.evaluate(async () => { const g = window.game; Object.assign(g.fight.me, { x: 0, z: 3.2 }); g.player.position.set(0, 0, 3.2); }); // 일지가 늦게 펼쳐지면 F가 먹지 않으므로 다시 누른다
+for (let k = 0; k < 4 && !(await p.evaluate(() => window.game.fishing())); k++) { await use('f'); await frames(30); }
 await until(() => window.game.fishing()); await p.evaluate(() => { const f = window.game.fishing(); if (f.id === 'shard') f.id = 'minnow'; if ('wait' in f) f.wait = Math.min(f.wait, 2.6); }); await until(() => 'pos' in (window.game.fishing() ?? {})); await shot('bite');
 await p.evaluate(() => { const f = window.game.fishing(); f.pos = f.zone + 0.1; }); await p.keyboard.press('f'); await frames(25); await note('fish'); await frames(60);
 await at('배(로비로)'); const d = await p.evaluate(() => window.game.docks()[0]); await go(d.x, d.z); await use(); await frames(70); await shot('sail');
