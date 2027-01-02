@@ -166,7 +166,12 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     drawn = true;
     scene.updateMatrixWorld(); // 물에 비친 그림과 화면이 함께 쓴다. 그릴 때마다 다시 하지 않는다
     water.drawMirror(renderer, scene, camera, rest);
-    if (!finish) return renderer.render(scene, camera);
+    if (!finish) { // 마무리가 없으면 하늘과 물이 비워 둔 투명도 칸을 채운다. 안 채우면 그 자리에 뒤의 쪽 바탕이 비친다
+      renderer.render(scene, camera);
+      const gl = renderer.getContext();
+      gl.colorMask(false, false, false, true); renderer.clear(true, false, false); gl.colorMask(true, true, true, true);
+      return;
+    }
     at.copy(camera.position).addScaledVector(sunDir, 500).project(camera);
     const seen = at.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(at.x), Math.abs(at.y)) - 0.9) * 2) : 0;
     finish.draw(scene, camera, at, seen * now.rays * shared.uUp.value);

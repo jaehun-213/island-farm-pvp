@@ -21,8 +21,10 @@ const face = { girl: false, hair: 0, tint: 0, skin: 1, eye: 0, scarf: 0 };
 kept.set('island-farm', JSON.stringify({ version: 1, farm: { money: 500, rod: 0, land: 3, seeds: {}, inventory: {}, tiles, fields: {}, bank: 0, items: [], equip: {}, heroes: [{ name: '탐험가', face, equip: {}, skin: null }], hero: 0, settled: true } }));
 for (const k of ['island-title', 'island-story']) kept.set(k, 'off');
 kept.set('island-options', JSON.stringify({ duelFirst: false, music: 0, effects: 0, buzz: false }));
+kept.set('island-quality', query.get('q') ?? 'high');
 Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void (k.startsWith('island-farm') || kept.set(k, v)), removeItem: (k: string) => void kept.delete(k) } });
 if (query.has('still')) { let r = 7; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647); }
+Object.assign(Element.prototype, { requestFullscreen: undefined, webkitRequestFullscreen: undefined }); // 바깥 페이지의 단추가 가려지지 않게
 
 // 흰빛: 해와 하늘이 흰색에 가깝고, 번짐·빛줄기·색 다듬기·윤곽빛·등불이 없다. 모양과 재질만 보인다
 Object.assign(day.looks.day, {
