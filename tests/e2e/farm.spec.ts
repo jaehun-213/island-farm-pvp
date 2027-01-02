@@ -33,7 +33,7 @@ test('처음 시작하면 다 자란 밀이 있고, 목표와 팻말이 거두�
 test('닫아 둔 시간만큼 자라 있고, 수확→새싹→갈아엎기→씨앗으로 당근 심기가 저장된다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await page.goto('/?q=min');
   // 3분 전에 심은 밀 9칸이 저장된 상태로 다시 연다
   await page.evaluate(() => {
     const d = JSON.parse(localStorage.getItem('island-farm')!);
