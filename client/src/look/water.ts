@@ -31,13 +31,12 @@ float breaker(float d, vec2 p, float t){
   return c * set * 0.62 * smoothstep(1.2, 5.0, d) * (1.0 - smoothstep(9.0, 24.0, d));
 }
 float shore(sampler2D m, vec2 p, float size){
-  vec2 uv = p / size + 0.5;
-  float d = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? 60.0 : texture2D(m, uv).g;
-  return max(d, length(p) - size * 0.5);
+  vec2 q = clamp(p, -0.5 * size, 0.5 * size); // 그림 밖은 가장자리 값에 더 나간 거리를 더한다. 뚝 끊기면 바다에 접힌 줄이 생긴다
+  return max(texture2D(m, q / size + 0.5).g + length(p - q), length(p) - size * 0.5);
 }`;
-// 위 셰이더가 그리는 물의 높이를 그대로 계산한다. edge: 해안까지 거리
-const rise = (x: number, z: number, t: number, edge: number, size: number) => {
-  const d = Math.max(Math.max(Math.abs(x), Math.abs(z)) > size / 2 ? 60 : edge, Math.hypot(x, z) - size / 2), step = THREE.MathUtils.smoothstep;
+// 위 셰이더가 그리는 물의 높이를 그대로 계산한다. edge: 해안까지 거리를 알려 주는 함수
+const rise = (x: number, z: number, t: number, edge: (x: number, z: number) => number, size: number) => {
+  const [a, b] = [x, z].map((v) => THREE.MathUtils.clamp(v, -size / 2, size / 2)), d = Math.max(edge(a, b) + Math.hypot(x - a, z - b), Math.hypot(x, z) - size / 2), step = THREE.MathUtils.smoothstep;
   let y = 0;
   for (const [a, b, long, high] of WAVES) {
     const k = (Math.PI * 2) / long;
@@ -87,10 +86,8 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
       vec2 ripple(vec2 p, float s, vec2 v){ return texture2D(uPattern, p * s + v * uTime).rg * 2.0 - 1.0; }
       void main(){
         vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam / dist;
-        vec2 uv = vP / uLandSize + 0.5;
-        vec2 land = vec2(-6.0, 60.0);
-        if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) land = texture2D(uLand, uv).rg;
-        float depth = max(vW.y - land.x, 0.0);
+        vec2 inside = clamp(vP, -0.5 * uLandSize, 0.5 * uLandSize);
+        float depth = max(vW.y - texture2D(uLand, inside / uLandSize + 0.5).r + length(vP - inside), 0.0);
         vec3 sw = swell(vP, uTime, vAmp);
         float d0 = shore(uLand, vP, uLandSize), b0 = 0.0;
         if (d0 < 25.0) {
@@ -105,14 +102,17 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         g *= uRipples * mix(0.42, 0.72, vAmp) * smoothstep(0.0, 0.5, depth + 0.12);
         float farK = exp(-dist * 0.004);
         vec3 N = normalize(vec3(-sw.y - g.x * mix(0.55, 1.0, farK), 1.0, -sw.z - g.y * mix(0.55, 1.0, farK)));
-        float nv = clamp(dot(N, V), 0.02, 1.0);
-        float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
-        F *= mix(0.72, 1.0, farK);
-        vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.015; R = normalize(R);
-        vec4 cl = cloudAt(skyUv(R) + vec2(uSpin, 0.0), mix(5.0, 2.8, farK));
+        // 비스듬히 볼 때 등 돌린 물결은 앞 물결에 가려 보이지 않는다. 뚝 자르면 조각난 얼룩이 생겨, 보이는 쪽으로 부드럽게 돌려세운다
+        float nv = dot(N, V), seen = 0.5 * (nv + sqrt(nv * nv + 0.012));
+        N = normalize(N + V * (seen - nv)); nv = min(seen, 1.0);
+        // 한 화소에 든 수많은 잔물결의 평균 반사(거친 수면의 프레넬). 거울 같은 식을 그대로 쓰면 반사가 흑백으로 갈린다
+        float F = 0.02 + 0.98 * pow(1.0 - nv, 3.6) / 1.9;
+        vec3 R = reflect(-V, N); R.y = 0.5 * (R.y + sqrt(R.y * R.y + 0.006)); R = normalize(R);
+        vec4 cl = cloudAt(skyUv(R) + vec2(uSpin, 0.0), mix(9.0, 6.8, farK)); // 잔물결이 여러 방향의 하늘을 섞어 비추므로 흐린 구름 그림을 읽는다. 또렷하면 조각난 얼룩이 된다
         vec3 refl = min((skyBase(R, uSun) * (1.0 - cl.a) + cl.rgb) * 0.80, uCap);
         if (uMirrorOn > 0.5) {
-          vec4 mir = texture2D(uMirror, clamp(vM.xy / vM.w + N.xz * vec2(0.10, 0.16), 0.002, 0.998));
+          vec2 ahead = normalize(-V.xz); // 물결이 기운 쪽을 화면의 가로·세로로 옮긴다
+          vec4 mir = texture2D(uMirror, clamp(vM.xy / vM.w + vec2(dot(N.xz, vec2(-ahead.y, ahead.x)) * 0.10, -dot(N.xz, ahead) * 0.16), 0.002, 0.998));
           refl = mix(refl, mir.rgb / max(mir.a, 0.001), clamp(mir.a, 0.0, 1.0));
         }
         // 물속 색: 얕으면 옥빛, 깊으면 남색
@@ -155,9 +155,10 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
           vec2 dir = uWake.zw / go, off = vP - uWake.xy;
           float back2 = 0.9 - dot(off, dir), side = abs(off.x * dir.y - off.y * dir.x);
           float fade = smoothstep(0.0, 0.5, back2) * (1.0 - smoothstep(0.0, 1.5 + 6.5 * go, back2)) * smoothstep(0.02, 0.35, go);
-          float arm = 1.0 - smoothstep(0.0, 0.14 + back2 * 0.06, abs(side - 0.42 - back2 * 0.28));
-          float churn = 1.0 - smoothstep(0.12, 0.5, side);
-          foam = max(foam, fade * smoothstep(0.25, 0.8, max(arm, churn * 0.8) * (0.45 + lace)));
+          float out2 = 0.34 + back2 * 0.26, sway = (soft - 0.5) * (0.25 + back2 * 0.3) + (lace - 0.5) * 0.22; // 물살은 곧은 줄이 아니라 흐트러지며 벌어진다
+          float arm = 1.0 - smoothstep(0.0, 0.12 + back2 * 0.10, abs(side - out2 + sway));
+          float churn = 1.0 - smoothstep(0.10, 0.45 + back2 * 0.12, side + sway * 0.6), within = 1.0 - smoothstep(out2 * 0.6, out2, side);
+          foam = max(foam, fade * smoothstep(0.25, 0.9, max(max(arm, churn * 0.85), within * 0.55) * (0.35 + lace * 1.15)));
         }
         foam *= step(0.0005, depth);
         vec3 col = mix(body, refl, F) + spec * (1.0 - foam);
@@ -187,7 +188,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
   let mirror: THREE.WebGLRenderTarget | null = null;
   const cam = new THREE.PerspectiveCamera();
   cam.layers.set(1);
-  const look3 = new THREE.Vector3(), clear = new THREE.Color();
+  const look3 = new THREE.Vector3(), clear = new THREE.Color(), plane = new THREE.Plane(), up = new THREE.Vector3(0, 1, 0), clip = new THREE.Vector4();
   const setMirror = (w: number, h: number) => {
     mirror?.dispose();
     mirror = w > 1 ? new THREE.WebGLRenderTarget(Math.round(w), Math.round(h), { type: THREE.HalfFloatType }) : null;
@@ -205,6 +206,12 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
     cam.up.set(0, 1, 0);
     cam.lookAt(cam.position.x + look3.x, cam.position.y - look3.y, cam.position.z + look3.z);
     cam.updateMatrixWorld();
+    // 물 위에 있는 것만 비친다. 가까운 면을 수면에 맞춰 기울여, 말뚝의 물속 부분이 먼바다에 얼룩으로 뜨지 않게 한다
+    plane.set(up, 0.06 - level).applyMatrix4(cam.matrixWorldInverse);
+    const e = cam.projectionMatrix.elements, c = clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+    c.multiplyScalar(2 / (c.x * (Math.sign(c.x) + e[8]) / e[0] + c.y * (Math.sign(c.y) + e[9]) / e[5] - c.z + c.w * (1 + e[10]) / e[14]));
+    [e[2], e[6], e[10], e[14]] = [c.x, c.y, c.z + 1, c.w];
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     uniforms.uMirrorMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     const shadows = renderer.shadowMap.autoUpdate;
     renderer.getClearColor(clear);
@@ -218,5 +225,5 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
     renderer.setClearColor(clear, alpha);
     renderer.shadowMap.autoUpdate = shadows;
   };
-  return { mesh, tone, setMirror, drawMirror, rise: (x: number, z: number, t: number, edge: number) => level + rise(x, z, t, edge, uniforms.uLandSize.value), setLand: (t: THREE.Texture, size: number) => { uniforms.uLand.value = t; uniforms.uLandSize.value = size; } };
+  return { mesh, tone, setMirror, drawMirror, rise: (x: number, z: number, t: number, edge: (x: number, z: number) => number) => level + rise(x, z, t, edge, uniforms.uLandSize.value), setLand: (t: THREE.Texture, size: number) => { uniforms.uLand.value = t; uniforms.uLandSize.value = size; } };
 };

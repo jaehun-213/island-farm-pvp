@@ -479,7 +479,7 @@ type Leg = 'walkOut' | 'sailOut' | 'sailIn' | 'walkIn';
 let voyage: { to: PlaceId; from: PlaceId; leg: Leg; t: number; len: number; dock: Dock; boat?: THREE.Object3D; at: THREE.Vector3; q: THREE.Quaternion; fast?: true } | null = null;
 const boatOf = (d: Dock) => boats[docks.indexOf(d)] ?? boats[0];
 // 물결에 뜬 높이. 배는 뱃머리·가운데·뱃고물의 물 높이를 따라 오르내리고 기운다
-const sea = (x: number, z: number) => water.rise(x, z, shared.uTime.value, shape.edge(x, z));
+const sea = (x: number, z: number) => water.rise(x, z, shared.uTime.value, shape.edge);
 const afloat = (boat: THREE.Object3D, x: number, z: number, q: THREE.Quaternion) => {
   const L = S.float, [ax, az] = [1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.z - q.w * q.y)], [bow, mid, stern] = [1, 0, -1].map((k) => sea(x + ax * L.half * k, z + az * L.half * k));
   boat.position.set(x, Math.max(mid, (bow + stern) / 2) - L.deep, z);

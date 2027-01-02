@@ -209,7 +209,7 @@ export const buildingModel = (id: Building, label: string) => {
     const tri = new THREE.Shape([new THREE.Vector2(-(W + 1.0) / 2, 0), new THREE.Vector2((W + 1.0) / 2, 0), new THREE.Vector2(0, 1.05)]);
     const roof = new THREE.ExtrudeGeometry(tri, { depth: D + 2.1, bevelEnabled: false }).translate(0, 0, -(D + 2.1) / 2);
     bits.push({ g: roof, c: (_x, _y, z) => C(z > (D + 2.1) / 2 - 0.02 ? '#e9dfca' : '#3f8f8a'), p: [0, 3.61, 0.4] });
-    bits.push({ g: new THREE.CylinderGeometry(0.42, 0.42, 0.08, seg(28)).rotateX(Math.PI / 2), c: '#f2c14e', of: 'gloss', p: [0, 3.95, D / 2 + 1.38] }, { g: new THREE.CylinderGeometry(0.3, 0.3, 0.1, seg(28)).rotateX(Math.PI / 2), c: '#d9a536', of: 'gloss', p: [0, 3.95, D / 2 + 1.4] });
+    bits.push({ g: new THREE.CylinderGeometry(0.42, 0.42, 0.08, seg(28)).rotateX(Math.PI / 2), c: '#f2c14e', of: 'gloss', p: [0, 3.95, D / 2 + 1.47] }, { g: new THREE.CylinderGeometry(0.3, 0.3, 0.1, seg(28)).rotateX(Math.PI / 2), c: '#d9a536', of: 'gloss', p: [0, 3.95, D / 2 + 1.49] });
     for (const x of [-2.8, 2.8]) bits.push({ g: new THREE.LatheGeometry([[0, 0], [0.28, 0], [0.34, 0.25], [0.3, 0.55], [0.36, 0.6], [0, 0.6]].map(([a, b]) => new THREE.Vector2(a, b)), seg(16)), c: '#b4553e', of: 'gloss', p: [x, 0, D / 2 + 1.1] });
     addSign(label, 1.5, 0.45, 0, 2.95, D / 2 + 0.2, '#3a2a1e', '#f2c14e');
   } else {
