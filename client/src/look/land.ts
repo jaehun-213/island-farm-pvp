@@ -495,7 +495,8 @@ const makePalm = (seed: number, H: number, lean: number) => {
         const dir = side.clone().multiplyScalar(sgn).addScaledVector(fwd, 0.65 + 1.6 * t ** 3).normalize(), hang = Math.min(1, L / 0.5); // 끝의 짧은 잎은 앞을 보고 덜 처진다. 똑같이 처지면 잎 끝이 세로로 잘려 보인다
         const mid = c0.clone().addScaledVector(dir, L * 0.5).add(new THREE.Vector3(0, (-0.03 - 0.03 * r()) * hang, 0));
         const tip = c0.clone().addScaledVector(dir, L).add(new THREE.Vector3(0, (-0.20 - 0.12 * r()) * hang, 0));
-        const w = fwd.clone().multiplyScalar(LITE ? 0.055 : 0.034);
+        // 잎 조각을 줄기에서 45도쯤 비틀어 단다. 납작하게 달면 줄기 쪽에서 볼 때 실처럼 가늘어져 점으로 끊긴다
+        const w = LITE ? fwd.clone().multiplyScalar(0.055) : new THREE.Vector3().crossVectors(dir, fwd).normalize().multiplyScalar(sgn * -0.028).addScaledVector(fwd, 0.026);
         const [a, b, m1, m2] = [c0.clone().sub(w), c0.clone().add(w), mid.clone().sub(w), mid.clone().add(w)];
         for (const [v, k] of [[a, 0], [b, 0], [m1, 0.5], [b, 0], [m2, 0.5], [m1, 0.5], [m1, 0.5], [m2, 0.5], [tip, 1]] as [THREE.Vector3, number][]) {
           pos.push(v.x, v.y, v.z);
