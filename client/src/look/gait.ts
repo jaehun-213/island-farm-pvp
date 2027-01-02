@@ -6,6 +6,7 @@ import type { Bit } from './common';
 const TWIST = 1; // 디딘 발은 몸이 돌아도 디딘 쪽을 본다. 이보다 더 꼬이면 떼어 새로 딛는다
 const KNEE = 0.215, ANKLE = 0.415, SOLE = 0.5, TOE = 0.11, HEEL = -0.08; // 다리 길이 0.5m 기준
 const FAR = 0.62, SINK = [0.16, 0.24]; // 디딘 발이 이만큼(다리 길이의 배) 멀어지면 떼고, 몸은 이만큼까지만 낮아진다(앞으로 갈 때, 뒷걸음)
+const LEASH = 0.86, LAND = 0.07; // 디딘 발은 어떤 일이 있어도 이보다(다리 길이의 배) 멀어지지 않는다. 다른 발이 늦었을 때 든 발을 마저 딛는 시간(초)
 const { lerp, clamp, smoothstep, smootherstep } = THREE.MathUtils;
 type Foot = { x: number; z: number; a: number; h: number; tip: number; down: boolean; from: number; fx: number; fz: number; fh: number; ft: number; step: number };
 
@@ -87,13 +88,16 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
       }
       going = true;
       phase += (dist / cycle) * Math.PI * 2;
-      const most = (speed * lerp(3.2, 2.2, run) + 0.5) * dt, at = (i: number) => (((phase / (Math.PI * 2) + i / 2) % 1) + 1) % 1;
+      let most = (speed * lerp(3.2, 2.2, run) + 0.5) * dt; const at = (i: number) => (((phase / (Math.PI * 2) + i / 2) % 1) + 1) % 1;
       // 갑자기 꺾거나 뒤집으면 디딘 발이 다리보다 멀어지거나 꼬인다. 그 발을 바로 떼어 새 방향으로 내딛는다(그대로 두면 몸이 그 발에 끌려 주저앉는다)
-      const late = feet.findIndex((f, i) => {
+      let late = feet.findIndex((f, i) => {
         const [x, z] = local(f), [rx, rz] = rest(i), [ox, oz] = [x - rx, z - rz];
         return f.down && at(i) < duty && (Math.abs(off(f)) > TWIST || (Math.hypot(ox, oz) > L * FAR && ox * (dx * c - dz * s) + oz * (dx * s + dz * c) < 0));
       });
-      if (late >= 0) {
+      if (late >= 0 && duty >= 0.5 && !feet[1 - late].down) {
+        // 천천히 걸을 때는 늘 한 발이 땅에 있다. 다른 발이 아직 들려 있으면 그 발부터 서둘러 딛는다. 여기서 늦은 발을 바로 떼면 든 발이 허공에서 디딘 것이 되고, 두 발이 서로 떼라고 미루며 영영 뒤에 남는다
+        phase += Math.min(((1 - duty) * dt) / LAND, 1 - at(1 - late) + 1e-6) * Math.PI * 2; most *= 2; late = -1;
+      } else if (late >= 0) {
         phase += (duty - at(late)) * Math.PI * 2 + 1e-6;
         feet.forEach((f, i) => { if (!f.down) [f.fx, f.fz] = local(f), Object.assign(f, { from: at(i), fh: f.h, ft: f.tip }); });
       }
@@ -112,6 +116,11 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
         world(f, glide(f.fx, rx + hx, (vx / hat) * m), glide(f.fz, rz + hz, (vz / hat) * m), most);
         f.h = Math.max(f.fh * (1 - w), L * lerp(0.1, 0.34, run) * Math.sin(Math.PI * w ** 0.8)); // 더하면 잇따라 꺾을 때 발이 끝없이 올라간다
         f.tip = lerp(f.ft, -0.22 * (1 - run), smoothstep(w, 0.15, 0.9)) + 0.35 * run * Math.sin(Math.PI * w) ** 2;
+      });
+      // 마지막 안전장치: 어떤 까닭으로든 발이 다리보다 멀리 남으면 몸을 따라온다
+      feet.forEach((f, i) => {
+        const [x, z] = local(f), [rx, rz] = rest(i), far = Math.hypot(x - rx, z - rz), k = (L * LEASH) / far;
+        if (k < 1) world(f, rx + (x - rx) * k, rz + (z - rz) * k);
       });
     } else {
       // 멈추면 한 발씩 제자리로 옮겨 디딘다. 서서 몸을 돌릴 때도 같다

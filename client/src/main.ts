@@ -2211,6 +2211,31 @@ const dragEnd = (e: PointerEvent) => {
 canvas.addEventListener('pointerup', dragEnd);
 canvas.addEventListener('pointercancel', dragEnd);
 addEventListener('contextmenu', (e) => e.preventDefault());
+// 아이폰은 touch-action: none을 무시하고, 빠르게 이어 누르면 페이지를 통째로 1.6배 키운다(WebKit 버그 218015). 이어 누른 손가락을 뗄 때를 게임이 받아 막고,
+// 그러면 단추가 눌리지 않으므로 누르기는 직접 이어 준다. 두 손가락으로 벌려 키우는 것도 막는다
+if ('ongesturestart' in window) {
+  for (const e of ['gesturestart', 'gesturechange']) addEventListener(e, (g) => g.preventDefault(), { passive: false });
+  // 조이스틱·단추·빈 화면은 포인터로만 듣는다. 대는 순간부터 막아 확대도, 이어 누르다 길게 누르면 뜨는 돋보기도 시작되지 않게 한다
+  for (const el of [canvas, document.getElementById('touch')!]) el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  const down = new Map<number, Touch>();
+  let last = -Infinity;
+  addEventListener('touchstart', (e) => { for (const t of e.changedTouches) down.set(t.identifier, t); }, { passive: true, capture: true });
+  addEventListener('touchend', (e) => {
+    const quick = e.timeStamp - last < cfg.touch.again * 1000, t = e.changedTouches[0], from = down.get(t.identifier), el = e.target as HTMLElement;
+    for (const x of e.changedTouches) down.delete(x.identifier);
+    last = e.timeStamp;
+    if (!quick || !e.cancelable || el instanceof HTMLInputElement) return; // 이름 칸과 막대는 그대로 둔다
+    e.preventDefault();
+    if (from && Math.hypot(t.clientX - from.clientX, t.clientY - from.clientY) < cfg.touch.slip) el.click();
+  }, { passive: false });
+}
+// 그래도 어떤 까닭으로든 페이지가 커지면 바로 원래 크기로 되돌린다
+const lens = document.querySelector<HTMLMetaElement>('meta[name=viewport]')!, plain = lens.content;
+visualViewport?.addEventListener('resize', () => {
+  if (visualViewport!.scale < 1.01) return;
+  lens.content = `${plain}, minimum-scale=1`;
+  setTimeout(() => (lens.content = plain), 300);
+});
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (isArena(place)) return void (Math.abs(e.deltaY) > 3 && (mySlot = +(e.deltaY > 0))); // 결투장에서는 무기를 바꾼다

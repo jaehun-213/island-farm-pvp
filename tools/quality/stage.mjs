@@ -16,7 +16,7 @@ export const open = async (b, { q = 'high', search = 'time=sunset', farm = {}, o
   p.errors = said;
   p.on('pageerror', (e) => said.add(e.message));
   p.on('console', (m) => m.type() === 'error' && said.add(m.text().slice(0, 400)));
-  await p.addInitScript(([farm, options]) => {
+  await p.addInitScript(([farm, options, dt]) => {
     let r = 7;
     window.WebSocket = class { addEventListener() {} send() {} close() {} }; // 개발 서버에서 찍는 동안 소스를 고쳐도 다시 열리지 않게
     Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
@@ -26,9 +26,9 @@ export const open = async (b, { q = 'high', search = 'time=sunset', farm = {}, o
     // 가짜 시계: 한 장면에 __dt(1000분의 1초)씩만 흐르고, __to에서 멈춘다
     const raf = requestAnimationFrame.bind(window);
     let n = 0;
-    Object.assign(window, { __dt: 1e-4, __to: Infinity, __n: () => n, __set: (v) => { n = v; } });
+    Object.assign(window, { __dt: dt, __to: Infinity, __n: () => n, __set: (v) => { n = v; } });
     window.requestAnimationFrame = (f) => raf(function go() { if (n >= window.__to) return raf(go); f((n += window.__dt)); });
-  }, [farmOf(Date.now(), farm), options]);
+  }, [farmOf(Date.now(), farm), options, touch ? 20 : 1e-4]); // 핸드폰은 너무 촘촘한 장면을 건너뛰므로 시계가 가야 열린다
   await p.goto(`http://127.0.0.1:${PORT}/?q=${q}&${search}`);
   await p.waitForFunction(() => window.game?.ready(), null, { timeout: 110000, polling: 200 });
   await p.evaluate(async () => {
