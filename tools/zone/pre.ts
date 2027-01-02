@@ -22,7 +22,7 @@ kept.set('island-farm', JSON.stringify({ version: 1, farm: { money: 500, rod: 0,
 for (const k of ['island-title', 'island-story']) kept.set(k, 'off');
 kept.set('island-options', JSON.stringify({ duelFirst: false, music: 0, effects: 0, buzz: false }));
 kept.set('island-quality', query.get('q') ?? 'high');
-Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void (k.startsWith('island-farm') || kept.set(k, v)), removeItem: (k: string) => void kept.delete(k) } });
+Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 if (query.has('still')) { let r = 7; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647); }
 Object.assign(Element.prototype, { requestFullscreen: undefined, webkitRequestFullscreen: undefined }); // 바깥 페이지의 단추가 가려지지 않게
 
