@@ -41,7 +41,10 @@
   "light": {
     "shadowExtent": 10,
     "shadowAhead": 7,
-    "shadowSoft": 2.5
+    "shadowSoft": 2.5,
+    "farLess": 6,
+    "farTall": 9,
+    "farTurn": 0.0026
   },
   "touch": {
     "pinch": 0.45,

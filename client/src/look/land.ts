@@ -300,6 +300,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     yield;
     next.traverse((o) => { if (o instanceof THREE.Mesh && !within(o, next, new Set(moving))) o.updateMatrix(), (o.matrixAutoUpdate = false); }); // 움직이지 않는 것은 자리를 매 장면 다시 계산하지 않는다
     const split = pack(next, made.blockers ?? [], new Set(moving));
+    next.traverse((o) => { if (o.castShadow && !(o instanceof THREE.InstancedMesh) && !within(o, next, new Set(moving))) o.layers.enable(2); }); // 먼 그림자 지도에 담을 것(main.ts의 farShadow)
     yield;
     group.traverse((o) => { // 떠나온 섬의 모양과 글씨 그림을 그래픽 메모리에서 내린다(다시 쓰면 저절로 다시 올라간다)
       if (!(o instanceof THREE.Mesh || o instanceof THREE.LineSegments) || o instanceof THREE.InstancedMesh) return; // LineSegments: 폭풍섬의 비

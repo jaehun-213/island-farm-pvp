@@ -43,6 +43,7 @@
       "sky": 4096,
       "cloudSteps": 80,
       "shadow": 2048,
+      "farShadow": 2048,
       "detail": 1,
       "mirror": 0.6
     },
@@ -55,6 +56,7 @@
       "sky": 2048,
       "cloudSteps": 40,
       "shadow": 1024,
+      "farShadow": 1024,
       "detail": 0.8,
       "mirror": 0.4
     },
@@ -67,6 +69,7 @@
       "sky": 1024,
       "cloudSteps": 14,
       "shadow": 512,
+      "farShadow": 0,
       "detail": 0.5,
       "mirror": 0
     },
@@ -79,6 +82,7 @@
       "sky": 512,
       "cloudSteps": 8,
       "shadow": 0,
+      "farShadow": 0,
       "detail": 0.22,
       "mirror": 0
     }

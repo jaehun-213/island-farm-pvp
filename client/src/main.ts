@@ -121,6 +121,23 @@ scene.add(sun, sun.target, camera); // 카메라에는 1인칭의 팔이 붙는�
 const fill = new THREE.DirectionalLight(); // 역광이라 어두운 앞면을 살려 주는 보조 조명
 fill.position.set(0.5, 0.7, 1);
 scene.add(fill);
+// 둘레 10m 밖의 그림자: 섬에 서 있는 것만(2번 층) 섬 전체 크기의 지도에 담는다. 섬에 닿거나 해가 눈에 띄게 움직였을 때만 새로 그려 거의 공짜다.
+// 보조 조명은 지도를 들고 있을 뿐이고, 셰이더(surface.ts)가 해의 그림자로 읽는다
+const afar = new THREE.DirectionalLight(), farShadow = fill.shadow, farFrame = farShadow.updateMatrices;
+farShadow.updateMatrices = () => farFrame.call(farShadow, afar);
+farShadow.autoUpdate = false;
+farShadow.bias = -0.0006;
+farShadow.camera.layers.set(2);
+const standing = (o: THREE.Object3D) => o.traverse((c) => c.castShadow && c.layers.enable(2));
+const fitFar = () => {
+  const c = farShadow.camera, R = landSize / 2 - cfg.light.farLess, tall = cfg.light.farTall, up = sunDir.y, flat = Math.hypot(sunDir.x, sunDir.z);
+  afar.position.copy(sunDir);
+  afar.updateMatrixWorld();
+  Object.assign(c, { left: -R, right: R, bottom: -R * up, top: R * up + tall * flat, near: -R * flat - tall * up, far: R * flat + 1 });
+  c.updateProjectionMatrix();
+  farShadow.normalBias = (4 * R) / farShadow.mapSize.x;
+  farShadow.needsUpdate = true;
+};
 const hemi = LITE ? new THREE.HemisphereLight(0xcfe4ff, 0x8a8060, look.hemi) : null;
 if (hemi) scene.add(hemi); // 가벼운 모드에는 하늘빛 주변광이 없어 대신한다
 for (const l of [sun, fill]) l.layers.enable(1);
@@ -269,6 +286,7 @@ const setLand = (made: ReturnType<typeof land.rebuild>) => {
   landSize = made.size;
   landTex = made.tex;
   water.setLand(landTex, landSize);
+  fitFar();
 };
 // 땅마다 풀의 양(개간이 끝나야 돋는다. 화산섬은 드문드문, 남극은 없음)
 const grassOf: Record<LandId, number> = { home: 1, desert: 0.16, volcano: 0.07, polar: 0, storm: 0.7 };
@@ -782,6 +800,7 @@ const nearDock = () => tileUnder() < 0 ? near(docks, places.range) : undefined; 
 // 자동화 기계: 트랙터와 자동 수확기 창고. 걷는 땅 바로 바깥에 서 있다
 const tractor = tractorModel(), barn = barnModel(), tower = towerModel(towerTop);
 scene.add(tractor.root, barn.root, tower.root);
+for (const o of [stall, barn.root, tower.root]) standing(o);
 let towerShow = 0; // 새 층이 올라오는 모습을 보여 주는 남은 초
 let riding = false, puffIn = 0;
 const park = (o: THREE.Object3D, [x, dx, z, dz]: number[]) => { // 걷는 땅 반쪽의 몇 배 + 몇 미터
@@ -1956,8 +1975,10 @@ const view = createView(renderer, scene, camera, (l) => {
   // 가장자리를 번지게 읽는 폭만큼 표면에서 띄워 읽는다. 모자라면 햇빛이 비스듬한 벽에 줄무늬가 생긴다
   sun.shadow.radius = cfg.light.shadowSoft * Math.sqrt(q.shadow / look.quality.high.shadow);
   sun.shadow.normalBias = ((sun.shadow.radius + 1) * 2 * cfg.light.shadowExtent) / sun.shadow.mapSize.x;
-  sun.shadow.map?.dispose();
-  sun.shadow.map = null;
+  fill.castShadow = q.farShadow > 0;
+  farShadow.mapSize.setScalar(q.farShadow || 1);
+  for (const s of [sun.shadow, farShadow]) s.map?.dispose(), (s.map = null);
+  fitFar();
   renderer.shadowMap.autoUpdate = true;
   land.setGrass(q.grass);
 }, water);
@@ -2712,6 +2733,7 @@ renderer.setAnimationLoop((t) => {
   for (const axis of [across.set(sunDir.z, 0, -sunDir.x).normalize(), along.crossVectors(sunDir, across)]) lit.addScaledVector(axis, Math.round(lit.dot(axis) / cell) * cell - lit.dot(axis));
   sun.target.position.copy(lit);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 22);
+  if (fill.castShadow && afar.position.angleTo(sunDir) > cfg.light.farTurn) fitFar();
 
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
   proudK += (+((proud -= dt) > 0 && !fishing) - proudK) * Math.min(1, cfg.camera.proud.speed * dt);

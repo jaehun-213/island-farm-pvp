@@ -37,10 +37,41 @@ C.lights_fragment_end += `
 #endif
 `;
 
-// 그림자를 그리는 둘레 끝에서 뚝 끊기지 않고 서서히 사라진다
-const faded = 'mix( 1.0, shadow, shadowIntensity )';
-if (!C.shadowmap_pars_fragment.includes(faded)) throw new Error('three.js의 그림자 계산이 바뀌었다');
-C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replaceAll(faded, 'mix( 1.0, shadow, shadowIntensity * ( 1.0 - smoothstep( 0.42, 0.5, max( abs( shadowCoord.x - 0.5 ), abs( shadowCoord.y - 0.5 ) ) ) ) )');
+// 그림자: 둘레 가까이는 첫 번째 지도(움직이는 것까지), 그 밖은 두 번째 지도(섬에 서 있는 것)로 읽고 끝에서 서서히 섞는다.
+// 두 번째 지도는 보조 조명이 들고만 있다(main.ts의 fill). 그 빛 자체에는 그림자가 없다.
+// 가장자리는 이웃 칸을 삼각형 무게로 섞어 흐린다(three.js의 점 흩뿌리기는 멈춘 화면에 점무늬가 남는다)
+const read = '#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )';
+const from = C.lights_fragment_begin.indexOf(read), to = C.lights_fragment_begin.indexOf('#endif', from);
+if (from < 0 || !C.shadowmap_pars_fragment.includes('sampler2DShadow directionalShadowMap')) throw new Error('three.js의 그림자 계산이 바뀌었다');
+C.lights_fragment_begin = `${C.lights_fragment_begin.slice(0, from)}#if defined( USE_SHADOWMAP ) && UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 0
+    if (directLight.visible && receiveShadow) directLight.color *= sunlit();
+    ${C.lights_fragment_begin.slice(to)}`;
+C.shadowmap_pars_fragment += `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  float tent(sampler2DShadow map, vec2 size, vec3 at, float wide) {
+    vec2 p = at.xy * size, o = floor(p + 0.5), f = p + 0.5 - o; o = (o - 0.5) / size;
+    #define LIT(x, y) textureLod(map, vec3(o + vec2(x, y) / size, at.z), 0.0)
+    if (wide < 2.0) {
+      vec2 a = 3.0 - 2.0 * f, b = 1.0 + 2.0 * f, u = (2.0 - f) / a - 1.0, v = f / b + 1.0;
+      return (a.x * a.y * LIT(u.x, u.y) + b.x * a.y * LIT(v.x, u.y) + a.x * b.y * LIT(u.x, v.y) + b.x * b.y * LIT(v.x, v.y)) / 16.0;
+    }
+    vec2 a = 4.0 - 3.0 * f, c = 1.0 + 3.0 * f, u = (3.0 - 2.0 * f) / a - 2.0, v = (3.0 + f) / 7.0, w = f / c + 2.0;
+    return (a.x * a.y * LIT(u.x, u.y) + 7.0 * a.y * LIT(v.x, u.y) + c.x * a.y * LIT(w.x, u.y)
+      + 7.0 * (a.x * LIT(u.x, v.y) + 7.0 * LIT(v.x, v.y) + c.x * LIT(w.x, v.y))
+      + a.x * c.y * LIT(u.x, w.y) + 7.0 * c.y * LIT(v.x, w.y) + c.x * c.y * LIT(w.x, w.y)) / 144.0;
+  }
+  float sunlit() {
+    vec3 a = vDirectionalShadowCoord[0].xyz;
+    float far = smoothstep(0.42, 0.495, max(abs(a.x - 0.5), abs(a.y - 0.5))), lit = 1.0;
+    if (far < 1.0) { a.z = min(a.z + directionalLightShadows[0].shadowBias, 1.0); lit = mix(tent(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, a, directionalLightShadows[0].shadowRadius), 1.0, far); }
+    #if NUM_DIR_LIGHT_SHADOWS > 1
+      if (far > 0.0) { vec3 b = vDirectionalShadowCoord[1].xyz; b.z = min(b.z + directionalLightShadows[1].shadowBias, 1.0);
+        if (max(abs(b.x - 0.5), abs(b.y - 0.5)) < 0.495) lit -= far * (1.0 - tent(directionalShadowMap[1], directionalLightShadows[1].shadowMapSize, b, 1.0)); }
+    #endif
+    return lit;
+  }
+#endif
+`;
 
 // 4. 나뭇결·흙·천의 잔무늬. 물건에 붙어 함께 움직이고, 화소보다 작아지면 사라져 자글거리지 않는다
 const grain = '\n#ifdef STANDARD\n  varying vec3 vGrain;\n#endif\n';
