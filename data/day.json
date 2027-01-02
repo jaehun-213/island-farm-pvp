@@ -9,7 +9,7 @@
   "rise": 0.03,
   "sky": { "step": 0.05, "turn": 9, "every": [0.06, 0.15], "ease": 3 },
   "arena": 0.5,
-  "lamp": { "from": 0.35, "power": 2.6, "reach": 7, "fade": 0.6, "look": 0.5 },
+  "lamp": { "from": 0.35, "power": 2.6, "fire": 2, "reach": 7, "fade": 0.6, "look": 0.5 },
   "looks": {
     "day": {
       "dir": [0.5, 0.78, 0.38], "sun": [1.0, 0.96, 0.86], "power": 4.4, "env": 0.8, "fill": 0.25, "fillColor": [1.0, 1.0, 1.0], "exposure": 1.0, "rays": 0,

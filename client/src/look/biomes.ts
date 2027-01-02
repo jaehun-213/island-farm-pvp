@@ -224,8 +224,8 @@ const rodModel = () => solid(once('rod', () => {
   bits.push({ g: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, tall, 0], [0.5, tall * 0.55, -0.35], [1.1, 0.35, -0.75], [2.4, 0.02, -1.5], [4.4, -0.6, -2.8]].map((v) => new THREE.Vector3(...v as [number, number, number]))), 20, 0.03, 6), c: '#c9743a' });
   return bits;
 }), main);
-export const siteModel = (id: LandId, step: 0 | 1 | 2): { model: THREE.Object3D; flame?: THREE.Object3D } =>
-  step < 2 ? { model: digModel(id, step as 0 | 1) } : id === 'desert' ? { model: wellModel() } : id === 'volcano' ? { model: channelModel() } : id === 'storm' ? { model: rodModel() } : brazierModel();
+export const siteModel = (id: LandId, step: 0 | 1 | 2): THREE.Object3D =>
+  step < 2 ? digModel(id, step as 0 | 1) : id === 'desert' ? wellModel() : id === 'volcano' ? channelModel() : id === 'storm' ? rodModel() : brazierModel().model;
 
 // 모래 언덕·눈 더미: 낮고 넓게 부푼 둔덕
 const moundModel = (color: string, seed: number) => solid(once(`mound${color}${seed}`, () => {

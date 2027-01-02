@@ -263,9 +263,9 @@ scene.add(stall);
 const land = createLand(scene, pattern, cfg.waterLevel, first.detail);
 let coords: [number, number][] = [], n = 0, limit = 0;
 let shape: Shape;
-let wetRocks: THREE.Vector3[] = [], blockers: THREE.Object3D[] = [], split: (fading: Set<THREE.Object3D>) => void = () => {};
+let wetRocks: { at: THREE.Vector3; was: number }[] = [], blockers: THREE.Object3D[] = [], split: (fading: Set<THREE.Object3D>) => void = () => {};
 const hides = new Set<THREE.Object3D>(), fading = new Set<THREE.Object3D>(); // 카메라를 가리는 것, 비쳐 보이는 중인 것
-let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [], flames: THREE.Object3D[] = [], tick: ((time: number) => boolean | void) | undefined;
+let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smoke: THREE.Vector3[] = [], tick: ((time: number) => boolean | void) | undefined;
 // 밭 섬 오른쪽 탐험선: 타면 땅 목록 창이 열리고, 고른 땅으로 떠난다
 let explorer: Dock = { to: 'home', x: 0, z: 0, ox: 1, oz: 0 };
 let doors: { id: string; x: number; z: number }[] = [];
@@ -281,7 +281,6 @@ const setLand = (made: ReturnType<typeof land.rebuild>) => {
   split(fading);
   boats = made.boats;
   smoke = made.smoke;
-  flames = made.flames;
   tick = made.tick;
   landSize = made.size;
   landTex = made.tex;
@@ -1624,10 +1623,9 @@ const siteStep = (now: number) => {
   siteKey = key;
   for (const c of [...site.children]) discard(c); // 땅을 오갈 때마다 화덕 불꽃이 그래픽 메모리에 쌓이지 않게
   if (step === '') return;
-  const { model, flame } = siteModel(here, step);
+  const model = siteModel(here, step);
   model.position.set(0, 0, 0);
   site.add(model);
-  if (flame) flames = [...flames, flame];
 };
 const pressSite = () => {
   if (field().readyAt !== null) return;
@@ -2120,7 +2118,7 @@ titleEl.onclick = () => {
   if (!isTouch && !noHero()) canvas.requestPointerLock()?.catch?.(() => {}); // 누른 김에 마우스로 둘러보게
 };
 const loadBar = document.getElementById('loadbar')!;
-let ready = 0, foot = 0, sprayIn = 1, smokeIn = 0;
+let ready = 0, foot = 0, sprayAt = 0, smokeIn = 0;
 // 시점 돌리기: PC는 화면을 한 번 누르면 마우스가 잠겨 움직이기만 해도 돈다(Esc로 풀림). 핸드폰은 빈 화면 끌기. 방향키(←→↑↓). 휠이나 두 손가락으로 거리 조절
 const turn = { yaw: 0, pitch: Math.atan2(cfg.camera.height - cfg.camera.lookHeight, cfg.camera.distance), zoom: 1 };
 const RAD = Math.PI / 180, recoil = { up: 0, side: 0 }; // 반동: 시점에 얹었다가 저절로 되돌아온다
@@ -2713,19 +2711,18 @@ renderer.setAnimationLoop((t) => {
       sound.step(foot % 2 ? 1 : -1, run);
     }
   }
-  // 바위에 부딪혀 튀는 물보라
-  if ((sprayIn -= dt) < 0 && wetRocks.length) {
-    sprayIn = 0.35 + Math.random() * 0.8;
-    const at = wetRocks[Math.floor(Math.random() * wetRocks.length)];
-    puffs.burst({ at, count: 34, color: '#eef8ff', size: 0.13, speed: 1.1, up: 2.6, life: 1.0, gravity: 5.5, spread: 0.9 });
+  // 물마루가 바위에 닿는 순간 바다 쪽에서 튀는 물보라. 한 장면에 바위 하나씩 차례로 본다
+  const wet = wetRocks[(sprayAt = (sprayAt + 1) % (wetRocks.length || 1))];
+  if (wet) {
+    const was = wet.was, y = (wet.was = sea(wet.at.x, wet.at.z));
+    if (y > cfg.spray && was <= cfg.spray) puffs.burst({ at: wet.at.setY(y), count: 34, color: '#eef8ff', size: 0.13, speed: 1.1, up: 2.6, life: 1.0, gravity: 5.5, spread: 0.9 });
   }
-  // 대장간 굴뚝 연기, 화로 불꽃
+  // 대장간 굴뚝 연기
   if ((smokeIn -= dt) < 0 && smoke.length) {
     smokeIn = 0.1;
     for (const at of smoke) puffs.burst({ at, count: 1, color: '#c9c4bd', size: 0.5, speed: 0.08, up: 0.8, life: 3.6, gravity: -0.1, spread: 0.08, grow: 2.2, thin: 0.6, push: { x: 0.3, z: 0.14 } });
   }
   if (tick?.(time)) setTimeout(() => sound.thunder(), cfg.bolt.delay * 1000); // 번개가 친 뒤 천둥
-  flames.forEach((f, k) => f.scale.set(1, 0.8 + 0.3 * Math.sin(time * 13 + k * 2) + 0.15 * Math.sin(time * 29 + k), 1));
   blob.position.set(player.position.x, player.position.y + look.blob.lift, player.position.z);
   // 그림자는 플레이어 주변, 보는 쪽으로 더 멀리까지 또렷하게. 그림자 그림의 칸에 맞춰 옮겨 가장자리가 떨리지 않는다
   camera.getWorldDirection(lit).setY(0).multiplyScalar(cfg.light.shadowAhead * Math.min(1, 6 / camera.position.distanceTo(pivot))).add(pivot).setY(0);

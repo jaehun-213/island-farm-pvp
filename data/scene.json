@@ -1,5 +1,6 @@
 {
   "waterLevel": -0.25,
+  "spray": -0.05,
   "player": {
     "height": 1.8,
     "speed": 3,

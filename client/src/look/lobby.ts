@@ -1,24 +1,33 @@
 import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
 import palette from '../../../data/palette.json';
-import { bevel, C, join, lamp, main, paint, rng, solid, type Bit } from './common';
+import { bevel, C, join, lamp, main, paint, rng, shared, solid, type Bit } from './common';
 import { boatModel } from './props';
 
 // 로비 섬 건물(상점·대장간·은행·스킨샵), 부두, 분수, PvP 섬 폐허. 앞면이 +z를 본다
 const mast = paint({ side: THREE.DoubleSide }, 0.01); // 카메라 바로 앞에 오면 비워 화면을 가리지 않는다
 const fire = std({ color: '#ffc04a', emissive: '#ff8a1a', emissiveIntensity: 2.4 });
-// 불꽃: 물방울 모양 혀 여러 개가 휘어 오른다. 뿌리는 밝은 노랑, 끝은 붉은 주황
-const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.9, 1.9, 1.9) });
-const flameGeo = () => {
-  const r = rng(23);
-  return join(Array.from({ length: LITE ? 4 : 7 }, (_, i): Bit => {
-    const [H, R, a, lean] = i ? [0.3 + r() * 0.28, 0.07 + r() * 0.04, i * 2.4, 0.13] : [0.78, 0.13, 0, 0];
-    const g = new THREE.LatheGeometry(Array.from({ length: 9 }, (_, k) => new THREE.Vector2(Math.pow(k / 8, 0.5) * Math.pow(1 - k / 8, 0.9) * R * 2.3, (k / 8) * H)), seg(9));
-    const p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) { const t = p.getY(k) / H; p.setX(k, p.getX(k) + Math.sin(t * 4 + i) * 0.05 * t); p.setZ(k, p.getZ(k) + Math.cos(t * 3 + i * 2) * 0.05 * t); }
-    return { g, c: (_x, y) => C('#fff0a8').lerp(C('#ffa526'), THREE.MathUtils.smoothstep(y, 0.02, 0.3)).lerp(C('#ff4a10'), THREE.MathUtils.smoothstep(y, 0.25, 0.72)), p: [Math.cos(a) * lean, 0, Math.sin(a) * lean], r: [Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12] };
-  }));
-};
+// 불꽃: 늘 카메라를 보는 판에 일렁이며 타오르는 겉불과 속불을 그린다. 밑은 화로 속에 잠겨 잘린 끝이 보이지 않는다
+const flameMat = new THREE.ShaderMaterial({
+  uniforms: shared, transparent: true, depthWrite: false,
+  vertexShader: `varying vec3 vU; void main(){ vec3 o = modelMatrix[3].xyz; vec2 to = normalize(cameraPosition.xz - o.xz); vU = vec3(position.x / 0.5, position.y / 1.3, fract(dot(o.xz, vec2(0.37, 0.71))) * 40.0);
+    gl_Position = projectionMatrix * viewMatrix * vec4(o + vec3(to.y * position.x, position.y, -to.x * position.x), 1.0); }`,
+  fragmentShader: `varying vec3 vU; uniform float uTime;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.55); }
+    float n(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + 1.0), f.x), f.y); }
+    float tongue(float wide, float tall, float k){ // 1이면 불 한가운데, 0이면 밖
+      float y = vU.y / tall; vec2 q = vec2(vU.x * 2.3 + vU.z + k, vU.y * 2.6 - uTime * (2.3 + k * 0.4));
+      float w = n(q) * 0.62 + n(q * 2.3 + 5.0) * 0.38, x = abs(vU.x + (w - 0.5) * 1.1 * y + sin(uTime * 3.1 + vU.z + k) * 0.10 * y);
+      return smoothstep(0.0, 0.3, wide * (0.55 + 0.45 * smoothstep(0.0, 0.3, y)) * pow(max(1.0 - y, 0.0), 0.75) - x + (w - 0.5) * 0.75 * smoothstep(0.1, 0.9, y)); }
+    void main(){ float a = tongue(0.66, 1.0, 0.0), b = tongue(0.46, 0.68, 3.0), c = tongue(0.27, 0.42, 7.0), root = smoothstep(0.0, 0.10, vU.y);
+      vec3 col = mix(mix(vec3(1.5, 0.20, 0.02), vec3(2.2, 0.62, 0.06), a), vec3(2.6, 1.35, 0.30), b); col = mix(col, vec3(2.8, 2.1, 0.95), c);
+      float alpha = max(a * 0.85, b) * root; if (alpha < 0.01) discard;
+      gl_FragColor = vec4(col, alpha);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const flameGeo = new THREE.PlaneGeometry(1, 1.3).translate(0, 0.65, 0);
 const cyl = (a: number, b: number, h: number, s = 10) => new THREE.CylinderGeometry(a, b, h, seg(s));
 const box = (x: number, y: number, z: number, r = 0.02) => LITE ? new THREE.BoxGeometry(x, y, z) : bevel(x, y, z, r);
 const ball = (n = 12) => new THREE.SphereGeometry(1, seg(n), Math.max(4, Math.round(seg(n) * 0.7)));
@@ -233,13 +242,21 @@ export const buildingModel = (id: Building, label: string) => {
   for (const o of glows) g.add(o);
   // 등불 하나씩
   const hung = { shop: 2.69, smith: 2.76, bank: 3.31, skin: 2.42 }[id]; // 처마에 매단 등불
-  g.add(solid(join([{ g: cyl(0.012, 0.012, hung - 2.16, 5), c: '#3a3430', of: 'iron', p: [id === 'skin' ? 1.4 : 2.2, (hung + 2.16) / 2, id === 'skin' ? 1.6 : 2.1] }, { g: cyl(0.03, 0.06, 0.04, 8), c: '#3a3430', of: 'iron', p: [id === 'skin' ? 1.4 : 2.2, 2.19, id === 'skin' ? 1.6 : 2.1] }]), main));
-  const lantern = new THREE.Mesh(ball(10), lamp);
-  lantern.scale.setScalar(0.08);
-  lantern.position.set(id === 'skin' ? 1.4 : 2.2, 2.1, id === 'skin' ? 1.6 : 2.1);
-  g.add(lantern);
+  const [lx, lz] = id === 'skin' ? [1.4, 1.6] : [2.2, 2.1];
+  g.add(solid(join([{ g: cyl(0.012, 0.012, hung - 2.29, 5), c: '#3a3430', of: 'iron', p: [lx, (hung + 2.29) / 2, lz] }, ...lantern(lx, 2.1, lz)]), main));
+  const light = new THREE.Mesh(ball(20), lamp);
+  light.scale.set(0.085, 0.1, 0.085);
+  light.position.set(lx, 2.1, lz);
+  g.add(light);
   return { model: g, smoke };
 };
+
+// 등불: 쇠 갓과 밑받침, 살대 넷에 든 유리알
+const lantern = (x: number, y: number, z: number): Bit[] => [
+  { g: new THREE.LatheGeometry([[0, 0.205], [0.018, 0.2], [0.03, 0.165], [0.085, 0.12], [0.1, 0.1], [0.075, 0.1]].map(([a, b]) => new THREE.Vector2(a, b)).reverse(), seg(18)), c: '#3a2c24', of: 'iron', p: [x, y, z] },
+  { g: cyl(0.06, 0.075, 0.03, 18), c: '#3a2c24', of: 'iron', p: [x, y - 0.115, z] },
+  ...[0, 1, 2, 3].map((i): Bit => ({ g: new THREE.TorusGeometry(0.105, 0.006, 5, seg(14), 2.1).rotateZ(-1.05).scale(0.93, 1.06, 1).rotateY(i * 1.571 + 0.5), c: '#3a2c24', of: 'iron', p: [x, y, z] })),
+];
 
 // 부두: 바다 쪽(+z)으로 뻗은 널빤지 길, 끝에는 등불과 깃발, 옆에는 매어 둔 배
 export const dockModel = (len: number, wide: number, flag: string, label: string) => {
@@ -256,7 +273,7 @@ export const dockModel = (len: number, wide: number, flag: string, label: string
     bits.push({ g: rope, c: '#d8c39a', of: 'cloth', p: [s * (wide / 2 + 0.02), 0.94, z + 0.8] });
   }
   // 끝 등불 기둥
-  bits.push({ g: cyl(0.06, 0.07, 1.9, 8), c: '#4a3222', p: [wide / 2 - 0.15, 1.1, len - 0.2] }, { g: box(0.32, 0.04, 0.04), c: '#4a3222', p: [wide / 2 - 0.3, 2.0, len - 0.2] });
+  bits.push({ g: cyl(0.06, 0.07, 1.9, 8), c: '#4a3222', p: [wide / 2 - 0.15, 1.1, len - 0.2] }, { g: box(0.32, 0.04, 0.04), c: '#4a3222', p: [wide / 2 - 0.3, 2.08, len - 0.2] }, ...lantern(wide / 2 - 0.42, 1.86, len - 0.2));
   // 깃대와 깃발(목적지 색). 깃발은 카메라 높이(2.75)보다 훨씬 위라 화면을 가리지 않는다
   const fy = 3.9, flagBits: Bit[] = [{ g: cyl(0.035, 0.045, fy + 0.9, 8), c: '#e8dcc0', p: [-wide / 2 - 0.2, fy / 2 - 0.15, 0.4] }]; // 밑동은 모래 속까지 박는다
   // 끝이 갈라진 뱃사람 깃발: 바람에 물결치고, 가운데에 흰 줄
@@ -270,8 +287,8 @@ export const dockModel = (len: number, wide: number, flag: string, label: string
   const rows = Array.from(flagG.index!.array);
   for (const white of [true, false]) flagBits.push({ g: flagG.clone().setIndex(rows.filter((_, i) => (Math.floor(Math.floor(i / 72) / 3) === 1) === white)), c: white ? '#fff3dc' : flag, p: [-wide / 2 - 0.2, fy, 0.4], r: [0, Math.PI / 2, 0], sway: (x, _y, z) => 0.05 * Math.min(1, Math.hypot(x + wide / 2 + 0.2, z - 0.4) * 1.5) });
   g.add(solid(join(bits), main), solid(join(flagBits), mast));
-  const light = new THREE.Mesh(ball(10), lamp);
-  light.scale.set(0.09, 0.12, 0.09);
+  const light = new THREE.Mesh(ball(20), lamp);
+  light.scale.set(0.085, 0.1, 0.085);
   light.position.set(wide / 2 - 0.42, 1.86, len - 0.2);
   g.add(light);
   const s = sign(label, 1.1, 0.36);
@@ -319,11 +336,11 @@ export const lampPost = () => {
   const g = new THREE.Group();
   g.add(solid(join([
     { g: cyl(0.05, 0.07, 2.2, 8), c: '#3e2a1c', of: 'iron', p: [0, 1.1, 0] }, { g: box(0.4, 0.05, 0.05), c: '#3e2a1c', of: 'iron', p: [0.15, 2.15, 0] },
-    { g: new THREE.ConeGeometry(0.14, 0.12, seg(8)), c: '#3e2a1c', of: 'iron', p: [0.3, 2.07, 0] },
+    ...lantern(0.3, 1.94, 0),
   ]), main));
-  const l = new THREE.Mesh(ball(10), lamp);
-  l.scale.set(0.09, 0.12, 0.09);
-  l.position.set(0.3, 1.92, 0);
+  const l = new THREE.Mesh(ball(20), lamp);
+  l.scale.set(0.085, 0.1, 0.085);
+  l.position.set(0.3, 1.94, 0);
   g.add(l);
   return g;
 };
@@ -377,9 +394,12 @@ export const brazierModel = () => {
   g.add(solid(join([
     ...[0, 1, 2].map((i): Bit => ({ g: cyl(0.03, 0.03, 1.0, 6), c: '#2e2a28', of: 'iron', p: [Math.cos(i * 2.1) * 0.22, 0.5, Math.sin(i * 2.1) * 0.22], r: [Math.sin(i * 2.1) * 0.2, 0, -Math.cos(i * 2.1) * 0.2] })),
     { g: new THREE.LatheGeometry([[0.1, 0], [0.36, 0.08], [0.4, 0.3], [0.33, 0.3], [0.1, 0.1]].map(([a, b]) => new THREE.Vector2(a, b)), seg(16)), c: '#3a3430', of: 'iron', p: [0, 0.95, 0] },
+    ...Array.from({ length: 9 }, (_, i): Bit => ({ g: ball(7), c: i % 3 ? '#2b1c16' : '#ff7a1e', s: [0.09, 0.055, 0.07], p: [Math.cos(i * 2.4) * 0.07 * Math.sqrt(i), 1.14 + (i % 2) * 0.03, Math.sin(i * 2.4) * 0.07 * Math.sqrt(i)], r: [0, i, 0] })), // 숯
   ]), main));
-  const f = new THREE.Mesh(flameGeo(), flameMat);
-  f.position.y = 1.15;
+  const f = new THREE.Mesh(flameGeo, flameMat);
+  f.name = 'flame'; // daytime.ts가 찾아 둘레를 비춘다
+  f.position.y = 1.08;
+  f.renderOrder = 7;
   g.add(f);
   return { model: g, flame: f };
 };

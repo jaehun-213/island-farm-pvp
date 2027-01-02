@@ -15,18 +15,20 @@ export const createPuffs = (scene: THREE.Scene, max = 700) => {
   const uniforms = { uScale: { value: 700 }, uDim: shared.uDim, uSunColor: shared.uSunColor };
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
-    vertexShader: `attribute vec4 tint; attribute float size; attribute vec2 more; uniform float uScale; varying vec4 vC; varying vec3 vH; void main(){ vC = tint; vec4 m = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * m;
+    vertexShader: `attribute vec4 tint; attribute float size; attribute vec2 more; uniform float uScale; varying vec4 vC; varying vec3 vH; void main(){ vC = tint; vec4 m = modelViewMatrix * vec4(position, 1.0), near = m; near.xyz *= 1.0 - min(size * 0.5 / max(-m.z, 0.3), 0.5) * step(more.x, 1.05); gl_Position = projectionMatrix * near;
       gl_PointSize = min(size * uScale / max(-m.z, 0.3), 90.0);
       vH = vec3(position.y - more.y, gl_PointSize * -m.z * 2.0 / (uScale * projectionMatrix[1][1]), more.x * 6.283); }`,
-    // 먼지와 연기는 솜처럼 뭉게지고 위가 밝다. 물방울과 흙덩이는 동글다. 땅에 닿는 아래쪽은 부드럽게 지운다(직선으로 잘려 보이지 않게)
+    // 먼지와 연기는 솜처럼 뭉게지고 위가 밝다. 물방울과 흙덩이는 점 하나에 크기가 다른 알 여섯이 흩어진다(똑같은 동그라미가 되풀이되지 않게). 땅에 닿는 아래쪽은 부드럽게 지운다(직선으로 잘려 보이지 않게)
     fragmentShader: `varying vec4 vC; varying vec3 vH; uniform float uDim; uniform vec3 uSunColor;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.55); }
       float n(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + 1.0), f.x), f.y); }
       void main(){ vec2 q = gl_PointCoord - 0.5; float d = length(q) * 2.0, soft = step(vH.z, 6.5), k = 0.5;
       if (soft > 0.5) { vec2 s = q * 4.2 + vH.z * 9.0; k = n(s) * 0.65 + n(s * 2.3 + 7.0) * 0.35; }
-      float a = vC.a * (1.0 - smoothstep(mix(0.45, 0.05, soft), 1.0, d + (k - 0.5) * 1.1)) * (1.0 - smoothstep(0.85, 1.0, d)) * smoothstep(0.0, 0.05, vH.x - q.y * vH.y); if (a < 0.01) discard;
-      vec3 sun = uSunColor / max(uSunColor.r, max(uSunColor.g, uSunColor.b)); // 먼지와 연기는 그 시각의 햇빛을 받은 색이다
-      gl_FragColor = vec4(vC.rgb * mix(vec3(1.0), 0.3 + 0.7 * sun, soft) * (1.0 - q.y * 0.35 + (k - 0.5) * 0.25) * uDim, a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
+      float a = vC.a * (1.0 - smoothstep(mix(0.45, 0.05, soft), 1.0, d + (k - 0.5) * 1.1)) * (1.0 - smoothstep(0.85, 1.0, d)) * smoothstep(0.0, 0.05, vH.x - q.y * vH.y);
+      if (soft < 0.5) { a = 0.0; for (int i = 0; i < 6; i++) { float s = float(i) + vH.z * 7.0, r = 0.03 + 0.13 * pow(h(vec2(s, 3.0)), 2.0), t = h(vec2(s, 5.0)) * 6.283; a = max(a, 1.0 - smoothstep(r * 0.5, r, length(q * vec2(1.25, 0.85) - vec2(cos(t), sin(t)) * (0.4 - r) * sqrt(h(vec2(s, 8.0)))))); } a *= vC.a; }
+      if (a < 0.01) discard;
+      vec3 sun = uSunColor / max(uSunColor.r, max(uSunColor.g, uSunColor.b)); // 그 시각의 햇빛을 받은 색이다
+      gl_FragColor = vec4(vC.rgb * (0.3 + 0.7 * sun) * (1.0 - q.y * 0.35 + (k - 0.5) * 0.25) * uDim, a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
   }));
   points.frustumCulled = false;
   points.renderOrder = 8;

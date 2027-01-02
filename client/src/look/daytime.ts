@@ -72,10 +72,10 @@ export const createDaytime = (o: { renderer: THREE.WebGLRenderer; scene: THREE.S
   const glow = (dt: number, me: THREE.Vector3) => {
     const power = Math.max(0, now.lamp - day.lamp.from) / (1 - day.lamp.from);
     lamp.emissiveIntensity = look.lampGlow * now.lamp;
-    if (power && (lookIn -= dt) < 0) {
+    if ((lookIn -= dt) < 0) {
       lookIn = day.lamp.look;
       const all: Lit[] = [];
-      scene.traverseVisible((x) => { if (x instanceof THREE.Mesh && x.material === lamp) x.updateWorldMatrix(true, false), all.push({ o: x, p: x.localToWorld(new THREE.Vector3(0, 0, x.geometry instanceof THREE.PlaneGeometry ? 0.5 : 0)) }); });
+      scene.traverseVisible((x) => { if (x instanceof THREE.Mesh && (x.name === 'flame' || (power && x.material === lamp))) x.updateWorldMatrix(true, false), all.push({ o: x, p: x.localToWorld(new THREE.Vector3(0, 0, x.geometry instanceof THREE.PlaneGeometry ? 0.5 : 0)) }); });
       near = all.sort((a, b) => a.p.distanceToSquared(me) - b.p.distanceToSquared(me)).slice(0, spots.length);
     }
     spots.forEach((s, i) => {
@@ -84,7 +84,8 @@ export const createDaytime = (o: { renderer: THREE.WebGLRenderer; scene: THREE.S
       s.k = Math.min(1, Math.max(0, s.k + (stay ? dt : -dt) / day.lamp.fade));
       if (!stay && s.k === 0) s.on = near.find((n) => !spots.some((x) => x.on?.o === n.o)) ?? null;
       if (s.on) s.on.p.toArray(lamps, i * 4);
-      lamps[i * 4 + 3] = s.on ? s.k * power * day.lamp.power : 0;
+      const fire = s.on?.o.name === 'flame';
+      lamps[i * 4 + 3] = s.on ? s.k * (fire ? day.lamp.fire * (0.85 + 0.15 * Math.sin(shared.uTime.value * 11 + i * 2) * Math.sin(shared.uTime.value * 7)) : power * day.lamp.power) : 0;
     });
   };
 
