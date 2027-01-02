@@ -296,7 +296,7 @@ export const armorBits = (tier: Armor): Suit => {
 };
 
 // 결투장에서만 쓰는 어른스러운 몸: 키(1.8)는 그대로 두고 다리를 늘이고 머리를 줄인다. 맞는 자리(data/combat.json head·body)와 맞춘 값
-const WEIGHT = { lag: 9, lean: 0.075, most: 0.28, stiff: 190, damp: 17, land: 3.1 }; // 몸이 늦게 따라오는 빠르기, 1m/s 차이에 기우는 각, 가장 큰 각, 용수철, 내려설 때 눌리는 세기
+const WEIGHT = { lag: 9, lean: 0.075, most: 0.28, stiff: 190, damp: 17, give: 120, soak: 11, land: 1.82 }; // 몸이 늦게 따라오는 빠르기, 1m/s 차이에 기우는 각, 가장 큰 각, 용수철, 무릎의 용수철, 내려설 때 눌리는 세기(떨어지던 빠르기 그대로 이어진다)
 const TALL = { leg: 1.44, hip: 0.72, torso: 1.15, head: 0.62 };
 
 const hoeBits = (): Bit[] => [
@@ -586,7 +586,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     slow.x += ax * k; slow.y += az * k;
     const to = [(ax * s + az * c) * WEIGHT.lean, (ax * c - az * s) * WEIGHT.lean, 0];
     for (let n = Math.ceil(dt * 60), h = dt / n, i = 0; i < n; i++) to.forEach((aim, j) => {
-      push[j] += ((THREE.MathUtils.clamp(aim, -WEIGHT.most, WEIGHT.most) - lean[j]) * WEIGHT.stiff - push[j] * WEIGHT.damp) * h;
+      push[j] += ((THREE.MathUtils.clamp(aim, -WEIGHT.most, WEIGHT.most) - lean[j]) * (j < 2 ? WEIGHT.stiff : WEIGHT.give) - push[j] * (j < 2 ? WEIGHT.damp : WEIGHT.soak)) * h;
       lean[j] += push[j] * h;
     });
   };
