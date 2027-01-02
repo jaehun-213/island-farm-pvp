@@ -25,6 +25,77 @@ test.describe('핸드폰', () => {
     await expect(page.locator('html')).not.toHaveClass('turn');
   });
 
+  test('조이스틱을 살짝만 밀고 앞뒤로 뒤집으며 걸어도 두 발이 몸 밑에 있고 몸이 꺼지지 않는다', async ({ page }) => {
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.evaluate(() => {
+      // 장면마다 두 발목이 모두 가는 쪽의 뒤에 남아 있는 시간과 엉덩이 높이를 잰다
+      const g = (window as any).game, V = g.player.position.constructor, seen = ((window as any).seen = { left: 0, low: 9, went: 0 });
+      let [x, z, t, left] = [g.player.position.x, g.player.position.z, performance.now(), 0];
+      const look = () => {
+        const p = g.player.position, [dx, dz, now] = [p.x - x, p.z - z, performance.now()], far = Math.hypot(dx, dz), dt = Math.min(0.1, (now - t) / 1000), legs: any[] = [];
+        g.player.updateWorldMatrix(true, true);
+        g.player.traverse((o: any) => o.rotation.order === 'YZX' && legs.push(o));
+        const ends = legs.map((hip) => [hip, hip.children[0].children[0]].map((o) => o.getWorldPosition(new V())));
+        left = far > 0.2 * dt && ends.every(([a, b]) => ((b.x - a.x) * dx + (b.z - a.z) * dz) / far < -0.1) ? left + dt : 0;
+        Object.assign(seen, { left: Math.max(seen.left, left), low: Math.min(seen.low, ...ends.map(([a]) => a.y)), went: seen.went + far });
+        [x, z, t] = [p.x, p.z, now];
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    const pad = (await page.locator('#pad').boundingBox())!, [cx, cy, r] = [pad.x + pad.width / 2, pad.y + pad.height / 2, pad.width / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    for (const push of [0.85, 0.6, 0.85, 0.4]) for (const way of [-1, 1]) {
+      await page.mouse.move(cx + 0.2 * push * r, cy + way * push * r);
+      await page.waitForTimeout(1000);
+    }
+    await page.mouse.up();
+    const seen = await page.evaluate(() => (window as any).seen);
+    expect(seen.went).toBeGreaterThan(2); // 정말 걸었다
+    expect(seen.left).toBeLessThan(0.5); // 전에는 걷는 내내 끌려왔다
+    expect(seen.low).toBeGreaterThan(0.4); // 엉덩이는 서 있을 때 0.5m
+  });
+
+  test('아이폰에서 빠르게 이어 누르거나 벌려도 페이지가 커지지 않고, 이어 누른 단추는 모두 눌린다', async ({ page }) => {
+    await page.addInitScript(() => ((window as any).ongesturestart = null)); // 아이폰에만 있는 것
+    await page.goto('/?q=min');
+    await page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
+    await page.evaluate(() => {
+      const ends = ((window as any).ends = [] as boolean[]);
+      addEventListener('touchend', (e) => ends.push(e.defaultPrevented));
+      addEventListener('touchstart', (e) => ((window as any).began = e.defaultPrevented));
+    });
+    // 결투장에서 쏘기를 이어 누르듯 같은 자리를 빠르게 누른다
+    for (const at of ['#buttons [data-code=KeyF]', '#pad', 'canvas']) {
+      const [fast, before] = await page.evaluate(async (at) => {
+        const el = document.querySelector(at)!, ends = (window as any).ends as boolean[], from = ends.length;
+        const touch = (type: string) => { const t = new Touch({ identifier: 1, target: el, clientX: 400, clientY: 200 }); el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, changedTouches: [t] })); };
+        await new Promise((r) => setTimeout(r, 700));
+        for (let i = 0; i < 4; i++) touch('touchstart'), touch('touchend');
+        return [ends.slice(from + 1), ends[from]];
+      }, at);
+      expect(before).toBe(false);
+      expect(fast).toEqual([true, true, true]);
+      expect(await page.evaluate(() => (window as any).began)).toBe(true); // 대는 순간부터 막는다
+    }
+    expect(await page.evaluate(() => { const e = new Event('gesturestart', { bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; })).toBe(true);
+    // 창 안의 단추를 빠르게 네 번 누르면 네 번 다 듣는다
+    await page.locator('#set').tap();
+    const row = page.locator('#shop .row', { hasText: '시점 빠르기' }), plus = row.getByRole('button', { name: '+' });
+    await expect(plus).toBeVisible();
+    await page.waitForTimeout(700);
+    await plus.evaluate((b) => b.scrollIntoView({ block: 'center' }));
+    const box = (await plus.boundingBox())!;
+    for (let i = 0; i < 4; i++) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(row).toContainText('104%');
+    // 그래도 커지면 스스로 되돌아온다
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.6 });
+    await expect.poll(() => page.evaluate(() => visualViewport!.scale)).toBe(1);
+  });
+
   test('아이폰처럼 마우스 고정·전체 화면·진동이 없어도 모든 창이 열리고 게임이 이어진다', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
