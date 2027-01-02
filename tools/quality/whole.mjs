@@ -152,7 +152,7 @@ const go = async () => {
     await fill('money', cfg[land].dig); await walk(60, -60, { hint: digs[land] }); await use(); await frames(10); await later(cfg[land].openSeconds / 60 + 1); await frames(30); await tidy(); await note(`${land}-ready`);
     await farmIt(land); await fish(land);
     for (const n of [1, 2, 3]) await expand(land, n);
-    if (land === 'polar') { await fill('money', 2e6); await shopOpen(); await press(null, '트랙터'); await press(null, '자동 수확기'); await close(); await walk(0, 0); await walk(-60, 0, { hint: '트랙터' }); await use(); await walk(3, 0, { near: 0.6 }); await shot('tractor'); await use(); }
+    if (land === 'polar') { await fill('money', 2e6); await shopOpen(); await press(null, '트랙터'); await press(null, '자동 수확기'); await close(); await walk(0, 3); await walk(-60, 3, { hint: '트랙터' }); await use(); await walk(3, 0, { near: 0.6 }); await shot('tractor'); await use(); }
     await note(`${land}-3`); if (to === land) return;
     await explore('home');
   }
