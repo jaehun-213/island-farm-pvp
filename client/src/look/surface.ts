@@ -57,9 +57,11 @@ C.lights_fragment_begin = `${C.lights_fragment_begin.slice(0, last)}
     #endif${C.lights_fragment_begin.slice(last + both.length)}`;
 C.shadowmap_pars_fragment += `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-  float tent(sampler2DShadow map, vec2 size, vec3 at, float wide) {
+  // tilt: 면이 빛에 기운 정도. 이웃 칸은 그 칸에서 면이 있을 깊이와 견준다(같은 깊이와 견주면 기운 면이 제 그림자에 줄무늬로 가려진다)
+  float tent(sampler2DShadow map, vec2 size, vec3 at, float wide, vec2 tilt) {
     vec2 p = at.xy * size, o = floor(p + 0.5), f = p + 0.5 - o; o = (o - 0.5) / size;
-    #define LIT(x, y) textureLod(map, vec3(o + vec2(x, y) / size, at.z), 0.0)
+    at.z -= dot(at.xy - o, tilt) + dot(abs(tilt), 0.5 / size); tilt /= size;
+    #define LIT(x, y) textureLod(map, vec3(o + vec2(x, y) / size, at.z + dot(vec2(x, y), tilt)), 0.0)
     if (wide < 2.0) {
       vec2 a = 3.0 - 2.0 * f, b = 1.0 + 2.0 * f, u = (2.0 - f) / a - 1.0, v = f / b + 1.0;
       return (a.x * a.y * LIT(u.x, u.y) + b.x * a.y * LIT(v.x, u.y) + a.x * b.y * LIT(u.x, v.y) + b.x * b.y * LIT(v.x, v.y)) / 16.0;
@@ -70,12 +72,15 @@ C.shadowmap_pars_fragment += `
       + a.x * c.y * LIT(u.x, w.y) + 7.0 * c.y * LIT(v.x, w.y) + c.x * c.y * LIT(w.x, w.y)) / 144.0;
   }
   float sunlit() {
-    vec3 a = vDirectionalShadowCoord[0].xyz;
+    vec3 a = vDirectionalShadowCoord[0].xyz, dx = dFdx(a), dy = dFdy(a);
+    float det = dx.x * dy.y - dx.y * dy.x;
+    vec2 tilt = abs(det) < 1e-14 ? vec2(0.0) : vec2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det;
+    tilt *= min(1.0, 2.3 / max(length(tilt), 1e-6)); // 빛과 거의 나란한 면(80도)부터는 더 기울이지 않는다
     float far = smoothstep(0.42, 0.495, max(abs(a.x - 0.5), abs(a.y - 0.5))), lit = 1.0;
-    if (far < 1.0) { a.z = min(a.z + directionalLightShadows[0].shadowBias, 1.0); lit = mix(tent(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, a, directionalLightShadows[0].shadowRadius), 1.0, far); }
+    if (far < 1.0) { a.z = min(a.z + directionalLightShadows[0].shadowBias, 1.0); lit = mix(tent(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, a, directionalLightShadows[0].shadowRadius, tilt), 1.0, far); }
     #if NUM_DIR_LIGHT_SHADOWS > 1
       if (far > 0.0) { vec3 b = vDirectionalShadowCoord[1].xyz; b.z = min(b.z + directionalLightShadows[1].shadowBias, 1.0);
-        if (max(abs(b.x - 0.5), abs(b.y - 0.5)) < 0.495) lit -= far * (1.0 - tent(directionalShadowMap[1], directionalLightShadows[1].shadowMapSize, b, 1.0)); }
+        if (max(abs(b.x - 0.5), abs(b.y - 0.5)) < 0.495) lit -= far * (1.0 - tent(directionalShadowMap[1], directionalLightShadows[1].shadowMapSize, b, 1.0, vec2(0.0))); }
     #endif
     return lit;
   }

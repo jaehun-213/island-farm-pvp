@@ -115,7 +115,7 @@ scene.fog = new THREE.FogExp2(0x88b4d4, look.haze);
 
 const sun = new THREE.DirectionalLight();
 sun.castShadow = true;
-sun.shadow.bias = -0.0004;
+sun.shadow.bias = -0.0002;
 Object.assign(sun.shadow.camera, { left: -cfg.light.shadowExtent, right: cfg.light.shadowExtent, top: cfg.light.shadowExtent, bottom: -cfg.light.shadowExtent, near: 1, far: 50 });
 scene.add(sun, sun.target, camera); // 카메라에는 1인칭의 팔이 붙는다
 const fill = new THREE.DirectionalLight(); // 역광이라 어두운 앞면을 살려 주는 보조 조명
@@ -1970,9 +1970,9 @@ const view = createView(renderer, scene, camera, (l) => {
   sun.castShadow = q.shadow > 0;
   blob.visible = !sun.castShadow;
   sun.shadow.mapSize.setScalar(q.shadow || 1);
-  // 가장자리를 번지게 읽는 폭만큼 표면에서 띄워 읽는다. 모자라면 햇빛이 비스듬한 벽에 줄무늬가 생긴다
+  // 그림자 지도 한 칸에 조금 못 미치게 표면에서 띄워 읽는다. 기운 면은 셰이더가 맞춰 읽으므로(surface.ts tent) 더 띄우면 소매 같은 둥근 면에 계단이 생긴다
   sun.shadow.radius = cfg.light.shadowSoft * Math.sqrt(q.shadow / look.quality.high.shadow);
-  sun.shadow.normalBias = ((sun.shadow.radius + 1) * 2 * cfg.light.shadowExtent) / sun.shadow.mapSize.x;
+  sun.shadow.normalBias = (0.8 * 2 * cfg.light.shadowExtent) / sun.shadow.mapSize.x;
   fill.castShadow = q.farShadow > 0;
   farShadow.mapSize.setScalar(q.farShadow || 1);
   for (const s of [sun.shadow, farShadow]) s.map?.dispose(), (s.map = null);
