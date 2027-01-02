@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LITE } from './lite';
 import look from '../../../data/look.json';
 import { copyLook, type Look, type LookId } from '../../../shared/day';
-import { cloudGLSL, rng, shared, skyGLSL } from './common';
+import { cloudGLSL, now, rng, shared, skyGLSL, sunDir } from './common';
 
 // 구름용 3차원 무늬(뭉게뭉게한 세포 무늬). 사방으로 이어진다
 const cloudNoise = (size = 48) => {
@@ -174,7 +174,17 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
   const pm = new THREE.PMREMGenerator(renderer); // 하나를 계속 쓴다. 섬을 옮길 때마다 새로 만들면 셰이더를 다시 준비하느라 멈칫한다
   const env = new THREE.Scene();
   env.add(new THREE.Mesh(dome.geometry, dome.material));
+  // 아래쪽은 하늘이 아니라 땅에서 되비친 빛이다. 수평선 색을 그대로 두면 물건의 아래가 위보다 밝아진다
+  const bounce = new THREE.Color(), ground = new THREE.Mesh(new THREE.SphereGeometry(800, 24, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.ShaderMaterial({
+    uniforms: { uBounce: { value: bounce } }, side: THREE.BackSide, transparent: true, depthWrite: false,
+    vertexShader: 'varying float vY; void main(){ vY = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uBounce; varying float vY; void main(){ gl_FragColor = vec4(uBounce, smoothstep(0.0, -0.3, vY)); }',
+  }));
+  ground.renderOrder = 11;
+  env.add(ground);
   const relight = () => {
+    const k = (now.power * shared.uUp.value * sunDir.y) / Math.PI;
+    bounce.setRGB(...([0, 1, 2].map((i) => ((now.fieldLo[i] + now.fieldHi[i] + now.sandLo[i] + now.sandHi[i]) / 4) * (now.sun[i] * k + (now.zenith[i] + now.mid[i] + now.horizon[i]) / 3)) as [number, number, number]));
     light = pm.fromScene(env, 0.02, 1, 1000);
     scene.environment = light.texture;
     // 다음부터는 같은 판에 다시 그린다. 새 판을 주면 모든 재질을 다시 확인하느라 멈칫한다

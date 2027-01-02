@@ -1,5 +1,6 @@
 // B2 되풀이 무늬: 바닥만 남기고 위(16m)와 비스듬히 찍는다. 판정은 pixels.py repeat
 // 쓰는 법: PORT=4199 node tools/quality/ground.mjs <그림 폴더> <home|lobby|easy|hard>
+// 바닥 말고는 모두 숨기므로 나무가 서 있던 자리 안쪽에 그림자의 빈틈이 동그랗게 보인다. 게임에서는 나무 밑동에 가려 보이지 않는다
 import { launch, open, shot } from './stage.mjs';
 const [dir, place] = process.argv.slice(2), b = await launch(), p = await open(b, { q: 'high', search: 'time=day' });
 await p.evaluate(async (place) => {

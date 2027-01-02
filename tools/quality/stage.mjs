@@ -18,6 +18,7 @@ export const open = async (b, { q = 'high', search = 'time=sunset', farm = {}, o
   p.on('console', (m) => m.type() === 'error' && said.add(m.text().slice(0, 400)));
   await p.addInitScript(([farm, options]) => {
     let r = 7;
+    window.WebSocket = class { addEventListener() {} send() {} close() {} }; // 개발 서버에서 찍는 동안 소스를 고쳐도 다시 열리지 않게
     Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
     window.__seed = () => { r = 7; };
     localStorage.setItem('island-title', 'off'); localStorage.setItem('island-story', 'off'); localStorage.setItem('island-options', JSON.stringify(options));
