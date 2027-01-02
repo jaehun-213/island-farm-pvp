@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LITE, seg } from './lite';
 import palette from '../../../data/palette.json';
 import places from '../../../data/places.json';
-import { bevel, C, join, lamp, main, noise2, paint, rng, shared, solid, type Bit } from './common';
+import { bevel, bulbs, C, join, main, noise2, paint, rng, shared, solid, type Bit } from './common';
 
 const leafy = paint({ roughness: 0.55, side: THREE.DoubleSide }, 0.45);
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -79,9 +79,9 @@ export const hutModel = () => {
     for (let i = 0; i < 5; i++) bits.push({ g: new THREE.SphereGeometry(1, 20, i % 4 ? 2 : 8, 0, Math.PI * 2, bands[i], bands[i + 1] - bands[i]), of: 'gloss', c: i % 2 ? '#ff7f6e' : '#fff3d8', s: [0.17, 0.72, 0.035], p: [0.99, 0.92, 0.93], r: [-0.12, 0, 0.1] });
     return bits;
   }), main));
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.5), lamp);
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.5), bulbs.window);
   glow.position.set(0.5, 0.99, D / 2 - 0.02);
-  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), lamp);
+  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), bulbs.small);
   lantern.position.set(-1.12, 1.42, 1.17);
   g.add(glow, lantern);
   return g;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
 import palette from '../../../data/palette.json';
-import { bevel, C, join, lamp, main, paint, rng, shared, solid, type Bit } from './common';
+import { bevel, bulbs, C, join, main, paint, rng, shared, solid, type Bit } from './common';
 import { boatModel } from './props';
 
 // 로비 섬 건물(상점·대장간·은행·스킨샵), 부두, 분수, PvP 섬 폐허. 앞면이 +z를 본다
@@ -244,7 +244,7 @@ export const buildingModel = (id: Building, label: string) => {
   const hung = { shop: 2.69, smith: 2.76, bank: 3.31, skin: 2.42 }[id]; // 처마에 매단 등불
   const [lx, lz] = id === 'skin' ? [1.4, 1.6] : [2.2, 2.1];
   g.add(solid(join([{ g: cyl(0.012, 0.012, hung - 2.29, 5), c: '#3a3430', of: 'iron', p: [lx, (hung + 2.29) / 2, lz] }, ...lantern(lx, 2.1, lz)]), main));
-  const light = new THREE.Mesh(ball(20), lamp);
+  const light = new THREE.Mesh(ball(20), id === 'smith' ? bulbs.small : bulbs.hung);
   light.scale.set(0.085, 0.1, 0.085);
   light.position.set(lx, 2.1, lz);
   g.add(light);
@@ -287,7 +287,7 @@ export const dockModel = (len: number, wide: number, flag: string, label: string
   const rows = Array.from(flagG.index!.array);
   for (const white of [true, false]) flagBits.push({ g: flagG.clone().setIndex(rows.filter((_, i) => (Math.floor(Math.floor(i / 72) / 3) === 1) === white)), c: white ? '#fff3dc' : flag, p: [-wide / 2 - 0.2, fy, 0.4], r: [0, Math.PI / 2, 0], sway: (x, _y, z) => 0.05 * Math.min(1, Math.hypot(x + wide / 2 + 0.2, z - 0.4) * 1.5) });
   g.add(solid(join(bits), main), solid(join(flagBits), mast));
-  const light = new THREE.Mesh(ball(20), lamp);
+  const light = new THREE.Mesh(ball(20), bulbs.small);
   light.scale.set(0.085, 0.1, 0.085);
   light.position.set(wide / 2 - 0.42, 1.86, len - 0.2);
   g.add(light);
@@ -338,7 +338,7 @@ export const lampPost = () => {
     { g: cyl(0.05, 0.07, 2.2, 8), c: '#3e2a1c', of: 'iron', p: [0, 1.1, 0] }, { g: box(0.4, 0.05, 0.05), c: '#3e2a1c', of: 'iron', p: [0.15, 2.15, 0] },
     ...lantern(0.3, 1.94, 0),
   ]), main));
-  const l = new THREE.Mesh(ball(20), lamp);
+  const l = new THREE.Mesh(ball(20), bulbs.post);
   l.scale.set(0.085, 0.1, 0.085);
   l.position.set(0.3, 1.94, 0);
   g.add(l);

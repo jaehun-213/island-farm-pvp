@@ -291,7 +291,23 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
 // 소품 파일들이 함께 쓰는 색과 재질. 재질이 같아야 한 번에 묶어 그린다
 export const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 export const main = paint({ side: THREE.DoubleSide });
-export const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: look.lampGlow });
+// 창문 그림: 방 안 등잔 둘레가 밝고 구석은 어둡다. 커튼이 양옆을 가린다
+const room = (() => {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!;
+  c.width = c.height = 64;
+  const warm = g.createRadialGradient(37, 24, 2, 34, 30, 44);
+  [[0, '#ffffff'], [0.16, '#ffdf9e'], [0.45, '#c97b34'], [1, '#4a2210']].forEach(([at, col]) => warm.addColorStop(+at, String(col)));
+  g.fillStyle = warm; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#3a1c10'; g.fillRect(0, 49, 64, 15); g.fillRect(46, 38, 9, 12); g.fillRect(12, 43, 15, 7); // 탁자와 물건
+  for (const s of [0, 1]) for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#8c4a26' : '#70371c'; g.beginPath(); g.moveTo(s ? 64 - i * 4 : i * 4, 0); g.lineTo(s ? 60 - i * 4 : i * 4 + 4, 0); g.lineTo(s ? 62 - i * 2 : i * 2 + 2, 64); g.lineTo(s ? 64 - i * 2 : i * 2, 64); g.fill(); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+// 불빛: 창문, 매단 등불, 작은 등잔, 밝은 길잡이 등. 저마다 색과 밝기(power), 둘레를 비추는 세기(cast)가 다르다
+const lit = (emissive: string, power: number, cast: number, more = {}) => Object.assign(std({ color: '#ffd28a', emissive, emissiveIntensity: look.lampGlow * power, ...more }), { userData: { power, cast } });
+export const bulbs = { window: lit('#ffb45c', 0.8, 0.5, { emissiveMap: room, color: '#3a2415' }), hung: lit('#ff9a38', 1, 0.9), small: lit('#ff7f26', 0.62, 0.45), post: lit('#ffc06a', 1.2, 1.1) };
+export const isLamp = (m: unknown) => Object.values(bulbs).some((b) => b === m);
 
 // 화면에서 빼면서 모양을 그래픽 메모리에서도 내린다(다시 쓰면 저절로 다시 올라간다)
 export const discard = (o: THREE.Object3D) => {

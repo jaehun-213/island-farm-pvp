@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import day from '../../../data/day.json';
 import look from '../../../data/look.json';
 import { clockFrom, lightAt, looksAt, middleOf, mixLooks, timeAt, type LookId } from '../../../shared/day';
-import { lamp, now, shared, sunDir } from './common';
+import { bulbs, isLamp, now, shared, sunDir } from './common';
 import { lamps } from './surface';
 import type { createSky } from './sky';
 
@@ -71,11 +71,11 @@ export const createDaytime = (o: { renderer: THREE.WebGLRenderer; scene: THREE.S
   let near: Lit[] = [], lookIn = 0;
   const glow = (dt: number, me: THREE.Vector3) => {
     const power = Math.max(0, now.lamp - day.lamp.from) / (1 - day.lamp.from);
-    lamp.emissiveIntensity = look.lampGlow * now.lamp;
+    for (const m of Object.values(bulbs)) m.emissiveIntensity = look.lampGlow * now.lamp * m.userData.power;
     if ((lookIn -= dt) < 0) {
       lookIn = day.lamp.look;
       const all: Lit[] = [];
-      scene.traverseVisible((x) => { if (x instanceof THREE.Mesh && (x.name === 'flame' || (power && x.material === lamp))) x.updateWorldMatrix(true, false), all.push({ o: x, p: x.localToWorld(new THREE.Vector3(0, 0, x.geometry instanceof THREE.PlaneGeometry ? 0.5 : 0)) }); });
+      scene.traverseVisible((x) => { if (x instanceof THREE.Mesh && (x.name === 'flame' || (power && isLamp(x.material)))) x.updateWorldMatrix(true, false), all.push({ o: x, p: x.localToWorld(new THREE.Vector3(0, 0, x.geometry instanceof THREE.PlaneGeometry ? 0.5 : 0)) }); });
       near = all.sort((a, b) => a.p.distanceToSquared(me) - b.p.distanceToSquared(me)).slice(0, spots.length);
     }
     spots.forEach((s, i) => {
@@ -85,7 +85,7 @@ export const createDaytime = (o: { renderer: THREE.WebGLRenderer; scene: THREE.S
       if (!stay && s.k === 0) s.on = near.find((n) => !spots.some((x) => x.on?.o === n.o)) ?? null;
       if (s.on) s.on.p.toArray(lamps, i * 4);
       const fire = s.on?.o.name === 'flame';
-      lamps[i * 4 + 3] = s.on ? s.k * (fire ? day.lamp.fire * (0.85 + 0.15 * Math.sin(shared.uTime.value * 11 + i * 2) * Math.sin(shared.uTime.value * 7)) : power * day.lamp.power) : 0;
+      lamps[i * 4 + 3] = s.on ? s.k * (fire ? day.lamp.fire * (0.85 + 0.15 * Math.sin(shared.uTime.value * 11 + i * 2) * Math.sin(shared.uTime.value * 7)) : power * day.lamp.power * ((s.on.o as THREE.Mesh).material as THREE.Material).userData.cast) : 0;
     });
   };
 

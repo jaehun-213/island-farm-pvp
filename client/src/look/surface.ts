@@ -24,13 +24,13 @@ C.opaque_fragment = `${LIT.replace('#if ', '#if !defined(PLAIN) && ')}
 #endif
 ${C.opaque_fragment}`;
 
-// 3. 둘레를 비추는 등불 네 개(자리와 세기). 켜진 것이 없으면 계산하지 않아 낮에는 공짜다
-export const lamps = new Float32Array(16);
+// 3. 둘레를 비추는 등불 여섯 개(자리와 세기). 켜진 것이 없으면 계산하지 않아 낮에는 공짜다
+export const lamps = new Float32Array(24);
 for (const s of [THREE.ShaderLib.standard, THREE.ShaderLib.physical]) s.uniforms.uLamps = { value: lamps };
-C.lights_pars_begin += '\n#ifdef STANDARD\n  uniform vec4 uLamps[4];\n#endif\n';
+C.lights_pars_begin += '\n#ifdef STANDARD\n  uniform vec4 uLamps[6];\n#endif\n';
 C.lights_fragment_end += `
 #ifdef STANDARD
-  for (int i = 0; i < 4; i++) if (uLamps[i].w > 0.0) {
+  for (int i = 0; i < 6; i++) if (uLamps[i].w > 0.0) {
     vec3 to = (viewMatrix * vec4(uLamps[i].xyz, 1.0)).xyz + vViewPosition; float far = length(to), fade = saturate(1.0 - far / ${day.lamp.reach.toFixed(1)});
     reflectedLight.directDiffuse += material.diffuseColor * vec3(1.0, 0.66, 0.3) * uLamps[i].w * fade * fade / (1.0 + far * 0.8) * max(dot(normal, to / far) * 0.75 + 0.25, 0.0);
   }
