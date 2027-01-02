@@ -65,6 +65,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
   const uniforms = { ...shared, uClouds: clouds.uClouds, uClouds2: clouds.uClouds2, uCloudMix: clouds.uCloudMix, uSpin: clouds.uSpin, uPattern: { value: pattern }, uLand: { value: null as THREE.Texture | null }, uLandSize: { value: 1 }, uLevel: { value: level }, uMirror: { value: null as THREE.Texture | null }, uMirrorOn: { value: 0 }, uMirrorMat: { value: new THREE.Matrix4() } };
   const mat = new THREE.ShaderMaterial({
     uniforms, defines: LITE ? { LITE: 1 } : {}, transparent: true, depthWrite: true, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, // 색은 보통처럼 섞고, "앞의 물건" 표시는 지운다
     vertexShader: /* glsl */ `
       uniform float uTime; uniform sampler2D uLand; uniform float uLandSize; uniform mat4 uMirrorMat; varying vec4 vM; varying vec3 vW; varying vec2 vP; varying float vH; varying float vAmp;
       ${waves}

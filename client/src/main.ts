@@ -856,7 +856,7 @@ const autoStep = (dt: number, time: number, now: number, moving: boolean) => {
   tractor.update(dt, time, moving ? cfg.player.speed : 0, true);
   if ((puffIn -= dt) < 0) {
     puffIn = moving ? 0.13 : 0.3;
-    puffs.burst({ at: tractor.root.localToWorld(tractor.pipe.clone()), count: 3, color: '#8d8880', size: 0.16, speed: 0.15, up: 0.9, life: 0.9, gravity: -0.3, spread: 0.05 });
+    puffs.burst({ at: tractor.root.localToWorld(tractor.pipe.clone()), count: 3, color: '#8d8880', size: 0.16, speed: 0.15, up: 0.9, life: 0.9, gravity: -0.3, spread: 0.05, grow: 2, thin: 0.6 });
     sound.engine(moving);
   }
   if (moving && underTractor(coords, fight.me.x, fight.me.z, player.rotation.y).filter((i) => reap(i, false)).length) save(); // 세 칸을 함께 거둬도 저장은 한 번
@@ -2721,8 +2721,8 @@ renderer.setAnimationLoop((t) => {
   }
   // 대장간 굴뚝 연기, 화로 불꽃
   if ((smokeIn -= dt) < 0 && smoke.length) {
-    smokeIn = 0.25;
-    for (const at of smoke) puffs.burst({ at, count: 3, color: '#b8b0a8', size: 0.3, speed: 0.25, up: 0.9, life: 2.6, gravity: -0.15, spread: 0.2 });
+    smokeIn = 0.1;
+    for (const at of smoke) puffs.burst({ at, count: 1, color: '#c9c4bd', size: 0.5, speed: 0.08, up: 0.8, life: 3.6, gravity: -0.1, spread: 0.08, grow: 2.2, thin: 0.6, push: { x: 0.3, z: 0.14 } });
   }
   if (tick?.(time)) setTimeout(() => sound.thunder(), cfg.bolt.delay * 1000); // 번개가 친 뒤 천둥
   flames.forEach((f, k) => f.scale.set(1, 0.8 + 0.3 * Math.sin(time * 13 + k * 2) + 0.15 * Math.sin(time * 29 + k), 1));

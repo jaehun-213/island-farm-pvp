@@ -49,6 +49,7 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
   const last = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse, uBeams, uBloom; uniform float uPower, uSat, uCurve, uVignette; uniform vec3 uDark, uLight; uniform vec2 uDot; varying vec2 vUv; ${safe}
     // 밝은 하늘 앞의 모서리는 여러 점으로 나눠 그려도(MSAA) 계단이 남는다. 화면에 보일 밝기로 모서리를 찾아 그 방향으로만 섞는다(FXAA)
+    const float KEEP = 0.25; // 앞의 물건에 남길 번짐. 하늘과 물의 빛이 앞의 물건까지 덮으면 허옇게 녹는다
     vec3 tone(vec2 uv){ vec3 c = safe(texture2D(tDiffuse, uv).rgb); return c / (1.0 + max(c.r, max(c.g, c.b))); }
     vec3 shot(){
       const vec3 L = vec3(0.299, 0.587, 0.114); vec3 m = tone(vUv);
@@ -64,7 +65,8 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
     }
     void main(){
       gl_FragColor = vec4(shot(), 1.0);
-      ${post ? 'gl_FragColor.rgb += texture2D(uBeams, vUv).rgb * uPower + texture2D(uBloom, vUv).rgb;' : ''}
+      ${post ? `float front = clamp(texture2D(tDiffuse, vUv).a, 0.0, 1.0); vec4 glow = texture2D(uBloom, vUv);
+      gl_FragColor.rgb += texture2D(uBeams, vUv).rgb * uPower * mix(1.0, KEEP, front) + glow.rgb * mix(1.0, max(KEEP, min(glow.a / max(dot(glow.rgb, vec3(0.299, 0.587, 0.114)), 1e-4), 1.0)), front);` : ''}
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       ${post ? `
@@ -79,7 +81,12 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
   const bloom = new UnrealBloomPass(new THREE.Vector2(), now.bloom, look.bloom.radius, now.bloomCut);
   const { materialHighPassFilter: bright, compositeMaterial: mix, renderTargetBright, renderTargetsHorizontal: H, renderTargetsVertical: V } = bloom;
   Object.assign(bright.uniforms, uniforms);
-  bright.fragmentShader = `uniform sampler2D uBeams; uniform float uPower; ${safe}` + bright.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'vec4(safe(texture2D(tDiffuse, vUv).rgb) + texture2D(uBeams, vUv).rgb * uPower, 1.0)');
+  // 투명도 칸에는 앞의 물건이 낸 빛(등불, 창문)의 밝기를 따로 담아 함께 번지게 한다
+  bright.fragmentShader = `uniform sampler2D uBeams; uniform float uPower; ${safe}
+    vec4 lit(vec4 s){ vec3 c = safe(s.rgb); return vec4(c, dot(c, vec3(0.299, 0.587, 0.114)) * clamp(s.a, 0.0, 1.0)); }` + bright.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'lit(texture2D(tDiffuse, vUv)) + vec4(texture2D(uBeams, vUv).rgb * uPower, 0.0)');
+  for (const m of bloom.separableBlurMaterials) m.fragmentShader = m.fragmentShader.replaceAll('vec3 diffuseSum', 'vec4 diffuseSum').replaceAll('vec3 sample', 'vec4 sample').replaceAll(').rgb', ')').replace('vec4( diffuseSum, 1.0 )', 'diffuseSum');
+  mix.fragmentShader = mix.fragmentShader.replace('vec3 bloom =', 'vec4 bloom =').replace(/ \* bloomTintColors\[ \d \]/g, '').replaceAll(', vUv ).rgb', ', vUv )').replace('vec4( bloom, bloomAlpha )', 'bloom');
+  if (!mix.fragmentShader.includes('gl_FragColor = bloom;') || !bloom.separableBlurMaterials[0].fragmentShader.includes('gl_FragColor = diffuseSum;')) throw new Error('three.js의 빛 번짐 계산이 바뀌었다');
   mix.uniforms.bloomRadius.value = bloom.radius;
   uniforms.uBloom.value = H[0].texture;
   const quad = new FullScreenQuad();

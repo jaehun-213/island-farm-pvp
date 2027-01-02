@@ -160,7 +160,7 @@ export const createSky = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, q: 
         c = c * (1.0 - cl.a) + cl.rgb;
         if (uStorm > 0.0) c = stormy(c, d, max(s, 0.0));
         c *= uTint;
-        gl_FragColor = vec4(c, 1.0);
+        gl_FragColor = vec4(c, 0.0); // 투명도 칸에는 "앞의 물건"을 적는다. 하늘과 물은 0(view.ts의 번짐이 읽는다)
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

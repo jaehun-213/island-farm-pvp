@@ -28,25 +28,50 @@ const now = () => Date.now() / 1000;
 const F = scene_.feel;
 const X = F.shots;
 
-// 총구와 맞은 자리의 번쩍임: 끝이 뾰족한 불꽃 혀가 들쭉날쭉 뻗는다. 세 가지를 번갈아 돌려 가며 쓴다
-const sparkTex = [5, 6, 7].map((n) => {
+// 총구와 맞은 자리의 번쩍임: 하얗게 단 한가운데에서 가는 불꽃 혀가 들쭉날쭉 뻗으며 사그라든다. 세 가지를 번갈아 돌려 가며 쓴다
+const sparkTex = [7, 9, 11].map((n) => {
   const c = document.createElement('canvas');
   [c.width, c.height] = [128, 128];
   const g = c.getContext('2d')!, glow = (r: number, ...stops: [number, string][]) => { const f = g.createRadialGradient(64, 64, 0, 64, 64, r); for (const s of stops) f.addColorStop(...s); g.fillStyle = f; };
-  glow(64, [0, 'rgba(255,214,130,.75)'], [0.35, 'rgba(255,170,70,.28)'], [1, 'rgba(255,130,40,0)']);
-  g.fillRect(0, 0, 128, 128);
   g.globalCompositeOperation = 'lighter';
-  glow(62, [0, 'rgba(255,255,240,1)'], [0.45, 'rgba(255,220,140,.8)'], [1, 'rgba(255,140,50,0)']);
+  glow(62, [0, 'rgba(255,225,180,1)'], [0.3, 'rgba(255,170,95,.7)'], [0.7, 'rgba(255,110,45,.22)'], [1, 'rgba(255,80,20,0)']);
+  g.filter = 'blur(1.6px)';
   for (let k = 0; k < n; k++) {
-    const a = ((k + Math.random() * 0.6) / n) * Math.PI * 2, long = 30 + Math.random() * 32, w = 0.2 + Math.random() * 0.16;
+    const a = ((k + Math.random() * 0.8) / n) * Math.PI * 2, long = 22 + Math.random() ** 2 * 38, w = 0.1 + Math.random() * 0.12, bend = (Math.random() - 0.5) * 0.5;
     g.beginPath();
-    g.moveTo(64 + Math.cos(a - w * 3) * 7, 64 + Math.sin(a - w * 3) * 7);
-    g.quadraticCurveTo(64 + Math.cos(a - w) * long * 0.45, 64 + Math.sin(a - w) * long * 0.45, 64 + Math.cos(a) * long, 64 + Math.sin(a) * long);
-    g.quadraticCurveTo(64 + Math.cos(a + w) * long * 0.45, 64 + Math.sin(a + w) * long * 0.45, 64 + Math.cos(a + w * 3) * 7, 64 + Math.sin(a + w * 3) * 7);
+    g.moveTo(64, 64);
+    g.quadraticCurveTo(64 + Math.cos(a - w + bend) * long * 0.5, 64 + Math.sin(a - w + bend) * long * 0.5, 64 + Math.cos(a) * long, 64 + Math.sin(a) * long);
+    g.quadraticCurveTo(64 + Math.cos(a + w + bend) * long * 0.5, 64 + Math.sin(a + w + bend) * long * 0.5, 64, 64);
     g.fill();
   }
+  g.filter = 'none';
+  glow(64, [0, 'rgba(255,190,110,.6)'], [0.3, 'rgba(255,140,60,.22)'], [1, 'rgba(255,90,30,0)']);
+  g.fillRect(0, 0, 128, 128);
+  glow(16, [0, 'rgba(255,250,235,1)'], [0.5, 'rgba(255,225,170,.7)'], [1, 'rgba(255,170,90,0)']);
+  g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
 });
+
+// 총알 자국: 가장자리가 깨진 구멍과 둘레의 밝은 부스러기, 금 몇 줄
+const holeTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!, blot = (r: number, rough: number, color: string) => {
+    g.fillStyle = color;
+    g.beginPath();
+    for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283, d = r * (1 - rough + Math.random() * rough * 2); g.lineTo(32 + Math.cos(a) * d, 32 + Math.sin(a) * d); }
+    g.fill();
+  };
+  g.filter = 'blur(1.2px)';
+  blot(17, 0.35, 'rgba(150,136,118,.45)');
+  blot(11, 0.3, 'rgba(40,32,26,.75)');
+  blot(6.5, 0.15, 'rgba(12,9,7,1)');
+  g.strokeStyle = 'rgba(25,19,15,.6)';
+  for (let k = 0; k < 4; k++) { const a = k * 1.6 + Math.random(); g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + Math.cos(a) * 16, 32 + Math.sin(a) * 16); g.lineTo(32 + Math.cos(a + 0.3) * 26, 32 + Math.sin(a + 0.3) * 26); g.stroke(); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
 
 // 위로 갈수록 옅어지는 빛(아래 1 → 위 0)
 const fadeUp = (() => {
@@ -201,8 +226,8 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
   let nextSpark = 0;
   const flash = (at: THREE.Vector3, color: string, size: number, spin = 0) => {
     const sp = sparks[nextSpark++ % sparks.length];
-    sp.m.position.copy(at);
-    sp.m.material.color.set(color);
+    sp.m.position.copy(at).addScaledVector(here.subVectors(camera.position, at), Math.min(0.3, size * 0.6 / (at.distanceTo(camera.position) || 1))); // 조금 앞으로 꺼내 벽과 바위에 반쯤 잘리지 않게 한다
+    sp.m.material.color.set(color).multiplyScalar(safe.flash ? 1.6 : 1); // 빛이라서 둘레로 번진다
     [sp.age, sp.size] = [0, safe.flash ? size * (0.85 + Math.random() * 0.3) : size * 0.3];
     sp.m.material.rotation = spin;
   };
@@ -210,13 +235,13 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
   const tracers = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.35, 1, 5).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), X.tracers);
   const shots = Array.from({ length: X.tracers }, () => ({ from: new THREE.Vector3(), way: new THREE.Vector3(), long: 0, at: 1e9 }));
   // 벽과 땅에 남는 총알 자국
-  const marks = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 9), new THREE.MeshBasicMaterial({ color: '#17130f', transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), X.marks);
+  const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ map: holeTex, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), X.marks);
   const tint = new THREE.Color();
   for (let k = 0; k < X.tracers; k++) tracers.setColorAt(k, tint);
   let nextShot = 0, markNext = 0;
   marks.count = 0;
   for (const o of [tracers, marks]) (o.frustumCulled = false), scene.add(o);
-  const mat = new THREE.Matrix4(), quat = new THREE.Quaternion(), ahead = new THREE.Vector3(0, 0, 1), size = new THREE.Vector3(), here = new THREE.Vector3(), norm = new THREE.Vector3();
+  const mat = new THREE.Matrix4(), quat = new THREE.Quaternion(), roll = new THREE.Quaternion(), ahead = new THREE.Vector3(0, 0, 1), size = new THREE.Vector3(), here = new THREE.Vector3(), norm = new THREE.Vector3();
   // 닿은 벽 면의 방향
   const faceOf = (e: End) => {
     if (e.y < 0.02) return norm.set(0, 1, 0);
@@ -261,7 +286,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
       puffs.burst({ at: to, count: big ? 4 : 7, color: '#b7a88f', size: 0.09, speed: 0.9, up: 1.1, life: 0.45, gravity: 3 });
       if (k < 3) flash(to, '#ffd9a0', 0.3);
       if (!n.lengthSq()) continue;
-      marks.setMatrixAt(markNext++ % X.marks, mat.compose(to.addScaledVector(n, 0.006), quat.setFromUnitVectors(ahead, n), size.setScalar(X.mark * (0.8 + Math.random() * 0.5))));
+      marks.setMatrixAt(markNext++ % X.marks, mat.compose(to.addScaledVector(n, 0.006), quat.setFromUnitVectors(ahead, n).multiply(roll.setFromAxisAngle(ahead, Math.random() * 6.283)), size.set(0.7 + Math.random() * 0.7, 0.7 + Math.random() * 0.7, 1).multiplyScalar(X.mark)));
       marks.count = Math.min(markNext, X.marks);
       marks.instanceMatrix.needsUpdate = true;
     }

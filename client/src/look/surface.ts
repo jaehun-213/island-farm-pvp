@@ -46,6 +46,15 @@ if (from < 0 || !C.shadowmap_pars_fragment.includes('sampler2DShadow directional
 C.lights_fragment_begin = `${C.lights_fragment_begin.slice(0, from)}#if defined( USE_SHADOWMAP ) && UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 0
     if (directLight.visible && receiveShadow) directLight.color *= sunlit();
     ${C.lights_fragment_begin.slice(to)}`;
+// 보조 조명은 그늘을 밝히기만 한다. 반짝임까지 만들면 해가 둘로 보인다
+const both = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', last = C.lights_fragment_begin.indexOf(both, C.lights_fragment_begin.indexOf('sunlit()'));
+if (last < 0) throw new Error('three.js의 조명 계산이 바뀌었다');
+C.lights_fragment_begin = `${C.lights_fragment_begin.slice(0, last)}
+    #if defined( STANDARD ) && UNROLLED_LOOP_INDEX > 0
+    reflectedLight.directDiffuse += saturate(dot(geometryNormal, directLight.direction)) * directLight.color * BRDF_Lambert(material.diffuseContribution);
+    #else
+    ${both}
+    #endif${C.lights_fragment_begin.slice(last + both.length)}`;
 C.shadowmap_pars_fragment += `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
   float tent(sampler2DShadow map, vec2 size, vec3 at, float wide) {
