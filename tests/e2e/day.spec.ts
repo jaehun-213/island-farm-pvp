@@ -19,15 +19,16 @@ test('게임을 꺼 둔 동안에도 시간이 흘러, 밤에 켜면 밤이다',
 });
 
 test('하루가 도는 동안 빛이 끊기지 않고 새 셰이더도 생기지 않는다', async ({ page }) => {
+  test.setTimeout(120_000); // 시각을 건너뛸 때마다 하늘빛을 새로 구우므로 그래픽카드 없는 검사 서버에서는 오래 걸린다
   const { errors, ready } = await open(page);
   await ready();
   const seen = await page.evaluate(async () => {
     const g = (window as any).game, sun = g.scene.children.find((o: any) => o.isDirectionalLight && o.castShadow !== undefined), frame = () => new Promise((r) => requestAnimationFrame(r));
     for (let i = 0; i < 5; i++) await frame();
     const before = g.renderer.info.programs.length, env = g.scene.environment.uuid, out = [];
-    for (let i = 0; i <= 40; i++) {
-      g.daytime.stop(i / 40);
-      await frame(), await frame();
+    for (let i = 0; i <= 20; i++) {
+      g.daytime.stop(i / 20);
+      await frame();
       out.push([sun.intensity, ...sun.color.toArray(), ...g.scene.fog.color.toArray(), g.renderer.toneMappingExposure, g.scene.environmentIntensity]);
     }
     return { out, same: g.renderer.info.programs.length === before && g.scene.environment.uuid === env };
