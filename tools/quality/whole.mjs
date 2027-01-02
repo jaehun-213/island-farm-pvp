@@ -85,8 +85,9 @@ const farmIt = async (land) => {
   await fill('money', 16 * Math.max(...Object.values(crops).filter((c) => c.land === land).map((c) => c.seedPrice))); await shopOpen(); for (let k = 0; k < 2; k++) await press(new RegExp(`^${slot} 씨앗 8개 사기`)); await close();
   await p.keyboard.press('Digit3'); await rows(false); const c = await count(); console.log(`  ${slot} 심음`, JSON.stringify(c)); if (c.심음 < Math.min(c.모두, 9)) said.add(`${land} 심기 모자람 ${c.심음}/${c.모두}`);
   await shot(`${land}-planted`); await later(120); await frames(20);
-  const was = await p.evaluate(() => Object.values(window.game.farm.inventory).reduce((a, b) => a + b, 0)); await rows(false);
-  const got = (await p.evaluate(() => Object.values(window.game.farm.inventory).reduce((a, b) => a + b, 0))) - was; console.log('  거둠', got); if (got < c.심음) said.add(`${land} 수확 모자람 ${got}/${c.심음}`);
+  // 자동 수확기가 먼저 거두면 창고로 간다
+  const was = await p.evaluate(() => [window.game.farm.inventory, window.game.farm.barn].flatMap(Object.values).reduce((a, b) => a + b, 0)); await rows(false);
+  const got = (await p.evaluate(() => [window.game.farm.inventory, window.game.farm.barn].flatMap(Object.values).reduce((a, b) => a + b, 0))) - was; console.log('  거둠', got); if (got < c.심음) said.add(`${land} 수확 모자람 ${got}/${c.심음}`);
   await tidy();
 };
 const fish = async (land, want) => {

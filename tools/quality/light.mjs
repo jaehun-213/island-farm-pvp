@@ -3,7 +3,9 @@
 import { launch, open, shot } from './stage.mjs';
 const [dir, time, part] = process.argv.slice(2), b = await launch(), p = await open(b, { q: 'high', search: `time=${time}` });
 const V = await p.evaluate(async () => {
-  const c = window.__common = await import('/src/look/common.ts'), g = window.game, T = window.__T = {};
+  // 게임이 쓰는 바로 그 모듈을 받는다(소스를 고친 뒤에는 주소 뒤에 시각이 붙어, 그냥 부르면 다른 모듈이 온다)
+  const url = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/src/look/common.ts')).pop();
+  const c = window.__common = await import(url), g = window.game, T = window.__T = {};
   g.scene.traverse((o) => { for (const m of [o.material ?? []].flat()) T[m.type] ??= m.constructor; if (o.isDirectionalLight && o.castShadow) window.__sun ??= o; });
   await window.__run(300);
   const s = window.__sun, d = s.position.clone().sub(s.target.position).normalize();
