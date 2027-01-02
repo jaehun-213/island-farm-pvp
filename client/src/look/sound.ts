@@ -1,6 +1,7 @@
 import musicCfg from '../../../data/music.json';
 import list from '../../../data/sounds.json';
 import weapons from '../../../data/weapons.json';
+import { now } from './common';
 import { createMusic } from './music';
 
 // 효과음: 진짜 녹음(CC0)을 잘라 겹쳐 만든 파일(client/public/sounds, tools/sounds.py)을 튼다. 음악은 코드로 연주한다
@@ -96,7 +97,7 @@ export const createSound = () => {
   const chirp = () => {
     setTimeout(chirp, musicCfg.bird.every * (0.5 + Math.random()) * 1000);
     const birds = places[at].birds;
-    if (birds) play(birds[Math.floor(Math.random() * birds.length)] as Once, { vol: 0.5 + Math.random() * 0.6 });
+    if (birds && now.stars < 0.5) play(birds[Math.floor(Math.random() * birds.length)] as Once, { vol: 0.5 + Math.random() * 0.6 });
   };
   const start = () => {
     if (ctx) return void (ctx.state !== 'running' && !document.hidden && ctx.resume());

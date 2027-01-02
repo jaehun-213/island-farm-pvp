@@ -2,15 +2,25 @@ import * as THREE from 'three';
 import { std } from './lite';
 import look from '../../../data/look.json';
 import { rand as rng } from '../../../shared/place';
+import { copyLook, type Look } from '../../../shared/day';
 
+// 지금 시각의 빛과 색(shared/day.ts가 매 장면 섞어 넣는다). 셰이더는 이 값을 그대로 읽는다
+export const now: Look = copyLook('sunset');
+const live = (k: keyof Look) => ({ get value() { return now[k]; } });
 // 모든 셰이더가 같이 쓰는 값(시간, 해, 플레이어 위치)
-export const sunDir = new THREE.Vector3().fromArray(look.sunDir).normalize();
+export const sunDir = new THREE.Vector3().fromArray(now.dir).normalize();
 export const shared = {
   uTime: { value: 0 },
   uClear: { value: new THREE.Vector2() }, // 카메라 앞을 비우는 거리(안쪽은 모두, 바깥쪽부터 비우기 시작)
   uWake: { value: new THREE.Vector4() }, // 가는 배: 자리(x, z)와 가는 방향 × 빠르기(0이면 물살 없음)
   uSun: { value: sunDir },
-  uSunColor: { value: new THREE.Color().fromArray(look.sunColor) },
+  uSunColor: { value: new THREE.Color().fromArray(now.sun) },
+  uUp: { value: 1 }, // 해나 달이 떠 있는 정도. 수평선에 걸리면 0
+  uMoon: { value: 0 }, // 떠 있는 것이 달이면 1
+  uZenith: live('zenith'), uMid: live('mid'), uHorizon: live('horizon'), uGlow: live('glow'), uLow: live('low'), uHalo: live('halo'), uSunGlow: live('sunGlow'), uSunAmount: live('sunAmount'),
+  uDisc: live('disc'), uDiscSize: live('discSize'), uStars: live('stars'), uDim: live('dim'), uRim: live('rim'), uLeaf: live('leaf'), uGrass: live('grass'),
+  uShallow: live('shallow'), uWaterMid: live('waterMid'), uDeep: live('deep'), uCap: live('cap'), uFoam: live('foam'), uSpark: live('spark'), uTight: live('tight'), uRipples: live('ripple'),
+  uSat: live('sat'), uCurve: live('curve'), uDark: live('dark'), uLight: live('light'), uVignette: live('vignette'),
   uPlayer: { value: new THREE.Vector3() },
   uTint: { value: new THREE.Color(1, 1, 1) }, // 장소 분위기: PvP 섬은 하늘과 바다를 어둡고 붉게
   uDry: { value: 0 }, // 풀이 마른 정도(하드로 갈수록)
@@ -33,22 +43,24 @@ export const shared = {
 
 // 하늘색: 해와의 각도, 높이로 계산한다. 물 반사와 먼 안개도 같은 식을 쓴다
 export const skyGLSL = /* glsl */ `
+uniform vec3 uZenith, uMid, uHorizon, uGlow, uSunGlow; uniform vec2 uLow, uSunAmount; uniform float uHalo, uUp;
 vec3 skyBase(vec3 d, vec3 sun){
   float y = max(d.y, 0.0);
   float s = max(dot(d, sun), 0.0);
-  vec3 zenith = vec3(0.018, 0.095, 0.36);
-  vec3 mid = vec3(0.055, 0.24, 0.62);
-  vec3 horizon = vec3(0.30, 0.52, 0.74);
-  vec3 c = mix(horizon, mid, 1.0 - exp(-y * 9.0));
-  c = mix(c, zenith, 1.0 - exp(-y * 2.0));
+  vec3 c = mix(uHorizon, uMid, 1.0 - exp(-y * 9.0));
+  c = mix(c, uZenith, 1.0 - exp(-y * 2.0));
   float low = exp(-y * 8.0);
-  c = mix(c, vec3(1.0, 0.62, 0.32), low * (0.10 + 0.62 * pow(s, 6.0)));
-  c = mix(c, vec3(1.0, 0.70, 0.38), 0.45 * pow(s, 14.0));
-  c += vec3(1.0, 0.62, 0.30) * (pow(s, 60.0) * 0.45 + pow(s, 400.0) * 1.2);
+  c = mix(c, uGlow, low * (uLow.x + uLow.y * uUp * pow(s, 4.0)));
+  c = mix(c, uGlow, uHalo * uUp * pow(s, 14.0));
+  c += uSunGlow * uUp * (pow(s, 60.0) * uSunAmount.x + pow(s, 400.0) * uSunAmount.y);
   return c;
 }
 vec2 skyUv(vec3 d){ return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, sqrt(clamp(d.y, 0.0, 1.0))); }
 `;
+// 구름 그림: 시간대마다 한 장. 넘어가는 동안만 두 장을 섞는다
+export const cloudGLSL = /* glsl */ `
+uniform sampler2D uClouds, uClouds2; uniform float uCloudMix;
+vec4 cloudAt(vec2 p, float l){ vec4 a = textureLod(uClouds, p, l); return uCloudMix > 0.0 ? mix(a, textureLod(uClouds2, p, l), uCloudMix) : a; }`;
 
 // 바람 자국: 마루가 구불구불한 잔물결의 기울기. 멀어지면 지운다(자글거림 방지)
 export const rippleGLSL = /* glsl */ `
@@ -230,23 +242,25 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
   const hook = (withGlow: boolean) => (s: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float sway; uniform float uTime; varying float vSway; ${windGLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute float sway; uniform float uTime; varying float vSway; varying float vRoot; ${windGLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vSway = sway;
+        vSway = sway; vRoot = 1.0;
         #ifdef USE_INSTANCING
+          vRoot = position.y;
           vec3 ww = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
         #else
           vec3 ww = (modelMatrix * vec4(position, 1.0)).xyz;
         #endif
         transformed += windAt(ww, uTime) * sway * vec3(1.0, 0.0, 1.0);`);
     if (withGlow) s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; uniform vec2 uClear; varying float vSway;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; uniform vec2 uClear; uniform float uLeaf; varying float vSway; varying float vRoot;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.38, 1.06, smoothstep(0.0, 0.6, vRoot));') // 작물 아래쪽은 서로 가려 어둡다
       .replace('#include <opaque_fragment>', `
         // 카메라 바로 앞을 가리는 잎과 깃대는 고르게 솎아 비운다
         if (vViewPosition.z < uClear.y && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= smoothstep(uClear.x, uClear.y, vViewPosition.z)) discard;
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 2.0);
-          outgoingLight += diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * ${glow.toFixed(2)} * step(0.0001, vSway); }
+          outgoingLight += diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * uLeaf * ${glow.toFixed(2)} * step(0.0001, vSway); }
         #include <opaque_fragment>`);
   };
   m.onBeforeCompile = hook(glow > 0);
@@ -260,7 +274,7 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
 // 소품 파일들이 함께 쓰는 색과 재질. 재질이 같아야 한 번에 묶어 그린다
 export const C = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 export const main = paint({ side: THREE.DoubleSide });
-export const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: 2.6 });
+export const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensity: look.lampGlow });
 
 // 화면에서 빼면서 모양을 그래픽 메모리에서도 내린다(다시 쓰면 저절로 다시 올라간다)
 export const discard = (o: THREE.Object3D) => {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LITE } from './lite';
 import look from '../../../data/look.json';
-import { shared, skyGLSL } from './common';
+import { cloudGLSL, now, shared, skyGLSL } from './common';
 
 const waves = /* glsl */ `
 // 큰 물결 5개: 방향 xy, 파장, 높이. x=높이, yz=기울기
@@ -50,7 +50,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
-  const uniforms = { ...shared, uClouds: clouds.uClouds, uSpin: clouds.uSpin, uPattern: { value: pattern }, uLand: { value: null as THREE.Texture | null }, uLandSize: { value: 1 }, uLevel: { value: level }, uMirror: { value: null as THREE.Texture | null }, uMirrorOn: { value: 0 }, uMirrorMat: { value: new THREE.Matrix4() } };
+  const uniforms = { ...shared, uClouds: clouds.uClouds, uClouds2: clouds.uClouds2, uCloudMix: clouds.uCloudMix, uSpin: clouds.uSpin, uPattern: { value: pattern }, uLand: { value: null as THREE.Texture | null }, uLandSize: { value: 1 }, uLevel: { value: level }, uMirror: { value: null as THREE.Texture | null }, uMirrorOn: { value: 0 }, uMirrorMat: { value: new THREE.Matrix4() } };
   const mat = new THREE.ShaderMaterial({
     uniforms, defines: LITE ? { LITE: 1 } : {}, transparent: true, depthWrite: true, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
@@ -68,9 +68,9 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uLandSize, uLevel, uSpin; uniform vec4 uWake; uniform sampler2D uLand, uPattern, uClouds; uniform vec3 uSun, uSunColor, uTint; uniform float uStorm; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
+      uniform float uTime, uLandSize, uLevel, uSpin; uniform vec4 uWake; uniform sampler2D uLand, uPattern; uniform vec3 uSun, uSunColor, uTint, uShallow, uWaterMid, uDeep, uCap, uFoam; uniform vec2 uTight; uniform float uSpark, uRipples; uniform float uStorm; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
       varying vec3 vW; varying vec2 vP; varying float vH; varying float vAmp;
-      ${waves} ${skyGLSL}
+      ${waves} ${skyGLSL} ${cloudGLSL}
       vec2 ripple(vec2 p, float s, vec2 v){ return texture2D(uPattern, p * s + v * uTime).rg * 2.0 - 1.0; }
       void main(){
         vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam / dist;
@@ -89,34 +89,33 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         }
         // 잔물결 세 겹
         vec2 g = ripple(vP, 0.035, vec2(0.006, 0.010)) * 0.34 + ripple(vP.yx, 0.09, vec2(-0.017, 0.013)) * 0.30 + ripple(vP, 0.31, vec2(0.035, -0.05)) * 0.20;
-        g *= mix(0.42, 0.72, vAmp) * smoothstep(0.0, 0.5, depth + 0.12);
+        g *= uRipples * mix(0.42, 0.72, vAmp) * smoothstep(0.0, 0.5, depth + 0.12);
         float farK = exp(-dist * 0.004);
         vec3 N = normalize(vec3(-sw.y - g.x * mix(0.55, 1.0, farK), 1.0, -sw.z - g.y * mix(0.55, 1.0, farK)));
         float nv = clamp(dot(N, V), 0.02, 1.0);
         float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
         F *= mix(0.72, 1.0, farK);
         vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.015; R = normalize(R);
-        vec4 cl = textureLod(uClouds, skyUv(R) + vec2(uSpin, 0.0), mix(5.0, 2.8, farK));
-        vec3 refl = min((skyBase(R, uSun) * (1.0 - cl.a) + cl.rgb) * 0.80, vec3(0.95, 0.80, 0.66));
+        vec4 cl = cloudAt(skyUv(R) + vec2(uSpin, 0.0), mix(5.0, 2.8, farK));
+        vec3 refl = min((skyBase(R, uSun) * (1.0 - cl.a) + cl.rgb) * 0.80, uCap);
         if (uMirrorOn > 0.5) {
           vec4 mir = texture2D(uMirror, clamp(vM.xy / vM.w + N.xz * vec2(0.10, 0.16), 0.002, 0.998));
           refl = mix(refl, mir.rgb / max(mir.a, 0.001), clamp(mir.a, 0.0, 1.0));
         }
         // 물속 색: 얕으면 옥빛, 깊으면 남색
-        vec3 shallow = vec3(0.035, 0.44, 0.42), midC = vec3(0.006, 0.21, 0.27), deep = vec3(0.002, 0.060, 0.115);
-        vec3 body = mix(shallow, midC, smoothstep(0.2, 2.4, depth));
-        body = mix(body, deep, smoothstep(1.6, 6.0, depth) * 0.92);
+        vec3 body = mix(uShallow, uWaterMid, smoothstep(0.2, 2.4, depth));
+        body = mix(body, uDeep, smoothstep(1.6, 6.0, depth) * 0.92);
         // 물마루에 햇빛이 비쳐 드는 효과
-        float back = pow(max(dot(-V, normalize(vec3(uSun.x, 0.12, uSun.z))), 0.0), 3.0);
+        float back = pow(max(dot(-V, normalize(vec3(uSun.x, 0.12, uSun.z))), 0.0), 3.0) * uUp;
         float crest = smoothstep(0.05, 0.75, vH);
-        body += vec3(0.015, 0.34, 0.29) * (crest * (0.25 + 0.95 * back) * vAmp + smoothstep(0.10, 0.5, b0) * (0.35 + 0.9 * back));
+        body += uShallow * 0.75 * (crest * (0.25 + 0.95 * back) * vAmp + smoothstep(0.10, 0.5, b0) * (0.35 + 0.9 * back));
         body *= 0.86 + 0.25 * N.y;
         float path = depth / max(V.y, 0.35);
         float alpha = max(1.0 - exp(-path * 0.85), smoothstep(2.2, 4.5, depth)); // 깊은 곳은 바닥이 비치지 않는다
         // 해 반짝임
         float rl = max(dot(R, uSun), 0.0);
-        float tight = mix(90.0, 420.0, farK);
-        vec3 spec = uSunColor * (min(pow(rl, tight) * 6.0, 3.2) + pow(rl, 40.0) * 0.10) * vec3(1.0, 0.92, 0.80);
+        float tight = mix(uTight.x, uTight.y, farK);
+        vec3 spec = uSunColor * (min(pow(rl, tight) * 6.0, 3.2) + pow(rl, 40.0) * 0.12) * uSpark * vec3(1.0, 0.92, 0.80);
         // 거품: 해안에 밀려오는 띠 + 물마루
         float soft = texture2D(uPattern, vP * 0.06 + uTime * 0.004).a;
         float net = texture2D(uPattern, vP * 0.16 + g * 0.05 + vec2(uTime * 0.012, 0.0)).b;
@@ -150,7 +149,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         foam *= step(0.0005, depth);
         vec3 col = mix(body, refl, F) + spec * (1.0 - foam);
         alpha = max(alpha, max(F, clamp(dot(spec, vec3(0.33)), 0.0, 1.0)));
-        col = mix(col, (vec3(0.62, 0.74, 0.84) + uSunColor * 0.30 * (0.6 + 0.8 * clamp(N.y - 0.5, 0.0, 1.0))) * (0.8 + 0.3 * lace), foam);
+        col = mix(col, (uFoam + uSunColor * 0.30 * (0.6 + 0.8 * clamp(N.y - 0.5, 0.0, 1.0))) * (0.8 + 0.3 * lace), foam);
         alpha = max(alpha, foam * 0.94);
         vec3 hz = skyBase(normalize(vec3(-V.x, 0.012, -V.z)), uSun);
         col = mix(col, hz, 1.0 - exp(-pow(dist * ${look.haze.toFixed(5)}, 1.35)));
@@ -168,6 +167,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
   mesh.renderOrder = 5;
   // 바다 바닥: 섬 둘레 땅이 끝난 뒤에도 물 아래로 하늘이 비치지 않게 깊은 물색 판을 깐다
   const bed = new THREE.Mesh(new THREE.CircleGeometry(880, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.006, 0.12, 0.17), fog: false }));
+  const tone = () => bed.material.color.fromArray(now.bed);
   bed.position.y = look.beach.floor + 0.05 - level;
   mesh.add(bed);
   // 물에 비친 섬: 물 아래로 뒤집은 카메라로 한 번 더 찍는다(1번 층 물체만)
@@ -205,5 +205,5 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
     renderer.setClearColor(clear, alpha);
     renderer.shadowMap.autoUpdate = shadows;
   };
-  return { mesh, setMirror, drawMirror, setLand: (t: THREE.Texture, size: number) => { uniforms.uLand.value = t; uniforms.uLandSize.value = size; } };
+  return { mesh, tone, setMirror, drawMirror, setLand: (t: THREE.Texture, size: number) => { uniforms.uLand.value = t; uniforms.uLandSize.value = size; } };
 };

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import look from '../../../data/look.json';
-import { shared, sunDir } from './common';
+import { now, shared, sunDir } from './common';
 import { createTune } from '../../../shared/tune';
 import { gpu, LITE } from './lite';
 
@@ -30,7 +30,7 @@ const safe = 'vec3 safe(vec3 c){ return any(isnan(c)) || any(isinf(c)) ? vec3(0.
 const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: boolean) => {
   const flat = { type: THREE.HalfFloatType, depthBuffer: false };
   const shot = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false }), beams = new THREE.WebGLRenderTarget(1, 1, flat);
-  const uniforms = { tDiffuse: { value: shot.texture }, uBeams: { value: beams.texture }, uAt: { value: new THREE.Vector2() }, uPower: { value: 0 }, uBloom: { value: null as THREE.Texture | null } };
+  const uniforms = { tDiffuse: { value: shot.texture }, uBeams: { value: beams.texture }, uAt: { value: new THREE.Vector2() }, uPower: { value: 0 }, uBloom: { value: null as THREE.Texture | null }, uSat: shared.uSat, uCurve: shared.uCurve, uDark: shared.uDark, uLight: shared.uLight, uVignette: shared.uVignette };
   // 해 쪽으로 밝은 화소를 번지게 한다
   const rays = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform vec2 uAt; varying vec2 vUv; ${safe}
@@ -47,7 +47,7 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
       gl_FragColor = vec4(sum / 22.0 * vec3(1.0, 0.80, 0.55), 1.0);
     }` });
   const last = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse, uBeams, uBloom; uniform float uPower; varying vec2 vUv; ${safe}
+    uniform sampler2D tDiffuse, uBeams, uBloom; uniform float uPower, uSat, uCurve, uVignette; uniform vec3 uDark, uLight; varying vec2 vUv; ${safe}
     void main(){
       gl_FragColor = vec4(safe(texture2D(tDiffuse, vUv).rgb), 1.0);
       ${post ? 'gl_FragColor.rgb += texture2D(uBeams, vUv).rgb * uPower + texture2D(uBloom, vUv).rgb;' : ''}
@@ -56,17 +56,16 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
       ${post ? `
       vec3 c = gl_FragColor.rgb;
       float l = dot(c, vec3(0.299, 0.587, 0.114));
-      c = mix(vec3(l), c, 1.06);
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
-      c += mix(vec3(-0.004, 0.004, 0.016), vec3(0.018, 0.006, -0.014), smoothstep(0.15, 0.9, l));
-      vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.38;
+      c = mix(vec3(l), c, uSat);
+      c = mix(c, c * c * (3.0 - 2.0 * c), uCurve);
+      c += mix(uDark, uLight, smoothstep(0.15, 0.9, l));
+      vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * uVignette;
       gl_FragColor.rgb = c;` : ''}
     }` });
-  const bloom = new UnrealBloomPass(new THREE.Vector2(), look.bloom.strength, look.bloom.radius, look.bloom.threshold);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(), now.bloom, look.bloom.radius, now.bloomCut);
   const { materialHighPassFilter: bright, compositeMaterial: mix, renderTargetBright, renderTargetsHorizontal: H, renderTargetsVertical: V } = bloom;
   Object.assign(bright.uniforms, uniforms);
   bright.fragmentShader = `uniform sampler2D uBeams; uniform float uPower; ${safe}` + bright.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'vec4(safe(texture2D(tDiffuse, vUv).rgb) + texture2D(uBeams, vUv).rgb * uPower, 1.0)');
-  mix.uniforms.bloomStrength.value = bloom.strength;
   mix.uniforms.bloomRadius.value = bloom.radius;
   uniforms.uBloom.value = H[0].texture;
   const quad = new FullScreenQuad();
@@ -89,6 +88,8 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
         uniforms.uAt.value.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5);
         uniforms.uPower.value = power;
         if (power > 0) run(rays, beams); // 해가 보이지 않으면 건너뛴다
+        bright.uniforms.luminosityThreshold.value = now.bloomCut;
+        mix.uniforms.bloomStrength.value = now.bloom;
         run(bright, renderTargetBright);
         bloom.separableBlurMaterials.forEach((m, i) => {
           for (const [from, to, x] of [[i ? V[i - 1] : renderTargetBright, H[i], 1], [H[i], V[i], 0]] as const) {
@@ -146,7 +147,7 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     if (!finish) return renderer.render(scene, camera);
     at.copy(camera.position).addScaledVector(sunDir, 500).project(camera);
     const seen = at.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(at.x), Math.abs(at.y)) - 0.9) * 2) : 0;
-    finish.draw(scene, camera, at, seen * look.rays);
+    finish.draw(scene, camera, at, seen * now.rays * shared.uUp.value);
   };
   return {
     // 셰이더를 뒤에서 한꺼번에 준비한다. 첫 장면을 그리며 하나씩 하면 그동안 화면이 굳는다

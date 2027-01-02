@@ -10,11 +10,11 @@ export const createPuffs = (scene: THREE.Scene, max = 700) => {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('tint', new THREE.BufferAttribute(col, 4));
   geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
-  const uniforms = { uScale: { value: 700 } };
+  const uniforms = { uScale: { value: 700 }, uDim: shared.uDim };
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
     vertexShader: 'attribute vec4 tint; attribute float size; uniform float uScale; varying vec4 vC; void main(){ vC = tint; vec4 m = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * m; gl_PointSize = min(size * uScale / max(-m.z, 0.3), 90.0); }',
-    fragmentShader: 'varying vec4 vC; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = vC.a * (1.0 - smoothstep(0.35, 1.0, r)); if (a < 0.01) discard; gl_FragColor = vec4(vC.rgb, a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    fragmentShader: 'varying vec4 vC; uniform float uDim; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = vC.a * (1.0 - smoothstep(0.35, 1.0, r)); if (a < 0.01) discard; gl_FragColor = vec4(vC.rgb * uDim, a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   }));
   points.frustumCulled = false;
   points.renderOrder = 8;

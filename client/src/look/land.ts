@@ -111,9 +111,9 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = wp;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vH; uniform vec3 uSun; uniform vec3 uSunColor; uniform float uDry;')
+      .replace('#include <common>', '#include <common>\nvarying float vH; uniform vec3 uSun; uniform vec3 uSunColor, uGrass; uniform float uDry;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.30, 1.15, vH);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.42, 0.2) * (diffuseColor.g + 0.1), uDry);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.30, 1.15, vH) * uGrass;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.42, 0.2) * (diffuseColor.g + 0.1), uDry);')
       .replace('#include <opaque_fragment>', `
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 1.5);
