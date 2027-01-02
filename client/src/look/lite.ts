@@ -1,3 +1,4 @@
+import './surface';
 import * as THREE from 'three';
 
 // 그래픽카드 없이 돌아가는 PC(소프트웨어 렌더링)인지 시작할 때 한 번 알아본다. 그런 곳에서는 재질과 모양을 가볍게 만든다

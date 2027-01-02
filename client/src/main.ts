@@ -27,6 +27,7 @@ import { type Kind, armOfTier, buyItem, defenseOf, equipItem, isArmor, priceOf, 
 import weapons from '../../data/weapons.json';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
 import { type Item, type CropId, type Farm, type Field, expand, fixClock, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
+import { createDaytime } from './look/daytime';
 import { discard, join, patternTexture, shared, solid, sunDir } from './look/common';
 import { Crowd } from './look/crowd';
 import { createSky } from './look/sky';
@@ -111,18 +112,20 @@ const sound = createSound();
 const fight = createFight(scene, camera, puffs, sound);
 scene.fog = new THREE.FogExp2(0x88b4d4, look.haze);
 
-const sun = new THREE.DirectionalLight(new THREE.Color().fromArray(look.sunColor), look.sunPower);
+const sun = new THREE.DirectionalLight();
 sun.castShadow = true;
 sun.shadow.normalBias = cfg.light.normalBias;
 sun.shadow.bias = -0.0004;
 sun.shadow.radius = 2.5;
 Object.assign(sun.shadow.camera, { left: -cfg.light.shadowExtent, right: cfg.light.shadowExtent, top: cfg.light.shadowExtent, bottom: -cfg.light.shadowExtent, near: 1, far: 50 });
 scene.add(sun, sun.target, camera); // 카메라에는 1인칭의 팔이 붙는다
-const fill = new THREE.DirectionalLight(0xd8e4ff, look.fillPower); // 역광이라 어두운 앞면을 살려 주는 보조 조명
+const fill = new THREE.DirectionalLight(); // 역광이라 어두운 앞면을 살려 주는 보조 조명
 fill.position.set(0.5, 0.7, 1);
 scene.add(fill);
-if (LITE) scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x8a8060, 1.5)); // 가벼운 모드에는 하늘빛 주변광이 없어 대신한다
+const hemi = LITE ? new THREE.HemisphereLight(0xcfe4ff, 0x8a8060, look.hemi) : null;
+if (hemi) scene.add(hemi); // 가벼운 모드에는 하늘빛 주변광이 없어 대신한다
 for (const l of [sun, fill]) l.layers.enable(1);
+const daytime = createDaytime({ renderer, scene, sky, tone: water.tone, sun, fill, hemi });
 
 const flat = new Map<Color, THREE.MeshStandardMaterial>();
 const mesh = (geo: THREE.BufferGeometry, c: Color) => {
@@ -327,15 +330,11 @@ const layout = () => {
 };
 layout();
 
-// 장소 분위기: 내 섬·로비는 늦은 오후, PvP는 이지 → 노멀 → 하드로 갈수록 어둡고 붉게
+// 장소 분위기: 내 섬·로비는 시간 그대로, 다른 땅은 시간의 빛 위에 겹치고, PvP는 늘 노을이며 이지 → 노멀 → 하드로 갈수록 어둡고 붉게(look/daytime.ts)
 const calm = { dust: '#b99a6c', dry: 0, tint: [1, 1, 1], sun: look.sunColor, sunPower: look.sunPower, fill: look.fillPower, fog: '#88b4d4', haze: look.haze, exposure: look.exposure, ground: look.ground, far: [1, 1, 1], snow: 0, gray: 0, storm: 0, calm: 1, ripple: 0, mote: [1.3, 1.07, 0.62], moteMove: [0.22, 0, 0.1] };
 let dustColor = calm.dust; // 걸을 때 이는 먼지 색
 const setMood = (to: PlaceId) => {
-  const m = { ...calm, ...(places.moods as Record<string, Partial<typeof calm>>)[to] };
-  shared.uSandLo.value.fromArray(m.ground.sand[0]);
-  shared.uSandHi.value.fromArray(m.ground.sand[1]);
-  shared.uFieldLo.value.fromArray(m.ground.field[0]);
-  shared.uFieldHi.value.fromArray(m.ground.field[1]);
+  const own = (places.moods as Record<string, Partial<typeof calm>>)[to], m = { ...calm, ...own };
   shared.uFarTint.value.fromArray(m.far);
   shared.uFarSnow.value = m.snow;
   shared.uFarGray.value = m.gray;
@@ -344,19 +343,11 @@ const setMood = (to: PlaceId) => {
   shared.uBow.value = m.storm && alive ? look.bow : 0;
   shared.uFlash.value = 0;
   shared.uRipple.value = m.ripple;
-  shared.uMote.value.fromArray(m.mote);
   shared.uMoteMove.value.fromArray(m.moteMove);
   shared.uTint.value.fromArray(m.tint);
   shared.uDry.value = m.dry;
   dustColor = m.dust;
-  shared.uSunColor.value.fromArray(m.sun);
-  sun.color.fromArray(m.sun);
-  sun.intensity = m.sunPower;
-  fill.intensity = m.fill;
-  (scene.fog as THREE.FogExp2).color.set(m.fog);
-  (scene.fog as THREE.FogExp2).density = m.haze;
-  renderer.toneMappingExposure = m.exposure;
-  sky.relight();
+  daytime.place(own ? m : null, isArena(to));
 };
 // 다른 장소로: 섬을 새로 짓고, 떠나온 곳으로 가는 부두에 내린다
 let watch = '', downAt = 0, score = { kill: 0, down: 0, run: 0 }; // 쓰러져 있는 동안 따라가 보는 상대, 이번 결투의 횟수
@@ -475,6 +466,7 @@ const sail = (d: Dock) => {
   voyage = { to, from: place, ...legFor('walkOut', d, boatOf(d)) };
   fadeEl.textContent = ko.places[to];
   document.body.classList.add('sailing');
+  daytime.ahead(isArena(to));
 };
 // 새 섬 앞바다에 나타나 부두로 들어온다
 const arrive = (v: NonNullable<typeof voyage>) => {
@@ -2417,7 +2409,7 @@ const cooldown = (e: HTMLElement, k: number) => {
 };
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, get pose() { return pose; }, camera, fishModel, lineup, farm, cropModels, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, arena, renderer, scene });
+(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, get pose() { return pose; }, camera, fishModel, lineup, farm, cropModels, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, arena, renderer, scene, daytime });
 
 if (trying) {
   const d = enter(tryLand as PlaceId, 'home');
@@ -2510,7 +2502,7 @@ renderer.setAnimationLoop((t) => {
   const time = t / 1000;
   if (ready < 1) {
     let baked = 0;
-    for (let i = 0; i < look.bakeTiles; i++) baked = sky.bakeStep();
+    for (let i = 0; i < look.bakeTiles; i++) baked = daytime.load();
     ready = primed ? 1 : baked === 1 && warmed ? 0.95 : baked * 0.6 + +warmed * 0.3;
     loadBar.style.width = `${ready * 100}%`;
     if (ready === 1) view.hold(), loadEl.classList.add('done'), title || (showHelp(), firstHero());
@@ -2625,6 +2617,7 @@ renderer.setAnimationLoop((t) => {
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);
+  const relit = daytime.step(real, gap > look.halfGap, player.position);
   sky.uniforms.uSpin.value = time * 0.00025;
   flyGulls(time);
   moveSail(time);
@@ -2848,7 +2841,7 @@ renderer.setAnimationLoop((t) => {
   // 한 장면만 늦어도 반사와 그림자를 매번 그리면, 그 무게 때문에 계속 늦어진다. 요즘 빠르기의 평균으로 정한다
   gap += (Math.min(real * 1000, 50) - gap) * look.gapEase;
   const quick = gap < look.halfGap;
-  half = quick && !half;
+  half = quick && (!half || relit); // 주변광을 새로 만든 장면에는 반사를 쉰다
   // 가만히 서 있으면 그림자도 두 장면에 한 번만, 반사를 쉬는 장면에 새로 그린다(무거운 일이 한 장면에 몰리지 않게)
   renderer.shadowMap.autoUpdate = !primed || !(quick && !half && !isArena(place) && player.position.equals(stoodAt));
   stoodAt.copy(player.position);

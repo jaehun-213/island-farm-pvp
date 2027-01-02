@@ -65,9 +65,9 @@ const rimmed = (m: THREE.MeshStandardMaterial, power: string) => {
   const before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim;').replace('#include <opaque_fragment>', `
       { float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
-        outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * vec3(1.0, 0.82, 0.62) * rim * ${power}; }
+        outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * uRim * rim * ${power}; }
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `rim${power}${m.metalness}`;
