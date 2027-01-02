@@ -62,19 +62,13 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry, uRipple; uniform vec3 uSandLo, uSandHi, uFieldLo, uFieldHi; float wet, spot;
-        // 타일 무늬가 줄지어 되풀이되지 않게: 자리마다 다르게 민 무늬 둘을 얼룩(spot)에 따라 섞는다
-        vec4 loose(vec2 uv) {
-          float i = floor(spot), f = fract(spot); vec2 dx = dFdx(uv), dy = dFdy(uv);
-          vec4 a = textureGrad(uPattern, uv + sin(vec2(3.0, 7.0) * i), dx, dy), b = textureGrad(uPattern, uv + sin(vec2(3.0, 7.0) * (i + 1.0)), dx, dy);
-          return mix(a, b, smoothstep(0.3, 0.7, f - 0.1 * dot(a - b, vec4(1.0))));
-        }` + rippleGLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry, uRipple; uniform vec3 uSandLo, uSandHi, uFieldLo, uFieldHi; float wet; vec2 bent;' + rippleGLSL)
       .replace('#include <color_fragment>', `
         vec2 q = vWP.xz; float dEdge = texture2D(uLand, q / uLandSize + 0.5).g;
         vec2 qr = mat2(0.8, 0.6, -0.6, 0.8) * q; float wide = texture2D(uPattern, qr * 0.027).a;
-        vec4 n1 = texture2D(uPattern, q * 0.11); spot = (wide + n1.a * 0.6) * 18.0;
-        vec4 n2 = loose(q * 0.53), n3 = loose(qr * 1.9);
+        vec4 n1 = texture2D(uPattern, q * 0.11);
+        bent = vec2(n1.a, wide) * vec2(0.35, 1.5); // 타일 무늬가 줄지어 되풀이되지 않게, 큰 얼룩을 따라 자리를 휜다
+        vec4 n2 = texture2D(uPattern, (q + bent) * 0.53), n3 = texture2D(uPattern, (qr + bent) * 1.9);
         vec3 sand = mix(uSandLo, uSandHi, n1.a * 0.6 + n2.a * 0.5);
         sand *= 0.88 + 0.24 * n3.a;
         vec3 soilG = mix(uFieldLo, uFieldHi, n2.a) * (0.72 + 0.56 * wide);
@@ -92,7 +86,7 @@ varying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uL
         diffuseColor.rgb = c;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, wet);')
       .replace('#include <normal_fragment_maps>', `
-        { vec2 r1 = loose(vWP.xz * 0.42).rg - 0.5, r2 = loose(mat2(0.8, 0.6, -0.6, 0.8) * vWP.xz * 1.3).rg - 0.5;
+        { vec2 r1 = texture2D(uPattern, (vWP.xz + bent) * 0.42).rg - 0.5, r2 = texture2D(uPattern, (mat2(0.8, 0.6, -0.6, 0.8) * vWP.xz + bent) * 1.3).rg - 0.5;
           vec2 b = ((r1 * 0.55 + r2 * 0.4) * (1.0 - uRipple * 0.5) + ripple(vWP.xz, length(vViewPosition)) * uRipple * (1.0 - smoothstep(0.0, 0.3, -vWP.y))) * (1.0 - wet * 0.8);
           normal = normalize(normal + (viewMatrix * vec4(-b.x, 0.0, -b.y, 0.0)).xyz); }`);
   };
