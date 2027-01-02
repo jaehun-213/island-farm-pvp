@@ -16,6 +16,7 @@
     "shoulder": 0.5,
     "lookHeight": 1.72,
     "proud": { "seconds": 1.8, "speed": 6, "near": 0.45, "down": 0.5 },
+    "rush": { "fov": 6, "far": 0.05, "speed": 5, "walk": 0.15, "ride": 0.5, "roll": 0.7 },
     "follow": 10,
     "watchDelay": 1.6,
     "watchFollow": 3,
@@ -80,7 +81,7 @@
   "critters": { "kinds": { "home": "crab", "lobby": "crab", "desert": "fox", "volcano": "newt", "polar": "penguin", "storm": "turtle" }, "count": 3, "size": 1.1, "walk": 0.45, "run": 2.6, "see": 1.7, "rest": [1, 6], "stray": 2.4, "apart": 0.9, "margin": 0.35, "wide": 2, "dry": 0.12, "hut": 2 },
   "feel": {
     "hitFrom": 1.4, "buffer": 0.18, "tap": 0.12, "sum": 0.5, "hitStop": 0.05, "killStop": 0.05, "slow": 0.05, "mark": 0.3,
-    "shakeLand": 0.16, "shakeTake": 0.32, "shakeKill": 0.3, "shakeDecay": 2.6, "shakeMove": 0.08, "shakeRoll": 0.02,
+    "shakeLand": 0.16, "shakeTake": 0.32, "shakeKill": 0.3, "clash": 5, "shakeDecay": 2.6, "shakeMove": 0.08, "shakeRoll": 0.02,
     "lurch": 0.05, "squash": 0.03, "recover": 11, "spark": 0.09, "sparkSize": 1, "sparks": 24,
     "shots": { "tracers": 48, "marks": 90, "mark": 0.035, "speed": 170, "length": 5, "width": 0.011, "color": "#ffd58a", "foe": "#ff6a4a", "flash": "#ffc070", "mine": 0.34, "others": 0.75, "near": 15, "blood": "#a5342a" }
   },

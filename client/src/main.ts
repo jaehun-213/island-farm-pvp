@@ -28,7 +28,7 @@ import weapons from '../../data/weapons.json';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
 import { type Item, type CropId, type Farm, type Field, expand, fixClock, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { createDaytime } from './look/daytime';
-import { discard, join, patternTexture, safe, shared, solid, sunDir } from './look/common';
+import { discard, join, patternTexture, plopAt, safe, shared, solid, sunDir } from './look/common';
 import { Crowd } from './look/crowd';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
@@ -520,6 +520,7 @@ const leave = (to: PlaceId) => {
   messageLeft = 0; // "가서 주우세요"가 떠난 뒤까지 남지 않게
 };
 const sailStep = (dt: number) => {
+  gust = 0;
   if (!voyage) return false;
   const v = voyage, d = v.dock;
   v.t = Math.min(v.len, v.t + dt * (v.fast ? S.fast : 1));
@@ -544,8 +545,10 @@ const sailStep = (dt: number) => {
     const [way, pace] = v.leg === 'sailOut' ? [1, k] : [-1, 1 - k];
     const out = v.leg === 'sailOut' ? S.speed * v.len * k * k : S.speed * v.len * (1 - k) ** 2;
     afloat(ferry, v.at.x + d.ox * out, v.at.z + d.oz * out, v.q.clone().slerp(travelQ(d.ox * way, d.oz * way), v.leg === 'sailOut' ? smooth(k, 0, 0.5) : 1 - smooth(k, 0.5, 1)));
-    shared.uWake.value.set(ferry.position.x, ferry.position.z, d.ox * way * pace, d.oz * way * pace);
-    sound.sail();
+    gust = pace * (v.fast ? 1 : S.calm);
+    const wake = pace * (v.fast ? S.wake : 1);
+    shared.uWake.value.set(ferry.position.x, ferry.position.z, d.ox * way * wake, d.oz * way * wake);
+    sound.sail(gust);
     ferry.rotateX(Math.sin(v.t * 1.7) * 0.03);
     player.position.copy(ferry.position).setY(ferry.position.y + 0.3);
     face = v.leg === 'sailOut' ? Math.atan2(d.ox, d.oz) : Math.atan2(-d.ox, -d.oz);
@@ -647,6 +650,9 @@ const tileUnder = () => {
 // 낚시: 대기(wait초) → 입질(막대가 오가는 동안 F로 초록 칸 맞히기)
 const names: Record<string, string> = { ...ko.crops, ...ko.fish };
 let seaYaw: number | null = null; // 찌를 던지면 바다 쪽으로 돌아갈 시점(직접 돌리면 멈춘다)
+let flight = 1; // 던진 찌가 날아가는 정도(1이면 물에 떨어졌다)
+const landing = new THREE.Vector3();
+let rush = 0, gust = 0; // 빠르게 움직이는 느낌(0~1)과 배의 빠르기
 let castK = 0; // 낚시하는 동안 카메라가 다가가 찌 쪽을 본다
 let proud = 0, proudK = 0; // 잡은 물고기를 자랑하는 동안 카메라가 다가간다
 let fishing: { id: string; wait: number } | { id: string; pos: number; dir: number; zone: number } | null = null;
@@ -752,7 +758,8 @@ const pressFish = () => {
     if (!spot) return;
     const { x, z } = spot.clone().sub(player.position);
     player.rotation.y = Math.atan2(x, z);
-    bobber.position.copy(spot);
+    bobber.position.copy(landing.copy(spot));
+    flight = 0;
     seaYaw = Math.atan2(-x, -z) + cfg.camera.seaAngle;
     shadeK = 0;
     fishing = { id: rollFish(Math.random(), farm.rod, place, gain(farm, 'rare')), wait: waitSeconds(Math.random(), farm.rod) * (1 - gain(farm, 'wait')) };
@@ -764,6 +771,7 @@ const pressFish = () => {
   if (!('pos' in fishing)) return;
   if (fishing.pos >= fishing.zone && fishing.pos <= fishing.zone + fishCfg.zoneWidth) {
     splash(bobber.position);
+    plopAt(bobber.position, 1.3);
     const id = fishing.id, n = Math.abs(fishing.pos - fishing.zone - fishCfg.zoneWidth / 2) <= goldWidth(farm.rod, gain(farm, 'gold')) / 2 ? 2 : 1; // 초록 칸 한가운데 금빛 줄이면 두 마리
     shadeK = 0;
     farm.inventory[id] = (farm.inventory[id] ?? 0) + n;
@@ -2128,7 +2136,7 @@ const rotateView = (dx: number, dy: number) => {
   if (heroing()) return void (spin += dx * 2);
   if (dx || dy) seaYaw = null;
   // 조준해서 화면이 확대된 만큼 느리게 돌아, 화면 속 상대를 따라가는 빠르기가 같다. 핸드폰은 상대가 조준점 가까이 있으면 조금 더 느리다
-  const slow = (Math.tan(camera.fov * RAD / 2) / Math.tan((eyeK > 0.5 ? cfg.camera.eye.fov : cfg.camera.fov) * RAD / 2)) * (sticky ? cfg.assist.stick : 1);
+  const slow = (Math.tan((camera.fov - cfg.camera.rush.fov * rush) * RAD / 2) / Math.tan((eyeK > 0.5 ? cfg.camera.eye.fov : cfg.camera.fov) * RAD / 2)) * (sticky ? cfg.assist.stick : 1);
   [dx, dy] = [dx * options.look * slow, dy * options.look * slow];
   turn.yaw -= dx;
   // 튀어 오른 총구를 끌어내리면 반동부터 지운다. 그래야 다 쏜 뒤 시점이 아래로 처지지 않는다
@@ -2383,6 +2391,7 @@ const feed = (mine: boolean, by: string, how: string, to: string) => {
   while (feedEl.children.length > 4) feedEl.lastChild!.remove();
 };
 const shake = (k: number) => { if (options.shake) trauma = Math.min(1, trauma + k); };
+let clashAt = -99; // 마지막으로 맞거나 맞힌 때. 음악이 이때 가장 세다
 const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if ((e.type === 'shoot' || e.type === 'swing') && e.who === 'me') fireLeft = 0; // 한 번 누르면 한 발
   if (e.type === 'roll' && e.who === 'me') play('roll');
@@ -2397,6 +2406,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
     recoil.side += side * RAD * calm;
     shake(up * cfg.recoil.shake);
   }
+  if ((e.type === 'hit' || e.type === 'kill') && (e.to === 'me' || e.from === 'me')) clashAt = shared.uTime.value;
   if (e.type === 'hit' && e.to === 'me') {
     play('hurt');
     buzz('hurt');
@@ -2752,7 +2762,10 @@ renderer.setAnimationLoop((t) => {
   pivotTo.set(seen.x + cosY * shoulder, cfg.camera.lookHeight + seen.y * 0.5 - cfg.camera.proud.down * proudK, seen.z - sinY * shoulder);
   if (castK > 0.01) pivotTo.lerp(bobber.position, cfg.camera.seaLook * castK);
   pivot.lerp(pivotTo, Math.min(1, (seen === player.position ? cfg.camera.follow : cfg.camera.watchFollow) * dt));
-  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (riding ? autoCfg.tractor.zoom : 1) * (1 - cfg.camera.proud.near * proudK) * (1 - cfg.camera.seaNear * castK);
+  // 달리기·배·구르기: 빠를수록 화각이 넓어지고 조금 멀어진다. 결투장에서는 조준이 바뀌지 않게 구를 때만. 화면 흔들림을 끄면 그대로 둔다
+  const R = cfg.camera.rush, go = !options.shake ? 0 : me.rolling > 0 && me.alive ? R.roll : voyage ? gust : isArena(place) || !(input.x || input.z) ? 0 : riding ? R.ride : hurry === 1 ? 1 : R.walk;
+  rush += (go - rush) * Math.min(1, R.speed * real);
+  const far = Math.hypot(cfg.camera.distance, cfg.camera.height - cfg.camera.lookHeight) * turn.zoom * (1 + R.far * rush) * (riding ? autoCfg.tractor.zoom : 1) * (1 - cfg.camera.proud.near * proudK) * (1 - cfg.camera.seaNear * castK);
   const E = cfg.camera.eye;
   eyeK = THREE.MathUtils.clamp(eyeK + (inside ? dt : -dt) / E.seconds, 0, 1);
   const eye = THREE.MathUtils.smoothstep(eyeK, 0, 1);
@@ -2830,7 +2843,7 @@ renderer.setAnimationLoop((t) => {
     camera.position.lerp(toMe, eye);
     camera.lookAt(from.copy(camera.position).sub(hitAt.set(sinV * Math.cos(pitch), Math.sin(pitch), cosV * Math.cos(pitch))));
   }
-  const wideFov = THREE.MathUtils.lerp(cfg.camera.fov, E.fov, eye), fov = isArena(place) && gun ? THREE.MathUtils.lerp(wideFov, Math.min(wideFov, gun.zoom), aimK) : wideFov;
+  const wideFov = THREE.MathUtils.lerp(cfg.camera.fov, E.fov, eye) + R.fov * rush, fov = isArena(place) && gun ? THREE.MathUtils.lerp(wideFov, Math.min(wideFov, gun.zoom), aimK) : wideFov;
   if (Math.abs(fov - camera.fov) > 0.01) (camera.fov = fov), camera.updateProjectionMatrix();
   const [a0, a1] = cfg.camera.clear, [b0, b1] = E.clear;
   shared.uClear.value.set(THREE.MathUtils.lerp(a0, b0, eye), THREE.MathUtils.lerp(a1, b1, eye)); // 뒤에서 볼 때는 화면을 가리는 잎을 비우고, 1인칭에서는 발밑 작물이 사라지지 않게 눈앞만 비운다
@@ -2882,6 +2895,7 @@ renderer.setAnimationLoop((t) => {
   {
     fishing = { id: fishing.id, pos: 0, dir: 1, zone: Math.random() * (1 - fishCfg.zoneWidth) };
     splash(bobber.position);
+    plopAt(bobber.position, 1);
     sound.bite();
     buzz('bite');
     puffs.burst({ at: bobber.position, count: 24, color: '#dff4ff', size: 0.05, speed: 0.9, up: 1.8, life: 0.6, gravity: 7 });
@@ -2898,15 +2912,23 @@ renderer.setAnimationLoop((t) => {
   barEl.hidden = !(fishing && 'pos' in fishing);
   document.body.classList.toggle('bite', !barEl.hidden);
   document.body.classList.toggle('fishing', !!fishing);
+  sound.heat(!isArena(place) || !me.alive ? 0 : time - clashAt < cfg.feel.clash ? 2 : fight.w.time - sawFoe < cfg.feel.clash ? 1 : 0);
   rodPivot.visible = bobber.visible = line.visible = !!fishing || !primed;
   sample.visible = !primed;
   swimShade(dt, time);
   if (fishing) {
-    // 입질 중엔 찌가 위아래로 빠르게 까딱인다
-    bobber.position.y = sea(bobber.position.x, bobber.position.z) - ('pos' in fishing ? Math.abs(Math.sin(now / 1000 * fx.bobSpeed)) * fx.bobDepth : 0);
+    // 던지면 뒤로 젖힌 낚싯대가 앞으로 휘고, 찌가 끝에서 날아가 물에 떨어진다(떨어지는 때는 소리의 '퐁'에 맞춘다)
+    const flying = flight < 1;
+    flight = Math.min(1, flight + dt / fx.flight);
+    const whip = Math.min(1, flight / fx.letGo), fly = Math.max(0, flight - fx.letGo) / (1 - fx.letGo);
+    rodPivot.rotation.x = Math.PI / 4 - fx.swing * (1 - whip * whip) + 0.35 * Math.sin(fly * Math.PI);
     player.updateMatrixWorld();
     // 기다리는 동안 줄은 느슨하게 늘어지고, 물면 팽팽해진다
     const tip = rodTip.getWorldPosition(new THREE.Vector3()), sag = 'pos' in fishing ? 0 : fx.sag;
+    const y = sea(landing.x, landing.z);
+    if (flight < 1) bobber.position.lerpVectors(tip, landing.setY(y), fly).y += fx.arc * 4 * fly * (1 - fly);
+    else bobber.position.copy(landing).setY(y - ('pos' in fishing ? Math.abs(Math.sin(now / 1000 * fx.bobSpeed)) * fx.bobDepth : 0)); // 입질 중엔 찌가 위아래로 빠르게 까딱인다
+    if (flying && flight === 1) plopAt(landing, 0.8), puffs.burst({ at: bobber.position, count: 18, color: '#dff4ff', size: 0.07, speed: 0.55, up: 1.5, life: 0.5, gravity: 7 });
     line.geometry.setFromPoints(Array.from({ length: 11 }, (_, i) => { const p = tip.clone().lerp(bobber.position, i / 10); p.y -= sag * 4 * (i / 10) * (1 - i / 10); return p; }));
   }
   for (const d of drops) {

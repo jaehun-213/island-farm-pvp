@@ -5,6 +5,7 @@
   "waves": [{ "loop": "waves", "vol": 0.65, "rate": 1, "every": 0.041 }],
   "bird": { "every": 11 },
   "feet": 0.35,
+  "heat": { "base": [0.6, 0.85, 1], "drums": [0, 0.75, 1], "lead": [0, 0, 1], "rise": 0.03, "fall": 1.3 },
   "places": {
     "home": { "song": "island", "shift": 0, "step": "grass", "birds": ["bird", "bird", "gull"], "air": [{ "loop": "wind", "vol": 0.15, "rate": 1.2, "every": 0.13 }] },
     "lobby": { "song": "island", "shift": 0, "step": "grass", "birds": ["bird", "gull", "gull"], "air": [{ "loop": "wind", "vol": 0.15, "rate": 1.2, "every": 0.13 }] },

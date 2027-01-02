@@ -81,7 +81,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uLandSize, uLevel, uSpin; uniform vec4 uWake; uniform sampler2D uLand, uPattern; uniform vec3 uSun, uSunColor, uTint, uShallow, uWaterMid, uDeep, uCap, uFoam; uniform vec2 uTight; uniform float uSpark, uRipples; uniform float uStorm; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
+      uniform float uTime, uLandSize, uLevel, uSpin; uniform vec4 uWake, uPlop; uniform sampler2D uLand, uPattern; uniform vec3 uSun, uSunColor, uTint, uShallow, uWaterMid, uDeep, uCap, uFoam; uniform vec2 uTight; uniform float uSpark, uRipples; uniform float uStorm; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
       varying vec3 vW; varying vec2 vP; varying float vH; varying float vAmp;
       ${waves} ${skyGLSL} ${cloudGLSL}
       vec2 ripple(vec2 p, float s, vec2 v){ return texture2D(uPattern, p * s + v * uTime).rg * 2.0 - 1.0; }
@@ -101,6 +101,13 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         // 잔물결 세 겹
         vec2 g = ripple(vP, 0.035, vec2(0.006, 0.010)) * 0.34 + ripple(vP.yx, 0.09, vec2(-0.017, 0.013)) * 0.30 + ripple(vP, 0.31, vec2(0.035, -0.05)) * 0.20;
         g *= uRipples * mix(0.42, 0.72, vAmp) * smoothstep(0.0, 0.5, depth + 0.12);
+        // 물에 떨어진 자리에서 퍼지는 동그란 물결
+        float age = uTime - uPlop.z, stir = 0.0;
+        if (uPlop.w * step(0.0, age) > 0.0 && age < 6.0) {
+          vec2 o = vP - uPlop.xy; float r = length(o) + 0.001, front = age * 0.62;
+          g += o / r * sin((r - front) * 26.0 / (1.0 + age * 0.45)) * exp(-pow((r - front * 0.75) / (0.07 + age * 0.24), 2.0) - age * 0.8) * uPlop.w * 3.2;
+          stir = uPlop.w * (1.0 - smoothstep(0.03, 0.2 + age * 0.1, r)) * (1.0 - smoothstep(0.3, 5.5, age));
+        }
         float farK = exp(-dist * 0.004);
         vec3 N = normalize(vec3(-sw.y - g.x * mix(0.55, 1.0, farK), 1.0, -sw.z - g.y * mix(0.55, 1.0, farK)));
         // 비스듬히 볼 때 등 돌린 물결은 앞 물결에 가려 보이지 않는다. 뚝 자르면 조각난 얼룩이 생겨, 보이는 쪽으로 부드럽게 돌려세운다
@@ -163,6 +170,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
           float churn = 1.0 - smoothstep(0.10, 0.45 + back2 * 0.12, side + sway * 0.6), within = 1.0 - smoothstep(out2 * 0.6, out2, side);
           foam = max(foam, fade * smoothstep(0.25, 0.9, max(max(arm, churn * 0.85), within * 0.55) * (0.35 + lace * 1.15)));
         }
+        foam = max(foam, smoothstep(0.3, 0.75, stir * (0.45 + lace)) * 0.9);
         foam *= step(0.0005, depth);
         vec3 col = mix(body, refl, F) + spec * (1.0 - foam);
         alpha = max(alpha, max(F, clamp(dot(spec, vec3(0.33)), 0.0, 1.0)));

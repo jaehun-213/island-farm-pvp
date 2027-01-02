@@ -3,7 +3,7 @@ import cfg from '../../../data/scene.json';
 import palette from '../../../data/palette.json';
 import { fishTable } from '../../../shared/fish';
 import { fishModel } from './character';
-import { type Bit, C, discard, join, paint, solid } from './common';
+import { type Bit, C, discard, join, paint, plopAt, solid } from './common';
 import type { createPuffs } from './fx';
 import { seg } from './lite';
 
@@ -150,7 +150,7 @@ export const createLeaper = (scene: THREE.Scene, puffs: ReturnType<typeof create
       fish.position.copy(from).addScaledVector(way, t * L.span).setY(level - 0.2 + 4 * L.high * t * (1 - t));
       return void fish.rotation.set(0, Math.atan2(-way.z, way.x), Math.atan2(4 * L.high * (1 - 2 * t), L.span));
     }
-    if (fish) splash((level = sea(fish.position.x, fish.position.z))), plop(fish.position.distanceTo(me)), discard(fish), (fish = null);
+    if (fish) splash((level = sea(fish.position.x, fish.position.z))), plopAt(fish.position, 1), plop(fish.position.distanceTo(me)), discard(fish), (fish = null);
     if (!calm || (wait -= dt) > 0) return;
     wait = any(L.wait);
     camera.getWorldDirection(view);

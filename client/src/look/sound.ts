@@ -176,6 +176,7 @@ export const createSound = () => {
   return {
     start,
     setVolume: (to: typeof volume) => { volume = to; level(); },
+    heat: (to: number) => music?.heat(to),
     place: (id: string) => { at = id; if (ctx) { music.place(id); blow(); } },
     // 수확은 이어서 거둘수록 조금씩 높아진다. 트랙터는 잎 쓸리는 소리만 잔잔하게 잇는다
     harvest: (run = 0, ride = false) => ride ? farm('mow', 1, 0.36) : farm('harvest', 1 + Math.min(run, 9) * 0.012),
@@ -193,8 +194,8 @@ export const createSound = () => {
     roll: (far = 0) => play('roll', { far }),
     engine: (go: boolean) => hold('engine', go ? 0.9 : 0.6, go ? 1.2 : 0.85),
     // 뱃길: 낮은 물살이 부풀었다 잦아들고, 물결이 뱃전을 치고, 가끔 나무가 삐걱댄다
-    sail: () => {
-      hold('hull', 0.9);
+    sail: (go: number) => {
+      hold('hull', 0.5 + 0.5 * go, 0.86 + 0.24 * go); // 빠를수록 크고 높게
       if (!ctx || ctx.currentTime < creakAt) return;
       if (creakAt) play('creak');
       creakAt = ctx.currentTime + 2.4 + Math.random() * 3;

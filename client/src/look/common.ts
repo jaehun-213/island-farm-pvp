@@ -13,6 +13,7 @@ export const shared = {
   uTime: { value: 0 },
   uClear: { value: new THREE.Vector2() }, // 카메라 앞을 비우는 거리(안쪽은 모두, 바깥쪽부터 비우기 시작)
   uBody: { value: new THREE.Vector3() }, // 카메라에서 본 내 몸의 자리(가로/깊이, 세로/깊이, 깊이). 깊이 0이면 쓰지 않는다
+  uPlop: { value: new THREE.Vector4() }, // 물에 떨어진 것: 자리(x, z), 시각, 세기
   uWake: { value: new THREE.Vector4() }, // 가는 배: 자리(x, z)와 가는 방향 × 빠르기(0이면 물살 없음)
   uSun: { value: sunDir },
   uSunColor: { value: new THREE.Color().fromArray(now.sun) },
@@ -75,6 +76,9 @@ vec2 ripple(vec2 p, float dist){
   float some = 0.45 + 0.55 * sin(p.x * 0.7 + 1.3) * sin(p.y * 0.55 + p.x * 0.3);
   return vec2(0.26, 0.96) * some * (cos(a) + 0.35 * cos(a * 2.0 + 0.6)) * (1.0 - smoothstep(7.0, 26.0, dist));
 }`;
+
+// 물에 무엇이 떨어진 자리에서 동그란 물결이 퍼지고 거품이 천천히 꺼진다(water.ts가 그린다)
+export const plopAt = ({ x, z }: { x: number; z: number }, power: number) => void shared.uPlop.value.set(x, z, shared.uTime.value, power);
 
 // 난수: 새로고침해도 같은 섬이 나오게 씨앗을 고정한다
 export { rng };
