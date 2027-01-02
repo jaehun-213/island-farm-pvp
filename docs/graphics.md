@@ -42,6 +42,9 @@
 ## 고친 뒤 확인하는 법
 1. `npm run build` 후 `npx vite preview --port 4173`
    - QUALITY_CHECK.md의 항목을 잴 때는 `tools/quality/`를 쓴다(파일마다 첫 줄에 무엇을 재는지와 쓰는 법이 있다. 기본 포트 4199, `PORT=`로 바꾼다).
+   - 고정 장면 S1~S6과 성능은 `npx vite build` 뒤 `node tools/quality/run.mjs <폴더> [견줄 폴더]` 한 줄이면 된다(1920x1080, 높음. 두 번 돌리면 사진이 한 글자도 다르지 않다). 고치기 전 것은 `quality/before/`에 있고 덮어쓰지 않는다.
+   - 게임 전체를 진짜 입력으로 끝까지 해 보는 것은 `tools/quality/whole.mjs`.
+   - 그래픽카드가 있는 진짜 기기의 속도는 배포된 주소의 `measure.html`에서 잰다(약 7분. 내 저장은 읽지도 바꾸지도 않는다). 이 컨테이너에서 잰 시간은 그래픽카드의 빠르기가 아니다.
 2. `node tools/shot.mjs high` → `shots/`에 네 방향 화면이 저장된다. 직접 보고 가장 어색한 3가지를 고친다.
 3. `npm test`, `npm run e2e`
 

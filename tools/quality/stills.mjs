@@ -1,5 +1,5 @@
 // 멈춘 장면 S1~S4를 찍는다: node tools/quality/stills.mjs <저장할 폴더> [이름…]
-import { launch, open, shot } from './stage.mjs';
+import { EXT, launch, open, shot } from './stage.mjs';
 const [out, ...names] = process.argv.slice(2);
 const S1 = { me: [0.35, 1.2], turn: { yaw: 0.2, pitch: 0.02, zoom: 1 } };
 export const stills = {
@@ -31,7 +31,7 @@ for (const id of todo) {
     await window.__run(1500);
     return { calls: g.renderer.info.render.calls, tris: g.renderer.info.render.triangles };
   }, s);
-  await shot(p, `${out}/${id}.png`, [1280, 720]);
+  await shot(p, `${out}/${id}.${EXT}`);
   console.log(id, JSON.stringify(say), Date.now() - t0);
 }
 console.log('오류', [...p.errors]);
