@@ -344,14 +344,17 @@ const scarfMat = rimmed(paint({ side: THREE.DoubleSide, roughness: 0.8 }, 0.35),
 const createScarf = (color: THREE.ColorRepresentation, body: THREE.Object3D) => {
   const N = 9, gap = 0.072, col: number[] = [], idx: number[] = [], geo = new THREE.BufferGeometry();
   const tails = [{ from: v3([-0.115, 0.50, -0.06]), w: 0.066, n: N }, { from: v3([-0.07, 0.505, -0.10]), w: 0.056, n: N - 2 }].map(({ from, w, n }) => {
-    const rows = (n - 1) * 4 + 1, at = col.length / 3; // 마디 사이를 넷으로 나눠 부드럽게 잇는다
-    for (let i = 0; i < rows; i++) {
-      const c = C(color);
-      if (Math.abs(i - (rows - 6)) < 2) c.copy(linen); // 끝에 흰 줄무늬
-      for (let k = 0; k < 2; k++) col.push(c.r, c.g, c.b);
-      if (i < rows - 1) idx.push(...[0, 1, 2, 1, 3, 2].map((k) => at + i * 2 + k));
-    }
-    return { from, w, n, at, p: Array.from({ length: n }, () => new THREE.Vector3()), q: Array.from({ length: n }, () => new THREE.Vector3()), fresh: true };
+    const end = (n - 1) * 4, at = col.length / 3; // 마디 사이를 넷으로 나눠 부드럽게 잇는다
+    // 끝의 흰 줄무늬는 면을 나눠 칠한다. 이어진 면에 칠하면 두 색이 번져 흐려진다
+    const rows = [[0, end - 7], [end - 7, end - 4], [end - 4, end]].flatMap(([a, b], j) => {
+      const c = j === 1 ? linen : C(color);
+      return Array.from({ length: b - a + 1 }, (_, i) => {
+        if (a + i < b) idx.push(...[0, 1, 2, 1, 3, 2].map((k) => col.length / 3 + k));
+        for (let k = 0; k < 2; k++) col.push(c.r, c.g, c.b);
+        return a + i;
+      });
+    });
+    return { from, w, n, at, rows, p: Array.from({ length: n }, () => new THREE.Vector3()), q: Array.from({ length: n }, () => new THREE.Vector3()), fresh: true };
   });
   const a = new THREE.BufferAttribute(new Float32Array(col.length), 3);
   geo.setAttribute('position', a);
@@ -415,15 +418,15 @@ const createScarf = (color: THREE.ColorRepresentation, body: THREE.Object3D) => 
           s.p[i].y = Math.max(s.p[i].y, 0.06);
         }
       }
-      for (let i = 0, rows = (s.n - 1) * 4; i <= rows; i++) {
-        const k = i / rows;
-        bend(s.p, Math.min(s.n - 2, i >> 2), i === rows ? 1 : (i % 4) / 4);
+      for (let j = 0, end = (s.n - 1) * 4; j < s.rows.length; j++) {
+        const i = s.rows[j], k = i / end;
+        bend(s.p, Math.min(s.n - 2, i >> 2), i === end ? 1 : (i % 4) / 4);
         side.set(0, 1, 0).addScaledVector(d, -d.y);
         side.x += 0.12; // 똑바로 늘어졌을 때도 폭 방향이 정해지게
         side.addScaledVector(d, -side.dot(d)).normalize();
         side.multiplyScalar(s.w * (0.72 + 0.28 * Math.min(1, k * 4)));
-        a.setXYZ(s.at + i * 2, local.x + side.x, local.y + side.y, local.z + side.z);
-        a.setXYZ(s.at + i * 2 + 1, local.x - side.x, local.y - side.y, local.z - side.z);
+        a.setXYZ(s.at + j * 2, local.x + side.x, local.y + side.y, local.z + side.z);
+        a.setXYZ(s.at + j * 2 + 1, local.x - side.x, local.y - side.y, local.z - side.z);
       }
     }
     a.needsUpdate = true;

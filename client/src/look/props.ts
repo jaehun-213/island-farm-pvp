@@ -64,8 +64,9 @@ export const hutModel = () => {
     }
     bits.push({ g: box(3.0, 0.03, 2.64), c: '#6b4a2a', p: [0, 1.6, 0] });
     bits.push({ g: new THREE.CapsuleGeometry(0.1, 0.95, 5, 10), c: '#c9964c', p: [0, 2.66, 0], r: [0, 0, Math.PI / 2] });
-    // 벽에 기댄 서프보드
-    bits.push({ g: new THREE.SphereGeometry(1, 20, 14), of: 'gloss', c: (_x, y) => C(Math.abs(y - 0.95) < 0.07 || Math.abs(y - 1.12) < 0.03 ? '#ff7f6e' : '#fff3d8'), s: [0.17, 0.72, 0.035], p: [0.99, 0.92, 0.93], r: [-0.12, 0, 0.1] });
+    // 벽에 기댄 서프보드. 띠마다 면을 나눠 색이 번지지 않게 한다
+    const bands = [1, 0.32, 0.24, 0.14, -0.06, -1].map(Math.acos);
+    for (let i = 0; i < 5; i++) bits.push({ g: new THREE.SphereGeometry(1, 20, i % 4 ? 2 : 8, 0, Math.PI * 2, bands[i], bands[i + 1] - bands[i]), of: 'gloss', c: i % 2 ? '#ff7f6e' : '#fff3d8', s: [0.17, 0.72, 0.035], p: [0.99, 0.92, 0.93], r: [-0.12, 0, 0.1] });
     return bits;
   }), main));
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.5), lamp);
