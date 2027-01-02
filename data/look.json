@@ -21,7 +21,7 @@
     "perTile": 420,
     "max": 60000,
     "height": 0.15,
-    "cell": 16
+    "cell": 28
   },
   "wind": 1.0,
   "blob": {

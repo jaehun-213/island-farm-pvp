@@ -99,15 +99,23 @@ export const createSound = () => {
     const birds = places[at].birds;
     if (birds && now.stars < 0.5) play(birds[Math.floor(Math.random() * birds.length)] as Once, { vol: 0.5 + Math.random() * 0.6 });
   };
+  // 소리 장치를 여는 것만으로 한 장면이 걸리기도 해서, 나머지는 그다음에 만든다(타이틀을 누르는 순간 멈칫하지 않게)
+  let opened: AudioContext | null = null;
   const start = () => {
-    if (ctx) return void (ctx.state !== 'running' && !document.hidden && ctx.resume());
+    if (opened) return void (opened.state !== 'running' && !document.hidden && opened.resume());
     try {
-      ctx = new AudioContext();
+      opened = new AudioContext();
     } catch { return; }
+    setTimeout(build);
+  };
+  const build = () => {
+    ctx = opened!;
     out = ctx.createGain();
     // 여러 소리가 겹쳐도 찢어지지 않게 마지막에 눌러 준다
     const press = new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 8, attack: 0.003, release: 0.2 });
-    press.connect(ctx.destination);
+    // 그래도 1을 넘는 꼭대기는 부드럽게 눌러 찢어지지 않게 한다(0.75까지는 그대로)
+    const half = new GainNode(ctx, { gain: 0.5 }), soft = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 4097 }, (_, i) => { const v = i / 1024 - 2, a = Math.abs(v); return a < 0.75 ? v : Math.sign(v) * (0.75 + 0.22 * Math.tanh((a - 0.75) / 0.22)); }) });
+    press.connect(half).connect(soft).connect(ctx.destination);
     out.connect(press);
     tune = ctx.createGain();
     tune.connect(press);
@@ -179,9 +187,9 @@ export const createSound = () => {
     close: () => play('close'),
     wear: () => play('wear'),
     cheer: () => { play('hammer'); play('hammer', { wait: 0.24 }); setTimeout(keys, 450, [523, 784], 0.1, 0.6, 0.2); }, // 등대 한 층, 개간 끝
-    step: (side: number) => play(places[at].step as Once, { side: side * musicCfg.feet }),
+    step: (side: number, run: number) => play(places[at].step as Once, { side: side * musicCfg.feet, vol: 0.85 + 0.3 * run, rate: 0.97 + 0.08 * run }), // 뛸수록 세고 짧게 디딘다
     jump: () => play('jump'),
-    land: () => play('land'),
+    land: (k = 1) => play('land', { vol: 0.45 + 0.55 * k }),
     roll: (far = 0) => play('roll', { far }),
     engine: (go: boolean) => hold('engine', go ? 0.9 : 0.6, go ? 1.2 : 0.85),
     // 뱃길: 낮은 물살이 부풀었다 잦아들고, 물결이 뱃전을 치고, 가끔 나무가 삐걱댄다

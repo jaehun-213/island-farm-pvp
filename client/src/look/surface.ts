@@ -37,6 +37,11 @@ C.lights_fragment_end += `
 #endif
 `;
 
+// 그림자를 그리는 둘레 끝에서 뚝 끊기지 않고 서서히 사라진다
+const faded = 'mix( 1.0, shadow, shadowIntensity )';
+if (!C.shadowmap_pars_fragment.includes(faded)) throw new Error('three.js의 그림자 계산이 바뀌었다');
+C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replaceAll(faded, 'mix( 1.0, shadow, shadowIntensity * ( 1.0 - smoothstep( 0.42, 0.5, max( abs( shadowCoord.x - 0.5 ), abs( shadowCoord.y - 0.5 ) ) ) ) )');
+
 // 4. 나뭇결·흙·천의 잔무늬. 물건에 붙어 함께 움직이고, 화소보다 작아지면 사라져 자글거리지 않는다
 const grain = '\n#ifdef STANDARD\n  varying vec3 vGrain;\n#endif\n';
 C.uv_pars_vertex += grain;

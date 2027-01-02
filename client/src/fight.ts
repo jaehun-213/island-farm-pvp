@@ -13,7 +13,7 @@ import { type Arm, type Body, armOfTier, fullDefense } from '../../shared/items'
 import { type Drop, alive, pickUp } from '../../shared/drop';
 import look_ from '../../data/look.json';
 import { std, withDetail } from './look/lite';
-import { discard, join, solid } from './look/common';
+import { discard, join, safe, solid } from './look/common';
 import { type Armor, createPlayer, type Duel } from './look/character';
 import heroes from '../../data/heroes.json';
 import { hairsOf, type Face } from '../../shared/heroes';
@@ -28,21 +28,25 @@ const now = () => Date.now() / 1000;
 const F = scene_.feel;
 const X = F.shots;
 
-// 맞은 자리의 번쩍임: 별 모양 빛을 몇 개 만들어 두고 돌려 쓴다
-const sparkTex = (() => {
+// 총구와 맞은 자리의 번쩍임: 끝이 뾰족한 불꽃 혀가 들쭉날쭉 뻗는다. 세 가지를 번갈아 돌려 가며 쓴다
+const sparkTex = [5, 6, 7].map((n) => {
   const c = document.createElement('canvas');
-  [c.width, c.height] = [64, 64];
-  const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(255,255,255,1)');
-  r.addColorStop(0.25, 'rgba(255,236,170,.9)');
-  r.addColorStop(1, 'rgba(255,170,60,0)');
-  g.fillStyle = r;
-  g.fillRect(0, 0, 64, 64);
+  [c.width, c.height] = [128, 128];
+  const g = c.getContext('2d')!, glow = (r: number, ...stops: [number, string][]) => { const f = g.createRadialGradient(64, 64, 0, 64, 64, r); for (const s of stops) f.addColorStop(...s); g.fillStyle = f; };
+  glow(64, [0, 'rgba(255,214,130,.75)'], [0.35, 'rgba(255,170,70,.28)'], [1, 'rgba(255,130,40,0)']);
+  g.fillRect(0, 0, 128, 128);
   g.globalCompositeOperation = 'lighter';
-  g.fillStyle = 'rgba(255,250,220,.9)';
-  for (const [w, h] of [[64, 4], [4, 64]]) g.fillRect(32 - w / 2, 32 - h / 2, w, h);
+  glow(62, [0, 'rgba(255,255,240,1)'], [0.45, 'rgba(255,220,140,.8)'], [1, 'rgba(255,140,50,0)']);
+  for (let k = 0; k < n; k++) {
+    const a = ((k + Math.random() * 0.6) / n) * Math.PI * 2, long = 30 + Math.random() * 32, w = 0.2 + Math.random() * 0.16;
+    g.beginPath();
+    g.moveTo(64 + Math.cos(a - w * 3) * 7, 64 + Math.sin(a - w * 3) * 7);
+    g.quadraticCurveTo(64 + Math.cos(a - w) * long * 0.45, 64 + Math.sin(a - w) * long * 0.45, 64 + Math.cos(a) * long, 64 + Math.sin(a) * long);
+    g.quadraticCurveTo(64 + Math.cos(a + w) * long * 0.45, 64 + Math.sin(a + w) * long * 0.45, 64 + Math.cos(a + w * 3) * 7, 64 + Math.sin(a + w * 3) * 7);
+    g.fill();
+  }
   return new THREE.CanvasTexture(c);
-})();
+});
 
 // 위로 갈수록 옅어지는 빛(아래 1 → 위 0)
 const fadeUp = (() => {
@@ -187,8 +191,8 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
   };
   const chest = (f: Fighter) => new THREE.Vector3(f.x, f.y + 1.2, f.z);
   const lookOf = (id: string) => bots.find((b) => b.f.id === id)?.look;
-  const sparks = Array.from({ length: F.sparks }, () => {
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  const sparks = Array.from({ length: F.sparks }, (_, k) => {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex[k % 3], blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     m.visible = false;
     m.renderOrder = 3;
     scene.add(m);
@@ -199,7 +203,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
     const sp = sparks[nextSpark++ % sparks.length];
     sp.m.position.copy(at);
     sp.m.material.color.set(color);
-    [sp.age, sp.size] = [0, size];
+    [sp.age, sp.size] = [0, safe.flash ? size * (0.85 + Math.random() * 0.3) : size * 0.3];
     sp.m.material.rotation = spin;
   };
   // 총알이 지나간 빛줄기: 한 번에 그리는 가는 막대들. 총구에서 닿은 곳까지 빠르게 날아간다
@@ -290,10 +294,9 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
 
   const update = (dt: number, time: number) => {
     for (const b of bots) botThink(w, b.f, b.brain, dt);
-    const [loading, flying] = [me.reload > 0, me.y > 0.25];
+    const loading = me.reload > 0;
     const events: Event[] = stepWorld(w, dt);
     if (loading && me.reload === 0 && me.swap <= 0) sound.loaded(); // 탄창이 다 들어갔다
-    if (flying ? me.y === 0 : false) sound.land();
     for (const e of events) {
       if (e.type === 'shoot') shoot(e);
       else if (e.type === 'swing' || e.type === 'swap' || e.type === 'reload') {
@@ -305,6 +308,7 @@ export const createFight = (scene: THREE.Scene, camera: THREE.Camera, puffs: Ret
         lookOf(e.who)?.play('roll');
         if (far < X.near) sound.roll(far);
       } else if (e.type === 'jump' && e.who === 'me') sound.jump();
+      else if (e.type === 'land' && e.who === 'me') sound.land(Math.min(1, e.speed / 5));
       else if (e.type === 'heal') {
         const f = w.fighters.find((f) => f.id === e.who)!;
         puffs.burst({ at: chest(f), count: 16, color: '#8df07a', size: 0.07, speed: 0.7, up: 1.6, life: 0.7, gravity: -0.5 });

@@ -30,7 +30,7 @@ const safe = 'vec3 safe(vec3 c){ return any(isnan(c)) || any(isinf(c)) ? vec3(0.
 const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: boolean) => {
   const flat = { type: THREE.HalfFloatType, depthBuffer: false };
   const shot = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false }), beams = new THREE.WebGLRenderTarget(1, 1, flat);
-  const uniforms = { tDiffuse: { value: shot.texture }, uBeams: { value: beams.texture }, uAt: { value: new THREE.Vector2() }, uPower: { value: 0 }, uBloom: { value: null as THREE.Texture | null }, uSat: shared.uSat, uCurve: shared.uCurve, uDark: shared.uDark, uLight: shared.uLight, uVignette: shared.uVignette };
+  const uniforms = { tDiffuse: { value: shot.texture }, uBeams: { value: beams.texture }, uAt: { value: new THREE.Vector2() }, uDot: { value: new THREE.Vector2() }, uPower: { value: 0 }, uBloom: { value: null as THREE.Texture | null }, uSat: shared.uSat, uCurve: shared.uCurve, uDark: shared.uDark, uLight: shared.uLight, uVignette: shared.uVignette };
   // 해 쪽으로 밝은 화소를 번지게 한다
   const rays = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform vec2 uAt; varying vec2 vUv; ${safe}
@@ -47,9 +47,23 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
       gl_FragColor = vec4(sum / 22.0 * vec3(1.0, 0.80, 0.55), 1.0);
     }` });
   const last = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse, uBeams, uBloom; uniform float uPower, uSat, uCurve, uVignette; uniform vec3 uDark, uLight; varying vec2 vUv; ${safe}
+    uniform sampler2D tDiffuse, uBeams, uBloom; uniform float uPower, uSat, uCurve, uVignette; uniform vec3 uDark, uLight; uniform vec2 uDot; varying vec2 vUv; ${safe}
+    // 밝은 하늘 앞의 모서리는 여러 점으로 나눠 그려도(MSAA) 계단이 남는다. 화면에 보일 밝기로 모서리를 찾아 그 방향으로만 섞는다(FXAA)
+    vec3 tone(vec2 uv){ vec3 c = safe(texture2D(tDiffuse, uv).rgb); return c / (1.0 + max(c.r, max(c.g, c.b))); }
+    vec3 shot(){
+      const vec3 L = vec3(0.299, 0.587, 0.114); vec3 m = tone(vUv);
+      float M = sqrt(dot(m, L)), a = sqrt(dot(tone(vUv + uDot * vec2(-1.0, 1.0)), L)), b = sqrt(dot(tone(vUv + uDot), L)), c = sqrt(dot(tone(vUv - uDot), L)), d = sqrt(dot(tone(vUv + uDot * vec2(1.0, -1.0)), L));
+      float lo = min(M, min(min(a, b), min(c, d))), hi = max(M, max(max(a, b), max(c, d)));
+      if (hi - lo > max(0.05, hi * 0.14)) {
+        vec2 dir = vec2(c + d - a - b, a + c - b - d);
+        dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a + b + c + d) * 0.03, 0.008)), -6.0, 6.0) * uDot;
+        vec3 near = 0.5 * (tone(vUv - dir / 6.0) + tone(vUv + dir / 6.0)), wide = near * 0.5 + 0.25 * (tone(vUv - dir * 0.5) + tone(vUv + dir * 0.5));
+        float W = sqrt(dot(wide, L)); m = W < lo || W > hi ? near : wide;
+      }
+      return m / max(1.0 - max(m.r, max(m.g, m.b)), 0.01);
+    }
     void main(){
-      gl_FragColor = vec4(safe(texture2D(tDiffuse, vUv).rgb), 1.0);
+      gl_FragColor = vec4(shot(), 1.0);
       ${post ? 'gl_FragColor.rgb += texture2D(uBeams, vUv).rgb * uPower + texture2D(uBloom, vUv).rgb;' : ''}
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -78,6 +92,7 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
     shot,
     setSize(w: number, h: number) {
       shot.setSize(w, h);
+      uniforms.uDot.value.set(1 / w, 1 / h);
       beams.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
       bloom.setSize(w, h);
     },
@@ -151,9 +166,16 @@ export const createView = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   };
   return {
     // 셰이더를 뒤에서 한꺼번에 준비한다. 첫 장면을 그리며 하나씩 하면 그동안 화면이 굳는다
-    async warm() {
+    async warm(thin: THREE.Mesh[] = [], ghostOf?: (o: THREE.Mesh) => THREE.Material) {
       renderer.setRenderTarget(finish?.shot ?? null); // 그릴 곳에 따라 셰이더가 다르다
-      const done = renderer.compileAsync(scene, camera);
+      const jobs: Promise<unknown>[] = [renderer.compileAsync(scene, camera)];
+      for (const o of thin) {
+        const solid = o.material;
+        o.material = ghostOf!(o);
+        jobs.push(renderer.compileAsync(o, camera, scene));
+        o.material = solid;
+      }
+      const done = Promise.all(jobs);
       renderer.setRenderTarget(null);
       await Promise.race([done.catch(() => {}), new Promise((r) => setTimeout(r, look.warmSeconds * 1000))]);
     },

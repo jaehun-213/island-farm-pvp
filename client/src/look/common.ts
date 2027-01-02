@@ -12,6 +12,7 @@ export const sunDir = new THREE.Vector3().fromArray(now.dir).normalize();
 export const shared = {
   uTime: { value: 0 },
   uClear: { value: new THREE.Vector2() }, // 카메라 앞을 비우는 거리(안쪽은 모두, 바깥쪽부터 비우기 시작)
+  uBody: { value: new THREE.Vector3() }, // 카메라에서 본 내 몸의 자리(가로/깊이, 세로/깊이, 깊이). 깊이 0이면 쓰지 않는다
   uWake: { value: new THREE.Vector4() }, // 가는 배: 자리(x, z)와 가는 방향 × 빠르기(0이면 물살 없음)
   uSun: { value: sunDir },
   uSunColor: { value: new THREE.Color().fromArray(now.sun) },
@@ -40,6 +41,9 @@ export const shared = {
   uDot: { value: 1 }, // 알갱이 크기 배율. 화질을 낮춰도 화면에서는 같은 크기로 보인다
   uMoteMove: { value: new THREE.Vector3(0.22, 0, 0.1) },
 };
+
+// 설정에서 끈 것: 번쩍임(번개, 총구 불꽃, 맞을 때 붉은 화면)
+export const safe = { flash: true };
 
 // 하늘색: 해와의 각도, 높이로 계산한다. 물 반사와 먼 안개도 같은 식을 쓴다
 export const skyGLSL = /* glsl */ `
@@ -174,9 +178,11 @@ export const bevel = (x: number, y: number, z: number, r: number) => {
 
 // 조각들을 색 입혀 하나로 합친다(그리는 횟수를 줄이려고). sway: 바람에 흔들리는 정도
 type V3 = [number, number, number];
-export type Bit = { g: THREE.BufferGeometry; c: THREE.ColorRepresentation | ((x: number, y: number, z: number) => THREE.Color); p?: V3; r?: V3; s?: V3 | number; sway?: number | ((x: number, y: number, z: number) => number); flat?: boolean }; // flat: 삼각형마다 한 가지 색(줄무늬가 번지지 않게)
+// 무엇으로 만들었나: 번호, 거칠기, 쇠인 정도. 적지 않으면 재질에 적힌 값(나무)이다
+export const stuff = { wood: [0], iron: [1, 0.42, 0.6], stone: [2, 0.94, 0], gloss: [3, 0.34, 0], cloth: [4, 1, 0] } as const;
+export type Bit = { g: THREE.BufferGeometry; c: THREE.ColorRepresentation | ((x: number, y: number, z: number) => THREE.Color); p?: V3; r?: V3; s?: V3 | number; sway?: number | ((x: number, y: number, z: number) => number); flat?: boolean; of?: keyof typeof stuff | ((x: number, y: number, z: number) => keyof typeof stuff) }; // flat: 삼각형마다 한 가지 색(줄무늬가 번지지 않게)
 export const join = (bits: Bit[]) => {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], sw: number[] = [], idx: number[] = [];
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], sw: number[] = [], of: number[] = [], idx: number[] = [];
   const m = new THREE.Matrix4(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), q = new THREE.Quaternion();
   for (const b of bits) {
     const g = b.flat && b.g.index ? b.g.toNonIndexed() : b.g, base = pos.length / 3, tri = g.index; // 이웃 삼각형이 꼭짓점을 함께 써서 그래픽카드 일이 크게 준다
@@ -198,11 +204,12 @@ export const join = (bits: Bit[]) => {
       const c = fixed ?? (b.c as (x: number, y: number, z: number) => THREE.Color)(o.x, o.y, o.z);
       col.push(c.r, c.g, c.b);
       sw.push(typeof b.sway === 'function' ? b.sway(v.x, v.y, v.z) : b.sway ?? 0);
+      of.push(stuff[typeof b.of === 'function' ? b.of(v.x, v.y, v.z) : b.of ?? 'wood'][0]);
       v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(nm).normalize();
       nor.push(v.x, v.y, v.z);
     }
   }
-  return weld(new Map([['position', pos], ['normal', nor], ['color', col], ['sway', sw]]), idx);
+  return weld(new Map([['position', pos], ['normal', nor], ['color', col], ['sway', sw], ['stuff', of]]), idx);
 };
 // 자리·방향·색이 똑같은 꼭짓점은 하나만 남긴다(모양은 그대로, 그래픽카드가 계산할 점은 몇 분의 일)
 const weld = (from: Map<string, number[]>, idx: number[]) => {
@@ -239,12 +246,12 @@ vec3 windAt(vec3 w, float t){
 // 물체용 재질 하나: 색은 정점에서, 잎은 빛이 살짝 비쳐 보인다
 export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0) => {
   const m = std({ vertexColors: true, roughness: 0.82, ...opts });
-  const hook = (withGlow: boolean) => (s: THREE.WebGLProgramParametersWithUniforms) => {
+  const hook = (withGlow: boolean, drawn: boolean) => (s: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float sway; uniform float uTime; varying float vSway; varying float vRoot; ${windGLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute float sway, stuff; varying float vStuff; uniform float uTime; varying float vSway; varying float vRoot; ${windGLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vSway = sway; vRoot = 1.0;
+        vSway = sway; vRoot = 1.0; vStuff = stuff;
         #ifdef USE_INSTANCING
           vRoot = position.y;
           vec3 ww = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
@@ -252,21 +259,30 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
           vec3 ww = (modelMatrix * vec4(position, 1.0)).xyz;
         #endif
         transformed += windAt(ww, uTime) * sway * vec3(1.0, 0.0, 1.0);`);
+    if (drawn) s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vStuff;')
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        ${Object.values(stuff).slice(1).map(([n, rough, metal]) => `if (abs(vStuff - ${n}.0) < 0.5) roughnessFactor += ${rough!.toFixed(2)} - roughness, metalnessFactor = ${metal!.toFixed(2)};`).join('\n        ')}
+        roughnessFactor = clamp(roughnessFactor, 0.05, 1.0);`);
     if (withGlow) s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; uniform vec2 uClear; uniform float uLeaf; varying float vSway; varying float vRoot;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; uniform vec2 uClear; uniform vec3 uBody; uniform float uLeaf; varying float vSway; varying float vRoot;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.38, 1.06, smoothstep(0.0, 0.6, vRoot));') // 작물 아래쪽은 서로 가려 어둡다
       .replace('#include <opaque_fragment>', `
         // 카메라 바로 앞을 가리는 잎과 깃대는 고르게 솎아 비운다
-        if (vViewPosition.z < uClear.y && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= smoothstep(uClear.x, uClear.y, vViewPosition.z)) discard;
+        float keep = smoothstep(uClear.x, uClear.y, vViewPosition.z);
+        // 나무 꼭대기의 잎이 내 몸을 가리면 그 둘레만 비운다
+        if (vViewPosition.z < uBody.z - 0.8 && cameraPosition.y - dot(viewMatrix[1].xyz, vViewPosition) > 1.7)
+          keep = min(keep, 0.12 + smoothstep(0.55, 1.1, length((vViewPosition.xy / vViewPosition.z - uBody.xy) * uBody.z * vec2(1.25, 0.8))));
+        if (keep < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= keep) discard;
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 2.0);
           outgoingLight += diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * uLeaf * ${glow.toFixed(2)} * step(0.0001, vSway); }
         #include <opaque_fragment>`);
   };
-  m.onBeforeCompile = hook(glow > 0);
+  m.onBeforeCompile = hook(glow > 0, true);
   m.customProgramCacheKey = () => `paint${glow}`;
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  depth.onBeforeCompile = hook(false);
+  depth.onBeforeCompile = hook(false, false);
   depth.customProgramCacheKey = () => 'paintDepth';
   m.userData.depth = depth;
   return m;
@@ -279,7 +295,7 @@ export const lamp = std({ color: '#ffd28a', emissive: '#ffa640', emissiveIntensi
 // 화면에서 빼면서 모양을 그래픽 메모리에서도 내린다(다시 쓰면 저절로 다시 올라간다)
 export const discard = (o: THREE.Object3D) => {
   o.removeFromParent();
-  o.traverse((c) => { if (c instanceof THREE.Mesh) c.geometry.dispose(); });
+  o.traverse((c) => { if (c instanceof THREE.Mesh || c instanceof THREE.LineSegments) c.geometry.dispose(); });
 };
 
 export const solid = (g: THREE.BufferGeometry, m: THREE.MeshStandardMaterial) => {

@@ -28,7 +28,7 @@ import weapons from '../../data/weapons.json';
 import { deposit, storeGoods, storeItem, takeGoods, takeItem, withdraw } from '../../shared/bank';
 import { type Item, type CropId, type Farm, type Field, expand, fixClock, islandSize, harvest, newFarm, plant, plow, secondsLeft, stageOf, tileCoords } from '../../shared/farm';
 import { createDaytime } from './look/daytime';
-import { discard, join, patternTexture, shared, solid, sunDir } from './look/common';
+import { discard, join, patternTexture, safe, shared, solid, sunDir } from './look/common';
 import { Crowd } from './look/crowd';
 import { createSky } from './look/sky';
 import { createWater } from './look/water';
@@ -54,6 +54,7 @@ import towerCfg from '../../data/tower.json';
 import { autoHarvest, barnCap, barnCount, barnPrice, barnRoom, buyHarvester, buyTractor, canTractor, growBarn, nextAuto, putBarn, takeBarn, underTractor } from '../../shared/auto';
 import autoCfg from '../../data/auto.json';
 import { createKeepers } from './look/keepers';
+import { between } from './look/sight';
 import { createCritters, createLeaper } from './look/critters';
 import { outfits } from './look/skins';
 import skillCfg from '../../data/skills.json';
@@ -114,9 +115,7 @@ scene.fog = new THREE.FogExp2(0x88b4d4, look.haze);
 
 const sun = new THREE.DirectionalLight();
 sun.castShadow = true;
-sun.shadow.normalBias = cfg.light.normalBias;
 sun.shadow.bias = -0.0004;
-sun.shadow.radius = 2.5;
 Object.assign(sun.shadow.camera, { left: -cfg.light.shadowExtent, right: cfg.light.shadowExtent, top: cfg.light.shadowExtent, bottom: -cfg.light.shadowExtent, near: 1, far: 50 });
 scene.add(sun, sun.target, camera); // 카메라에는 1인칭의 팔이 붙는다
 const fill = new THREE.DirectionalLight(); // 역광이라 어두운 앞면을 살려 주는 보조 조명
@@ -192,17 +191,19 @@ let place: PlaceId = 'home';
 let gearLook: Look = {};
 let draft: { k: number; name: string; face: Face } | null = null; // 만들거나 고치는 중인 캐릭터. k가 -1이면 새로 만드는 것
 const dress = () => {
-  const s = stats(farm), outfit = farm.skin && !draft ? outfits[farm.skin] : undefined; // 만드는 동안에는 머리 모양이 보이게 옷과 투구를 벗긴다
+  const was = JSON.stringify(gearLook), s = stats(farm), outfit = farm.skin && !draft ? outfits[farm.skin] : undefined; // 만드는 동안에는 머리 모양이 보이게 옷과 투구를 벗긴다
   // 스킨을 입으면 결투장 밖에서는 갑옷 대신 스킨 모습을 보여 준다. 결투장에서는 서로 장비를 알아보게 갑옷이 보인다
   gearLook = { face: draft?.face ?? faceOf(farm), outfit, top: draft ? 0 : s.top as Armor, pants: draft ? 0 : s.pants as Armor, arms: isArena(place) ? s.arms : undefined }; // 무기는 결투장에서만 꺼낸다
-  const made = createPlayer(scene, gearLook);
-  hands?.dispose();
-  hands = null;
-  made.root.position.copy(player.position);
-  made.root.rotation.copy(player.rotation);
-  for (const c of [...player.children]) if (c.userData.keep) made.root.add(c);
-  dispose();
-  ({ root: player, body, animate, play, dispose, mirror, veil, pose, muzzle } = made);
+  if (JSON.stringify(gearLook) !== was) { // 모습이 그대로면(섬에서 총 사기, 능력 배우기) 새로 만들지 않는다
+    const made = createPlayer(scene, gearLook);
+    hands?.dispose();
+    hands = null;
+    made.root.position.copy(player.position);
+    made.root.rotation.copy(player.rotation);
+    for (const c of [...player.children]) if (c.userData.keep) made.root.add(c);
+    dispose();
+    ({ root: player, body, animate, play, dispose, mirror, veil, pose, muzzle } = made);
+  }
   fight.setGear(s);
   document.body.classList.toggle('spare', farm.items.some((i) => !isArmor(i.kind) && !wearing(farm, i.id))); // 바꿔 들 무기가 가방에 있다
   fillArms();
@@ -275,10 +276,10 @@ let alive = true; // 지금 땅의 개간이 끝났는지
 const site = new THREE.Group(); // 우물(물길·모닥불) 자리
 scene.add(site);
 let siteKey = '';
-const sparse = (x: number, z: number) => {
-  if (alive && grassOf[here] === 1) return false;
+const sparse = (green: boolean, x: number, z: number) => {
+  if (green && grassOf[here] === 1) return false;
   const k = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-  return !alive || k - Math.floor(k) > grassOf[here];
+  return !green || k - Math.floor(k) > grassOf[here];
 };
 const coverOf: Partial<Record<LandId, THREE.Material>> = {};
 // 작은 동물은 걷는 땅 바깥의 마른 물가에만 다닌다(오두막이 선 자리는 비킨다)
@@ -287,25 +288,23 @@ const showCritters = () => critters.show(place, (limit + cfg.critters.wide) * 1.
   if (out < cfg.critters.margin || out > cfg.critters.wide || isFarm(place) && Math.hypot(x - hx, z - hz) < cfg.critters.hut) return null;
   return y > cfg.waterLevel + cfg.critters.dry ? y : null;
 });
-const layout = () => {
-  alive = isReady(field(), Date.now());
-  coords = tileCoords(field().tiles.length);
-  n = islandSize(coords.length);
-  limit = n / 2 - cfg.player.radius;
-  const spot = (x: number, z: number) => Math.round(x) * 1000 + Math.round(z), farmSet = new Set(coords.map(([x, z]) => spot(x, z)));
+// 새 섬을 짓는 동안은 지금 섬이 그대로 보이고, 다 지으면 한꺼번에 바꾼다
+function* laying() {
+  const green = isReady(field(), Date.now()), tiles = tileCoords(field().tiles.length), wide = islandSize(tiles.length), walk = wide / 2 - cfg.player.radius;
+  const spot = (x: number, z: number) => Math.round(x) * 1000 + Math.round(z), farmSet = new Set(tiles.map(([x, z]) => spot(x, z)));
+  const sx = -(wide - 1) / 2, sz = sx;
+  const decor = here === 'home' ? homeDecor : biomeDecor(here, green);
+  // 섬 왼쪽 나룻배, 오른쪽 탐험선 앞
+  const right: Dock = { to: here, x: walk, z: wide * 0.25 + 0.3, ox: 1, oz: 0 }, piers: Dock[] = [{ to: places.home.boatTo as PlaceId, x: -walk, z: wide * 0.01 - 0.3, ox: -1, oz: 0 }, right];
+  const made = yield* land.build(wide, (x, z) => farmSet.has(spot(x, z)) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34) || sparse(green, x, z), (k) => {
+    const boats = farmBoats(k, piers, [ko.places.lobby, ko.lands]), made = decor(k) || {};
+    return { ...made, boats, blockers: [...(made.blockers ?? []), ...boats.map((b) => b.parent!.getObjectByName('sign')!)] }; // 표지판이 찌를 가리면 비쳐 보이게 한다
+  });
+  [alive, coords, n, limit, explorer, docks] = [green, tiles, wide, walk, right, piers];
+  setLand(made);
   site.position.set((n - 1) / 2, 0, -(n - 1) / 2); // 섬 오른쪽 위 모서리
   siteKey = '';
   stall.position.set(-(n - 1) / 2, 0, -(n - 1) / 2); // 섬 왼쪽 위 모서리
-  const { x: sx, z: sz } = stall.position;
-  const decor = here === 'home' ? homeDecor : biomeDecor(here, alive);
-  // 섬 왼쪽 나룻배, 오른쪽 탐험선 앞
-  explorer = { to: here, x: limit, z: n * 0.25 + 0.3, ox: 1, oz: 0 };
-  docks = [{ to: places.home.boatTo as PlaceId, x: -limit, z: n * 0.01 - 0.3, ox: -1, oz: 0 }, explorer];
-  setLand(land.rebuild(n, (x, z) => farmSet.has(spot(x, z)) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34) || sparse(x, z), (k) => {
-    const made = decor(k) || {};
-    const boats = farmBoats(k, docks, [ko.places.lobby, ko.lands]);
-    return { ...made, boats, blockers: [...(made.blockers ?? []), ...boats.map((b) => b.parent!.getObjectByName('sign')!)] }; // 표지판이 찌를 가리면 비쳐 보이게 한다
-  }));
   // 가판대와 우물(물길·모닥불)이 있는 구석은 걸어서 지나갈 수 없다. 섬 꼭짓점을 중심으로 막아 늘 안쪽으로 밀려난다
   blocks = (here === 'home' ? [-1] : [-1, 1]).map((s) => ({ x: s * n / 2, z: -n / 2, r: shopCfg.cornerRadius }));
   doors = [];
@@ -327,6 +326,13 @@ const layout = () => {
     cropModels.push({ crop: '', stage: 0, x, z, wide: 1, tall: 1, pop: 1 });
   }
   showCritters();
+}
+// 나눠 짓는 중인 섬. 한 장면에 build초까지만 짓고, 다 지으면 then을 부른다
+let building: { steps: Generator; then: () => void } | null = null;
+const layout = () => { building = null; for (const _ of laying()); };
+const buildStep = () => {
+  const now = building, end = performance.now() + cfg.grow.build * 1000;
+  while (now && performance.now() < end) if (now.steps.next().done) { building = null; return now.then(); }
 };
 layout();
 
@@ -353,6 +359,7 @@ const setMood = (to: PlaceId) => {
 let watch = '', downAt = 0, score = { kill: 0, down: 0, run: 0 }; // 쓰러져 있는 동안 따라가 보는 상대, 이번 결투의 횟수
 let mine: Drop | null = null, thief = ''; // 내가 떨어뜨린 짐, 이미 알려 준 짐
 const enter = (to: PlaceId, from: PlaceId) => {
+  building = null;
   place = to;
   sound.place(to);
   view.hold();
@@ -393,6 +400,8 @@ const enter = (to: PlaceId, from: PlaceId) => {
   setMood(to);
   findBoxes();
   fishing = null;
+  if (isArena(to) || options.first) (hands ??= createHands(camera, gearLook)).root.visible = false; // 1인칭의 팔도 지금 만든다(결투장은 조준하면 누구나 1인칭이 된다)
+  void warmUp(); // 등 뒤에 있는 것까지 화면이 어두울 때 준비해, 돌아볼 때 멈칫하지 않는다
   if (home && isFarm(from)) return explorer; // 땅에서 땅으로는 탐험선을 타고 온다
   return docks.find((d) => d.to === from) ?? docks[0];
 };
@@ -451,6 +460,14 @@ const deadEl = document.getElementById('dead')!, loseEl = document.getElementByI
 type Leg = 'walkOut' | 'sailOut' | 'sailIn' | 'walkIn';
 let voyage: { to: PlaceId; from: PlaceId; leg: Leg; t: number; len: number; dock: Dock; boat?: THREE.Object3D; at: THREE.Vector3; q: THREE.Quaternion; fast?: true } | null = null;
 const boatOf = (d: Dock) => boats[docks.indexOf(d)] ?? boats[0];
+// 물결에 뜬 높이. 배는 뱃머리·가운데·뱃고물의 물 높이를 따라 오르내리고 기운다
+const sea = (x: number, z: number) => water.rise(x, z, shared.uTime.value, shape.edge(x, z));
+const afloat = (boat: THREE.Object3D, x: number, z: number, q: THREE.Quaternion) => {
+  const L = S.float, [ax, az] = [1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.z - q.w * q.y)], [bow, mid, stern] = [1, 0, -1].map((k) => sea(x + ax * L.half * k, z + az * L.half * k));
+  boat.position.set(x, Math.max(mid, (bow + stern) / 2) - L.deep, z);
+  boat.quaternion.copy(q).multiply(tiltQ.setFromAxisAngle(boardAxis, Math.atan2(bow - stern, 2 * L.half)));
+};
+const tiltQ = new THREE.Quaternion(), boardAxis = new THREE.Vector3(0, 0, 1);
 const travelQ = (dx: number, dz: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(-dz, dx), 0)); // 배 앞뒤(x축)를 가는 방향으로
 const legFor = (leg: Leg, d: Dock, boat?: THREE.Object3D) => {
   const at = boat ? boat.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(d.x + d.ox * 4, cfg.waterLevel, d.z + d.oz * 4);
@@ -476,21 +493,22 @@ const arrive = (v: NonNullable<typeof voyage>) => {
   pivot.copy(player.position).setY(cfg.camera.lookHeight);
   turn.yaw = place === 'lobby' ? Math.atan2(next.x, next.z) : Math.atan2(next.ox, next.oz); // 로비는 분수 광장 쪽을 봐야 건물이 다 보인다
 };
-// 쓰러져 있는 동안 결투장을 떠난다. 부두까지 걸어갈 수 없으니 도착하는 장면부터 보여 준다
+// 쓰러져 있는 동안 결투장을 떠난다. 부두까지 걸어갈 수 없으니 바로 어두워지고(그 뒤에서 새 섬을 짓고) 도착하는 장면부터 보여 준다
 const leave = (to: PlaceId) => {
   if (voyage || fight.me.alive || !shopEl.hidden) return;
-  voyage = { to, from: place, ...legFor('sailIn', docks[0], boatOf(docks[0])) };
+  voyage = { to, from: place, ...legFor('sailOut', docks[0], boatOf(docks[0])) };
+  voyage.t = voyage.len - 0.1;
   fadeEl.textContent = ko.places[to];
   document.body.classList.add('sailing');
   messageLeft = 0; // "가서 주우세요"가 떠난 뒤까지 남지 않게
-  arrive(voyage);
 };
 const sailStep = (dt: number) => {
   if (!voyage) return false;
   const v = voyage, d = v.dock;
   v.t = Math.min(v.len, v.t + dt * (v.fast ? S.fast : 1));
   const k = v.t / v.len;
-  const board = v.at.clone().setY(v.at.y + 0.3);
+  if (v.leg === 'walkOut' || v.leg === 'walkIn') afloat(ferry, v.at.x, v.at.z, v.q);
+  const board = v.at.clone().setY(ferry.position.y + 0.3);
   const dock = new THREE.Vector3(d.x, 0, d.z);
   let face = Math.atan2(d.ox, d.oz), moving = 0, fade = 0;
   if (v.leg === 'walkOut' || v.leg === 'walkIn') {
@@ -501,8 +519,6 @@ const sailStep = (dt: number) => {
     player.position.y = u < 0.85 ? pier * smooth(u, 0, 0.12) : THREE.MathUtils.lerp(pier, board.y, (u - 0.85) / 0.15);
     face = v.leg === 'walkOut' ? Math.atan2(board.x - d.x, board.z - d.z) : Math.atan2(d.x - board.x, d.z - board.z);
     moving = 1;
-    ferry.position.copy(v.at);
-    ferry.quaternion.copy(v.q);
     ferry.visible = !!v.boat;
     ferryMast.visible = d === explorer;
     if (v.boat) v.boat.visible = false;
@@ -510,8 +526,7 @@ const sailStep = (dt: number) => {
     // 바다로 나갔다가(점점 빨리) 새 부두로 들어온다(점점 천천히)
     const [way, pace] = v.leg === 'sailOut' ? [1, k] : [-1, 1 - k];
     const out = v.leg === 'sailOut' ? S.speed * v.len * k * k : S.speed * v.len * (1 - k) ** 2;
-    ferry.position.set(v.at.x + d.ox * out, THREE.MathUtils.lerp(v.at.y, cfg.waterLevel + 0.02, Math.min(1, out / 1.2)) + Math.sin(v.t * 2.4) * 0.04, v.at.z + d.oz * out);
-    ferry.quaternion.copy(v.q).slerp(travelQ(d.ox * way, d.oz * way), v.leg === 'sailOut' ? smooth(k, 0, 0.5) : 1 - smooth(k, 0.5, 1));
+    afloat(ferry, v.at.x + d.ox * out, v.at.z + d.oz * out, v.q.clone().slerp(travelQ(d.ox * way, d.oz * way), v.leg === 'sailOut' ? smooth(k, 0, 0.5) : 1 - smooth(k, 0.5, 1)));
     shared.uWake.value.set(ferry.position.x, ferry.position.z, d.ox * way * pace, d.oz * way * pace);
     sound.sail();
     ferry.rotateX(Math.sin(v.t * 1.7) * 0.03);
@@ -543,7 +558,7 @@ const sailStep = (dt: number) => {
 // 땅을 산 순간: 카메라가 올라가고, 섬이 넓어진 뒤 새 흙칸이 하나씩 솟는다
 const g = cfg.grow;
 const smooth = THREE.MathUtils.smoothstep;
-let growing: { at: number; from: number; old: number; stall: THREE.Vector3; done: number } | null = null;
+let growing: { at: number; from: number; old: number; stall: THREE.Vector3; done: number; steps?: boolean } | null = null;
 const growIsland = () => {
   growing = { at: -2, from: n, old: coords.length, stall: stall.position.clone(), done: coords.length };
   document.body.classList.add('growing');
@@ -552,9 +567,12 @@ const showGrow = (dt: number) => {
   if (!growing) return 0;
   // 상점이 사라진 화면을 한 번 그린 다음에 섬을 새로 짓는다. 먼저 지으면 핸드폰이 멈칫하는 동안 상점이 그대로 남는다
   if (growing.at < 0) {
-    if (++growing.at) return 0;
-    layout();
-    dt = 0;
+    if (growing.at < -1) growing.at++;
+    else if (!growing.steps && !building) {
+      growing.steps = true;
+      building = { steps: laying(), then: () => { if (growing) growing.at = 0; } };
+    }
+    return 0;
   }
   // 새 섬을 처음 그리느라 오래 걸린 한 장면이 넓어지는 모습을 건너뛰지 않게 한 번에 나아가는 시간을 막는다
   growing.at = Math.min(1, growing.at + Math.min(dt, g.step) / g.seconds);
@@ -633,6 +651,8 @@ rodPivot.userData.keep = true; // 장비를 바꿔도 낚싯대는 그대로
 const rodTip = new THREE.Object3D();
 rodTip.position.y = fx.rodLength;
 rodPivot.add(rodTip);
+const sample = fishModel('goldfish'); // 가려진 첫 장면에 낚시 도구와 함께 한 번 그려, 처음 던지고 낚을 때 셰이더를 만드느라 멈칫하지 않는다
+rodPivot.add(sample);
 player.add(rodPivot);
 const bobber = mesh(geos.ball, 'shirt');
 bobber.scale.setScalar(fx.bobberSize);
@@ -673,7 +693,7 @@ const swimShade = (dt: number, time: number) => {
   shade.visible = shadeK > 0;
   if (!shade.visible) return;
   const away = !fishing, weave = Math.sin(time * (bite ? 22 : 5)) * (bite ? 0.05 : 0.16);
-  shade.position.set(shadeOut.x * shadeFar - shadeOut.z * weave, 0.04, shadeOut.z * shadeFar + shadeOut.x * weave).add(bobber.position).setY(cfg.waterLevel + 0.07);
+  shade.position.set(shadeOut.x * shadeFar - shadeOut.z * weave, 0.04, shadeOut.z * shadeFar + shadeOut.x * weave).add(bobber.position).setY(sea(bobber.position.x, bobber.position.z) + 0.07);
   shade.rotation.y = Math.atan2(shadeOut.z, -shadeOut.x) + (away ? Math.PI : 0) + Math.sin(time * (bite ? 22 : 9)) * 0.22;
   shade.material.opacity = S.dark * shadeK;
 };
@@ -685,9 +705,11 @@ const drops = Array.from({ length: fx.splashCount }, () => {
   return { mesh: d, vel: new THREE.Vector3() };
 });
 const splash = (at: THREE.Vector3) => drops.forEach((d, k) => {
-  const a = (k / drops.length) * Math.PI * 2;
+  // 크기·방향·세기가 저마다 달라야 구슬 고리로 보이지 않는다
+  const a = ((k + Math.random() * 0.9) / drops.length) * Math.PI * 2, out = 0.35 + Math.random() * 0.8;
   d.mesh.position.copy(at);
-  d.vel.set(Math.cos(a), 2, Math.sin(a)).multiplyScalar(fx.splashSpeed / 2);
+  d.mesh.scale.setScalar(fx.splashSize * (0.4 + Math.random() * 0.8));
+  d.vel.set(Math.cos(a) * out, 1.1 + Math.random() * 1.5, Math.sin(a) * out).multiplyScalar(fx.splashSpeed / 2);
   d.mesh.visible = true;
 });
 // 찌가 떨어질 자리. 가장자리에서 가까운 물 쪽으로 던지고, 모래사장이 넓으면 물이 나올 때까지 더 멀리 던진다. 땅이 너무 이어지면 없다
@@ -837,7 +859,7 @@ const button = ([name, can, run, kind = '']: Act, verb: string = ko.buy) => {
     run();
     if (farm.money !== had) sound.coin(); // 돈이 오갈 때만 동전 소리
     save();
-    renderShop();
+    if (!shopEl.hidden) renderShop();
   };
   return b;
 };
@@ -957,6 +979,11 @@ const tile = (picture: HTMLElement, name: string, act: () => unknown, o: { count
   return b;
 };
 const tiles = (...list: HTMLElement[]) => { const div = el('div', ...list); div.className = 'tiles'; return div; };
+const faceShot = (face: Face) => {
+  const img = photo('');
+  void headshot(renderer, scene, face, () => view.render()).then((url) => (img.src = url));
+  return img;
+};
 const picOf = (id: string) => pic(id, el('span')).firstElementChild as HTMLElement;
 // 물건 칸을 누르면 아래에 몇 개인지 고르는 줄이 열린다. 처음에는 전부가 골라져 있다. side: 같은 물건이 양쪽에 있을 때 어느 쪽인지
 let picked: { side: string; id: string; n: number } | null = null;
@@ -1104,10 +1131,11 @@ const startDraft = (k: number) => {
   spin = 0;
   dress();
 };
+const soon = (f: () => void) => requestAnimationFrame(() => requestAnimationFrame(f)); // 다음다음 장면에: 창과 몸을 한 장면에 함께 만들면 누를 때마다 멈칫한다
 const renderDraft = () => {
   const d = draft!, H = ko.hero, price = d.k < 0 ? heroPrice(farm) : 0, first = !farm.heroes.length;
   const pick = (id: keyof Face, v: number | boolean, name: string, kind: string, inside: (b: HTMLElement) => void) => {
-    const b = button(['', true, () => { d.face = id === 'girl' ? withSex(d.face, v as boolean) : { ...d.face, [id]: v }; dress(); }, `${kind}${d.face[id] === v ? ' on' : ''}`]);
+    const b = button(['', true, () => { d.face = id === 'girl' ? withSex(d.face, v as boolean) : { ...d.face, [id]: v }; soon(dress); }, `${kind}${d.face[id] === v ? ' on' : ''}`]);
     inside(b);
     b.setAttribute('aria-label', name);
     if (d.face[id] === v) b.setAttribute('aria-pressed', 'true');
@@ -1118,7 +1146,7 @@ const renderDraft = () => {
   const name = Object.assign(el('input'), { type: 'text', value: d.name, maxLength: heroCfg.nameMax, placeholder: H.name, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' });
   name.setAttribute('aria-label', H.name);
   name.oninput = () => { d.name = name.value; go.disabled = !d.name.trim() || farm.money < price; };
-  const dice = button([H.dice, true, () => { Object.assign(d, { name: d.k < 0 ? anyName() : d.name, face: anyFace() }); dress(); }, 'alt']);
+  const dice = button([H.dice, true, () => { Object.assign(d, { name: d.k < 0 ? anyName() : d.name, face: anyFace() }); soon(dress); }, 'alt']);
   const go = button([price || (first ? H.start : d.k < 0 ? H.make : H.save), !!d.name.trim() && farm.money >= price, () => {
     if (!(d.k < 0 ? addHero(farm, d.name, d.face) : editHero(farm, d.k, d.name, d.face))) return;
     draft = null;
@@ -1143,7 +1171,7 @@ const renderHero = () => {
   const H = ko.hero, cost = heroPrice(farm);
   const cards = farm.heroes.map((h, k) => {
     const on = k === farm.hero, gear = Object.values(on ? farm.equip : h.equip).map((id) => farm.items.find((i) => i.id === id)).filter((i) => !!i);
-    const div = el('div', photo(headshot(renderer, scene, h.face, () => view.render())), el('span', el('b', h.name), ...(h.skills?.length ? [el('small', `${ko.skills[h.skills.at(-1)!]} (${ko.skill.tab} ${h.skills.length}/${skillCfg.prices.length})`)] : []), el('p', ...gear.map(gearPic), ...((on ? farm.skin : h.skin) ? [skinPic((on ? farm.skin : h.skin)!)] : []))),
+    const div = el('div', faceShot(h.face), el('span', el('b', h.name), ...(h.skills?.length ? [el('small', `${ko.skills[h.skills.at(-1)!]} (${ko.skill.tab} ${h.skills.length}/${skillCfg.prices.length})`)] : []), el('p', ...gear.map(gearPic), ...((on ? farm.skin : h.skin) ? [skinPic((on ? farm.skin : h.skin)!)] : []))),
       button([H.edit, true, () => startDraft(k), 'alt']), button([on ? H.using : H.use, !on, () => { if (useHero(farm, k)) dress(); }]));
     div.className = `row${on ? ' on' : ''}`;
     return div;
@@ -1165,7 +1193,7 @@ const renderSkill = () => {
   const paths = [...steps[0].map((id) => [way(null, id), line(root, at.get(id)!, way(null, id))]), ...skillIds.flatMap((id) => skillOf(id).next.map((n) => [way(id, n), line(at.get(id)!, at.get(n)!, way(id, n))]))];
   const order = ['shut', 'later', 'open', 'mine'], map = el('div'), tree = el('div', map), was = scrolls('.tree');
   map.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map((p) => p[1]).join('')}</svg>`;
-  const face = photo(headshot(renderer, scene, faceOf(farm), () => view.render()));
+  const face = faceShot(faceOf(farm));
   face.className = 'root';
   map.append(face, ...skillIds.map((id) => {
     const state = has(id) ? 'mine' : open.includes(id) ? 'open' : later.has(id) ? 'later' : 'shut', b = document.createElement('button'), i = el('i');
@@ -1224,7 +1252,8 @@ const renderGear = () => {
     look.className = 'look';
     look.dataset.tier = String(it!.tier);
     charms.className = 'charms';
-    const div = el('div', look, el('h5', itemName(it!.kind, it!.tier, it!.found)), facts, charms, ...(line ? [el('small', line)] : []), acts);
+    if (line) charms.append(el('small', line));
+    const div = el('div', look, el('h5', itemName(it!.kind, it!.tier, it!.found)), facts, charms, acts);
     div.className = 'detail';
     return div;
   };
@@ -1417,7 +1446,7 @@ const renderPage = () => {
 };
 // 설정: 고른 것은 이 기기에만 기억한다(진행 저장과 따로)
 const OPTION_KEY = 'island-options';
-const options = { look: 1, music: 1, effects: 1, buzz: true, fps: false, first: false, duelFirst: true, keys: {} as Keys };
+const options = { look: 1, music: 1, effects: 1, buzz: true, shake: true, flash: true, fps: false, first: false, duelFirst: true, keys: {} as Keys };
 let asking = ''; // 설정에서 새 키를 기다리는 동작
 const viewKey = () => (isArena(place) ? 'duelFirst' : 'first'); // 결투장과 그 밖의 시점을 따로 기억한다. 결투장은 1인칭으로 시작한다
 const keyText = (text: string) => (isTouch ? text : keyed(options.keys, text)); // 글 속의 키 이름을 바꾼 키로
@@ -1429,6 +1458,7 @@ try {
 } catch {}
 const useOptions = () => {
   sound.setVolume(options);
+  safe.flash = options.flash;
   fpsEl.hidden = !options.fps;
   // PC는 단추에도 키 이름을 적는다. 마우스가 고정된 동안에는 단추를 누를 수 없다
   for (const [id, text, key] of [['set', ko.options, 'Esc'], ['log', ko.storyShort, 'J'], ['pack', ko.bag, 'Tab'], ['full', ko.full, 'P']]) setText(id, text + (isTouch ? '' : ` ${keyText(key)}`));
@@ -1477,7 +1507,7 @@ const renderSet = () => {
   };
   slide.onchange = () => renderShop(); // 끝까지 밀면 − +도 맞춘다
   lookRow.firstElementChild!.after(slide);
-  const toggle = (name: string, key: 'buzz' | 'fps') => row(name, options[key] ? ko.turnOff : ko.turnOn, true, () => changeOption({ [key]: !options[key] }));
+  const toggle = (name: string, key: 'buzz' | 'fps' | 'shake' | 'flash') => row(name, options[key] ? ko.turnOff : ko.turnOn, true, () => changeOption({ [key]: !options[key] }));
   const full = row(ko.full, reallyFull() ? ko.turnOff : ko.turnOn, true, toggleFull);
   full.querySelector('button')!.dataset.full = '1'; // 첫 터치 때 저절로 켜는 것과 겹치지 않게
   const version = el('div', `${ko.title} ${ko.version} ${__VERSION__}`);
@@ -1494,6 +1524,8 @@ const renderSet = () => {
     row(`${ko.view} ${ko.views[+options[viewKey()]]}`, ko.change, true, () => changeOption({ [viewKey()]: !options[viewKey()] })),
     lookRow,
     ...(installed ? [] : [full]),
+    toggle(ko.shake, 'shake'),
+    toggle(ko.flash, 'flash'),
     toggle(ko.showFps, 'fps'),
   ], hearing = [ruler(ko.music, 'music', 0, 1), ruler(ko.effects, 'effects', 0, 1)];
   if (isTouch) frame(ko.options, [ko.screen, screen], [ko.sound, [...hearing, toggle(ko.buzz, 'buzz'), move, version]]);
@@ -1558,13 +1590,15 @@ const siteStep = (now: number) => {
   if (!isFarm(place) || growing) return;
   const fd = field(), done = isReady(fd, now);
   if (done && !alive) { // 개간이 끝나는 순간: 섬이 살아난다
-    layout();
+    building ??= { steps: laying(), then: () => {
     setMood(here);
     findBoxes();
     [message, messageLeft] = [ko.digDone[here as 'desert'], 5];
     sound.cheer();
     for (let i = 0; i < coords.length; i++) dust(i);
     puffs.burst({ at: site.position.clone().setY(0.6), count: 90, color: here === 'polar' ? '#ffd9a0' : here === 'storm' ? '#fff2a0' : '#bfeaf5', size: 0.1, speed: 1.2, up: 4.2, life: 1.3, gravity: 6, spread: 0.5 });
+    } };
+    return;
   }
   const step = here === 'home' ? '' : done ? 2 : fd.readyAt === null ? 0 : 1, key = `${here}${step}`;
   if (key === siteKey) return;
@@ -1919,6 +1953,9 @@ const view = createView(renderer, scene, camera, (l) => {
   sun.castShadow = q.shadow > 0;
   blob.visible = !sun.castShadow;
   sun.shadow.mapSize.setScalar(q.shadow || 1);
+  // 가장자리를 번지게 읽는 폭만큼 표면에서 띄워 읽는다. 모자라면 햇빛이 비스듬한 벽에 줄무늬가 생긴다
+  sun.shadow.radius = cfg.light.shadowSoft * Math.sqrt(q.shadow / look.quality.high.shadow);
+  sun.shadow.normalBias = ((sun.shadow.radius + 1) * 2 * cfg.light.shadowExtent) / sun.shadow.mapSize.x;
   sun.shadow.map?.dispose();
   sun.shadow.map = null;
   renderer.shadowMap.autoUpdate = true;
@@ -2038,7 +2075,12 @@ let title = !trying && !location.search.includes('lineup');
 try { title &&= localStorage.getItem('island-title') !== 'off' && !sessionStorage.getItem('island-started'); } catch {} // 쿠키를 막아 둔 브라우저에서는 저장소를 읽기만 해도 오류가 난다
 const asksHero = !trying && !location.search.includes('lineup') && (() => { try { return localStorage.getItem('island-title') !== 'off'; } catch { return true; } })();
 // 처음 켜면 캐릭터부터 만든다. 예전부터 하던 사람도 한 번 만든다(가진 것은 그대로)
-const firstHero = () => { if (asksHero && !farm.heroes.length) openShop(true, 'hero'); };
+// 시작하면 조작 안내와 첫 캐릭터 만들기를 연다. 소리 켜기와 겹쳐 타이틀을 누르는 순간 멈칫하지 않게 한 장면에 하나씩 한다
+const noHero = () => asksHero && !farm.heroes.length;
+const welcome = () => {
+  const steps = [() => {}, showHelp, ...(noHero() ? [() => startDraft(-1), () => openShop(true, 'hero')] : [])], next = () => { steps.shift()!(); if (steps.length) requestAnimationFrame(next); };
+  requestAnimationFrame(next);
+};
 let titleK = +title;
 titleEl.hidden = !title;
 titleEl.querySelector('p')!.textContent = isTouch ? ko.startTouch : ko.start;
@@ -2049,13 +2091,12 @@ const begin = () => {
   try { sessionStorage.setItem('island-started', '1'); } catch {}
   titleEl.classList.add('go');
   document.body.classList.remove('title');
-  showHelp();
   storyIn = cfg.title.seconds + cfg.story.wait;
-  firstHero();
+  welcome();
 };
 titleEl.onclick = () => {
   begin();
-  if (!isTouch && shopEl.hidden) canvas.requestPointerLock()?.catch?.(() => {}); // 누른 김에 마우스로 둘러보게
+  if (!isTouch && !noHero()) canvas.requestPointerLock()?.catch?.(() => {}); // 누른 김에 마우스로 둘러보게
 };
 const loadBar = document.getElementById('loadbar')!;
 let ready = 0, foot = 0, sprayIn = 1, smokeIn = 0;
@@ -2147,29 +2188,40 @@ const findBoxes = () => {
   hides.clear();
   ruinList = isFarm(place) ? [stall, tower.root, ...blockers] : blockers;
 };
-// 비쳐 보이게 하는 재질은 처음 가릴 때 물체마다 하나씩 만든다
-const seeThru = (o: THREE.Mesh, hides: boolean, dt: number, to: number) => {
-  const u = o.userData as { solid?: THREE.Material; ghost?: THREE.Material };
-  if (!hides && (!u.ghost || o.material === u.solid)) return false;
+// 비쳐 보이게 하는 재질은 물체마다 하나씩 만든다
+type Thin = { solid?: THREE.Material; ghost?: THREE.Material };
+const ghostOf = (o: THREE.Mesh) => {
+  const u = o.userData as Thin;
   if (!u.ghost) {
     const m = (u.solid = o.material as THREE.Material);
     u.ghost = Object.assign(m.clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey, transparent: true, depthWrite: false }); // 깊이를 남기면 너머의 물결이 지워진다
   }
-  u.ghost.opacity += ((hides ? to : 1) - u.ghost.opacity) * Math.min(1, cfg.camera.ghostSpeed * dt);
-  o.material = u.ghost.opacity > 0.98 ? u.solid! : u.ghost;
+  return u.ghost;
+};
+// 셰이더를 모두 준비한다. 비쳐 보이는 재질은 셰이더가 따로라, 처음 가릴 때 멈칫하지 않게 재질 종류마다 하나씩 함께 한다
+const warmUp = () => {
+  const kinds = new Map<unknown, THREE.Mesh>();
+  for (const r of [...ruinList, ...body]) r.traverse((o) => { if (o instanceof THREE.Mesh && !kinds.has(o.material)) kinds.set(o.material, o); });
+  return view.warm([...kinds.values()], ghostOf);
+};
+const seeThru = (o: THREE.Mesh, hides: boolean, dt: number, to: number) => {
+  const u = o.userData as Thin;
+  if (!hides && (!u.ghost || o.material === u.solid)) return false;
+  ghostOf(o);
+  u.ghost!.opacity += ((hides ? to : 1) - u.ghost!.opacity) * Math.min(1, cfg.camera.ghostSpeed * dt);
+  o.material = u.ghost!.opacity > 0.98 ? u.solid! : u.ghost!;
   return true;
 };
 findBoxes();
 let selfHid = false; // 내 몸이 상대를 가려 비쳐 보이는 중
 const hitAt = new THREE.Vector3();
-const caster = new THREE.Raycaster();
 const camSide = new THREE.Vector3(), camUp = new THREE.Vector3(), zero = new THREE.Vector3(), from = new THREE.Vector3();
 const pivot = new THREE.Vector3(0, cfg.camera.lookHeight, 0), pivotTo = new THREE.Vector3(), back = new THREE.Vector3();
 let eyeK = 0; // 0 = 3인칭, 1 = 1인칭
 let inside = false, peek = false; // 1인칭인지, 3인칭으로 싸우다 조준하는 동안만 1인칭으로 보는지
 const turned = { yaw: 0, pitch: 0 }; // 드나들며 돌린 각도. 3인칭 각도 = 1인칭 각도 + turned
 let aimK = 0, hurtLeft = 0, fightTip = 0, stopLeft = 0, trauma = 0;
-const toMe = new THREE.Vector3(), ahead = new THREE.Vector3();
+const waist = new THREE.Vector3(), toMe = new THREE.Vector3(), ahead = new THREE.Vector3(), lit = new THREE.Vector3(), across = new THREE.Vector3(), along = new THREE.Vector3();
 const angleBy = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 // 핸드폰만: 쏘는 동안 조준점 가까이 보이는 상대가 있으면 시점을 그쪽 몸통으로 살짝 끌고, 총알도 조금 휘어 준다. PC에는 없다
 const helpAim = (face: number, aim: number, firing: boolean, dt: number): [number, number] => {
@@ -2243,7 +2295,9 @@ const pin = (at: { x: number; z: number }, high: number, text: string, range: { 
   const px = ((THREE.MathUtils.clamp(x, -cfg.lost.edge, cfg.lost.edge) + 1) / 2) * W, py = edge ? cfg.lost.side * H : THREE.MathUtils.clamp((1 - lostAt.y) / 2, range.top, range.bottom) * H;
   lostEl.classList.toggle('edge', edge);
   setText('lost', edge ? (x < 0 ? `◀ ${text}` : `${text} ▶`) : text);
-  lostEl.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
+  // 왼쪽 위의 목표와 조작 안내를 덮지 않는다
+  const top = helpBox && px - cfg.lost.half < helpBox.right ? helpBox.bottom + cfg.lost.row : cfg.nameTag.top + cfg.lost.row;
+  lostEl.style.transform = `translate(${px}px, ${Math.max(py, top)}px) translate(-50%, -50%)`;
 };
 // 처음 하는 사람에게 지금 목표가 있는 자리를 가리킨다. 그 자리에 서면 단추 안내가 이어받는다
 const showGuide = (now: number) => {
@@ -2297,14 +2351,20 @@ const feed = (mine: boolean, by: string, how: string, to: string) => {
   setTimeout(() => line.remove(), 6000);
   while (feedEl.children.length > 4) feedEl.lastChild!.remove();
 };
+const shake = (k: number) => { if (options.shake) trauma = Math.min(1, trauma + k); };
 const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if ((e.type === 'shoot' || e.type === 'swing') && e.who === 'me') fireLeft = 0; // 한 번 누르면 한 발
   if (e.type === 'roll' && e.who === 'me') play('roll');
+  if (e.type === 'land') { // 내려선 순간: 떨어진 빠르기만큼 먼지가 인다. 소리(fight.ts)와 무릎 눌림(character.ts)도 같은 장면에서 시작한다
+    const f = fight.fighter(e.who)!, k = Math.min(1, e.speed / 5);
+    puffs.burst({ at: new THREE.Vector3(f.x, 0.03, f.z), count: Math.round(4 + 12 * k), color: dustColor, size: 0.1 + 0.08 * k, speed: 0.5 + 1.1 * k, up: 0.35, life: 0.55, gravity: 1, spread: 0.3 });
+    if (e.who === 'me') shake(cfg.feel.shakeLand * k);
+  }
   if (e.type === 'shoot' && e.who === 'me') {
     const [up, side] = kickOf(armOf(fight.me).gun!, e.nth), calm = 1 - cfg.recoil.ads * fight.me.ads;
     recoil.up += up * RAD * calm;
     recoil.side += side * RAD * calm;
-    trauma = Math.min(1, trauma + up * cfg.recoil.shake);
+    shake(up * cfg.recoil.shake);
   }
   if (e.type === 'hit' && e.to === 'me') {
     play('hurt');
@@ -2321,7 +2381,7 @@ const onFight = (e: ReturnType<typeof fight.update>[number]) => {
   if ((e.type === 'hit' || e.type === 'kill') && (e.from === 'me' || e.to === 'me')) {
     const F = cfg.feel;
     if (e.from === 'me') stopLeft = Math.max(stopLeft, e.type === 'kill' ? F.killStop : e.kind === 'knife' ? F.hitStop : 0);
-    trauma = Math.min(1, trauma + (e.type === 'kill' ? F.shakeKill : e.to === 'me' ? F.shakeTake : 0));
+    shake(e.type === 'kill' ? F.shakeKill : e.to === 'me' ? F.shakeTake : 0);
   }
   if (e.type !== 'kill') return;
   // 노멀·하드의 봇은 입은 장비를 하나씩 반반 확률로 떨어뜨린다(봇 보상은 사람의 절반). 하드에서는 사람처럼 들고 들어온 돈(입장 조건만큼)도 떨어뜨린다
@@ -2409,7 +2469,7 @@ const cooldown = (e: HTMLElement, k: number) => {
 };
 const timer = new THREE.Timer();
 let frames = 0, fpsTime = 0;
-(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, get pose() { return pose; }, camera, fishModel, lineup, farm, cropModels, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, arena, renderer, scene, daytime });
+(window as unknown as { game: object }).game = ({ get player() { return player; }, get play() { return play; }, get pose() { return pose; }, camera, fishModel, lineup, farm, cropModels, stageOf, turn, fishing: () => fishing, ready: () => ready === 1, place: () => place, go: (to: PlaceId) => { const d = enter(to, place); player.position.set(d.x, 0, d.z); }, voyage: () => voyage, docks: () => docks, doors: () => doors, explorer: () => explorer, coords: () => coords, fight, arena, renderer, scene, daytime, sea });
 
 if (trying) {
   const d = enter(tryLand as PlaceId, 'home');
@@ -2488,7 +2548,7 @@ const probeStep = (t: number) => {
   [message, messageLeft] = [ko.saver, 7];
 };
 let warmed = false, primed = false;
-view.warm().then(() => (warmed = true));
+warmUp().then(() => (warmed = true));
 renderer.setAnimationLoop((t) => {
   if (probe) return probeStep(t);
   if (keys.size || stick.x || stick.z || fishing || voyage || growing || isArena(place)) touchedAt = t;
@@ -2505,7 +2565,7 @@ renderer.setAnimationLoop((t) => {
     for (let i = 0; i < look.bakeTiles; i++) baked = daytime.load();
     ready = primed ? 1 : baked === 1 && warmed ? 0.95 : baked * 0.6 + +warmed * 0.3;
     loadBar.style.width = `${ready * 100}%`;
-    if (ready === 1) view.hold(), loadEl.classList.add('done'), title || (showHelp(), firstHero());
+    if (ready === 1) view.hold(), loadEl.classList.add('done'), title || welcome();
   }
   const sailing = sailStep(dt);
   if (strolling() && !fight.me.alive) openShop(false);
@@ -2606,14 +2666,15 @@ renderer.setAnimationLoop((t) => {
   hpEl.classList.toggle('low', hp <= 30);
   setText('hpnum', `${ko.hp} ${Math.ceil(me.hp)}`);
   showHitFrom(dt);
-  hurtEl.style.opacity = String(Math.max(0, hurtLeft -= dt) * 2);
+  hurtEl.style.opacity = String(Math.max(0, hurtLeft -= dt) * (safe.flash ? 2 : 0.7));
 
   autoStep(dt, time, Date.now(), !!(input.x || input.z));
   mirror(landSize / 2 - Math.max(Math.abs(player.position.x), Math.abs(player.position.z)) < places.arena.shore);
   animate(simDt, time, (input.x || input.z) && !riding && me.alive && me.rolling <= 0 || sailing ? 1 : 0, !!fishing, !!fishing && 'pos' in fishing, isArena(place) ? fight.duel(me) : undefined);
   keepers.update(dt, time, player.position, camera.position);
   critters.update(dt, player.position, camera.position);
-  leap(dt, !isArena(place) && !fishing && !voyage && !growing && !title, place, player.position, camera, shape.height);
+  leap(dt, !isArena(place) && !fishing && !voyage && !growing && !title, place, player.position, camera, shape.height, sea);
+  for (const boat of boats) boat.position.y = sea(boat.getWorldPosition(tagAt).x, tagAt.z) - S.float.deep; // 매어 둔 배도 물결에 오르내린다
   for (const l of lineup) l.animate(dt, time, 0, false);
   shared.uTime.value = time;
   shared.uPlayer.value.copy(player.position);
@@ -2626,8 +2687,9 @@ renderer.setAnimationLoop((t) => {
     const now = Math.floor(pose().phase / Math.PI); // 발이 땅에 닿는 순간마다, 그 발이 있는 쪽에서
     if (now !== foot) {
       foot = now;
-      sound.step(foot % 2 ? 1 : -1);
-      puffs.burst({ at: player.position, count: 4, color: dustColor, size: 0.07, speed: 0.5, up: 0.5, life: 0.5, gravity: 1.5 });
+      const { run, foot: at } = pose(), back = -0.5 * run; // 디딘 발에서, 빠를수록 많이, 가는 쪽 뒤로
+      puffs.burst({ at: tagAt.set(at.x, 0.03, at.z), count: Math.round(2 + 5 * run), color: dustColor, size: 0.07 + 0.05 * run, speed: 0.25 + 0.3 * run, up: 0.25 + 0.3 * run, life: 0.5, gravity: 1, push: { x: Math.sin(player.rotation.y) * back, z: Math.cos(player.rotation.y) * back } });
+      sound.step(foot % 2 ? 1 : -1, run);
     }
   }
   // 바위에 부딪혀 튀는 물보라
@@ -2644,8 +2706,11 @@ renderer.setAnimationLoop((t) => {
   if (tick?.(time)) setTimeout(() => sound.thunder(), cfg.bolt.delay * 1000); // 번개가 친 뒤 천둥
   flames.forEach((f, k) => f.scale.set(1, 0.8 + 0.3 * Math.sin(time * 13 + k * 2) + 0.15 * Math.sin(time * 29 + k), 1));
   blob.position.set(player.position.x, player.position.y + look.blob.lift, player.position.z);
-  // 그림자는 플레이어 주변만 또렷하게
-  sun.target.position.set(Math.round(pivot.x), 0, Math.round(pivot.z) - 1);
+  // 그림자는 플레이어 주변, 보는 쪽으로 더 멀리까지 또렷하게. 그림자 그림의 칸에 맞춰 옮겨 가장자리가 떨리지 않는다
+  camera.getWorldDirection(lit).setY(0).multiplyScalar(cfg.light.shadowAhead * Math.min(1, 6 / camera.position.distanceTo(pivot))).add(pivot).setY(0);
+  const cell = (2 * cfg.light.shadowExtent) / sun.shadow.mapSize.x;
+  for (const axis of [across.set(sunDir.z, 0, -sunDir.x).normalize(), along.crossVectors(sunDir, across)]) lit.addScaledVector(axis, Math.round(lit.dot(axis) / cell) * cell - lit.dot(axis));
+  sun.target.position.copy(lit);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 22);
 
   // 3인칭: 캐릭터 뒤, 오른쪽 어깨 쪽에서 따라간다
@@ -2666,23 +2731,16 @@ renderer.setAnimationLoop((t) => {
   back.set(sinV * Math.cos(pitch), Math.sin(pitch), cosV * Math.cos(pitch));
   camera.position.copy(pivot).addScaledVector(back, far);
   if (ruinList.length) {
-    // 캐릭터에서 카메라의 가운데와 상하좌우까지 5줄. 캐릭터 쪽은 한 점이라 옆에 있는 처마에는 걸리지 않는다
+    // 캐릭터에서 카메라의 가운데와 상하좌우까지 5줄, 낮은 바위 뒤를 위해 허리까지 한 줄. 캐릭터 쪽은 한 점이라 옆에 있는 처마에는 걸리지 않는다
     camSide.set(cosY, 0, -sinY).multiplyScalar(cfg.camera.radius);
     camUp.crossVectors(back, camSide).setLength(cfg.camera.radius);
     const turnOf = ruinList.filter((_, i) => i % 3 === frames % 3); // 가리는지 살피는 일은 세 장면에 나눠 한다
     for (const r of turnOf) hides.delete(r);
     const sides = [zero, camSide, camUp, camSide.clone().negate(), camUp.clone().negate()];
     // 낚시하는 동안에는 찌를 가리는 것도 본다
-    for (const [o, to] of [...sides.map((o) => [o, pivot] as const), ...(fishing ? sides.map((o) => [o, bobber.position] as const) : [])]) {
+    for (const [o, to] of [...sides.map((o) => [o, pivot] as const), [zero, waist.copy(pivot).setY(pivot.y - 0.6)] as const, ...(fishing ? sides.map((o) => [o, bobber.position] as const) : [])]) {
       from.copy(camera.position).add(o);
-      toMe.copy(to).sub(from);
-      caster.far = toMe.length();
-      toMe.normalize();
-      // 면은 앞쪽에서만 맞으므로, 지붕 밑에 서 있을 때를 위해 양쪽에서 본다
-      for (const inward of [true, false]) {
-        caster.set(inward ? from : to, inward ? toMe : back.copy(toMe).negate());
-        for (const r of turnOf) if ((r !== tower.root || r.visible) && !hides.has(r) && caster.intersectObject(r, true).length) hides.add(r);
-      }
+      for (const r of turnOf) if ((r !== tower.root || r.visible) && !hides.has(r) && between(r, from, to)) hides.add(r);
     }
     for (const r of new Set([...hides, ...fading])) {
       let busy = false;
@@ -2702,6 +2760,7 @@ renderer.setAnimationLoop((t) => {
   }
   for (const o of body) seeThru(o, selfHid, dt, cfg.camera.ghostSelf);
   camera.position.y = Math.max(camera.position.y, cfg.camera.floor);
+  buildStep();
   const show = showGrow(real);
   if (show) {
     // 섬 전체가 들어오게 위에서 본다
@@ -2744,6 +2803,9 @@ renderer.setAnimationLoop((t) => {
   if (Math.abs(fov - camera.fov) > 0.01) (camera.fov = fov), camera.updateProjectionMatrix();
   const [a0, a1] = cfg.camera.clear, [b0, b1] = E.clear;
   shared.uClear.value.set(THREE.MathUtils.lerp(a0, b0, eye), THREE.MathUtils.lerp(a1, b1, eye)); // 뒤에서 볼 때는 화면을 가리는 잎을 비우고, 1인칭에서는 발밑 작물이 사라지지 않게 눈앞만 비운다
+  camera.updateMatrixWorld();
+  toMe.copy(player.position).setY(player.position.y + 1).applyMatrix4(camera.matrixWorldInverse);
+  shared.uBody.value.set(toMe.x / toMe.z, toMe.y / toMe.z, eye > 0.5 ? 0 : -toMe.z);
   veil(eye > 0.5);
   if (eye > 0.5) (hands ??= createHands(camera, gearLook)).pose(pose(), simDt, isArena(place) ? fight.duel(me) : undefined, { x: angleBy(turn.yaw - lookedAt.yaw) / (dt * 60), y: (turn.pitch - lookedAt.pitch) / (dt * 60) }); // 화면이 느려도 총이 밀리는 정도가 같게
   [lookedAt.yaw, lookedAt.pitch] = [turn.yaw, turn.pitch];
@@ -2805,11 +2867,12 @@ renderer.setAnimationLoop((t) => {
   barEl.hidden = !(fishing && 'pos' in fishing);
   document.body.classList.toggle('bite', !barEl.hidden);
   document.body.classList.toggle('fishing', !!fishing);
-  rodPivot.visible = bobber.visible = line.visible = !!fishing;
+  rodPivot.visible = bobber.visible = line.visible = !!fishing || !primed;
+  sample.visible = !primed;
   swimShade(dt, time);
   if (fishing) {
     // 입질 중엔 찌가 위아래로 빠르게 까딱인다
-    bobber.position.y = cfg.waterLevel - ('pos' in fishing ? Math.abs(Math.sin(now / 1000 * fx.bobSpeed)) * fx.bobDepth : 0);
+    bobber.position.y = sea(bobber.position.x, bobber.position.z) - ('pos' in fishing ? Math.abs(Math.sin(now / 1000 * fx.bobSpeed)) * fx.bobDepth : 0);
     player.updateMatrixWorld();
     // 기다리는 동안 줄은 느슨하게 늘어지고, 물면 팽팽해진다
     const tip = rodTip.getWorldPosition(new THREE.Vector3()), sag = 'pos' in fishing ? 0 : fx.sag;

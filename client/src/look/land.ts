@@ -24,7 +24,7 @@ export const islandShape = (n: number, lobes?: number[][]) => {
   const edge = (x: number, z: number) => {
     let d = box(x, z);
     for (const [a, b, r] of lobes!) d = smin(d, Math.hypot(x - a, z - b) - r, 1.6);
-    return d + (fbm(x * 0.35 + 40, z * 0.35 + 11, 3) - 0.45) * 1.5 * Math.min(1, Math.max(0, d) / 1.2);
+    return d <= 0 ? d : d + (fbm(x * 0.35 + 40, z * 0.35 + 11, 3) - 0.45) * 1.5 * Math.min(1, d / 1.2);
   };
   const height = (x: number, z: number, d = edge(x, z)) => {
     const s = Math.max(0, d - B.flat);
@@ -38,6 +38,7 @@ export type Kit = {
   shape: Shape; h: number; level: number; group: THREE.Group;
   put: (o: THREE.Object3D, x: number, z: number, ry?: number, s?: number, y?: number) => THREE.Object3D;
   pattern: THREE.Texture;
+  moored: THREE.Object3D[]; // 매어 둔 배. 바위는 배 밑을 비켜 놓는다
   rock: (x: number, z: number, s: number, tall?: number, bare?: boolean) => THREE.Object3D; // bare: 이끼 없는 바위
   palm: (x: number, z: number, kind: number, ry: number) => THREE.Object3D;
   bush: (x: number, z: number, s: number, kind?: number) => THREE.Object3D;
@@ -61,13 +62,24 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry, uRipple; uniform vec3 uSandLo, uSandHi, uFieldLo, uFieldHi; float wet;' + rippleGLSL)
+      .replace('#include <common>', `#include <common>
+varying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry, uRipple; uniform vec3 uSandLo, uSandHi, uFieldLo, uFieldHi; float wet, spot;
+        // 타일 무늬가 줄지어 되풀이되지 않게: 자리마다 다르게 민 무늬 둘을 얼룩(spot)에 따라 섞는다
+        vec4 loose(vec2 uv) {
+          float i = floor(spot), f = fract(spot); vec2 dx = dFdx(uv), dy = dFdy(uv);
+          vec4 a = textureGrad(uPattern, uv + sin(vec2(3.0, 7.0) * i), dx, dy), b = textureGrad(uPattern, uv + sin(vec2(3.0, 7.0) * (i + 1.0)), dx, dy);
+          return mix(a, b, smoothstep(0.3, 0.7, f - 0.1 * dot(a - b, vec4(1.0))));
+        }` + rippleGLSL)
       .replace('#include <color_fragment>', `
         vec2 q = vWP.xz; float dEdge = texture2D(uLand, q / uLandSize + 0.5).g;
-        vec4 n1 = texture2D(uPattern, q * 0.11), n2 = texture2D(uPattern, q * 0.53), n3 = texture2D(uPattern, q * 1.9);
+        vec2 qr = mat2(0.8, 0.6, -0.6, 0.8) * q; float wide = texture2D(uPattern, qr * 0.027).a;
+        vec4 n1 = texture2D(uPattern, q * 0.11); spot = (wide + n1.a * 0.6) * 18.0;
+        vec4 n2 = loose(q * 0.53), n3 = loose(qr * 1.9);
         vec3 sand = mix(uSandLo, uSandHi, n1.a * 0.6 + n2.a * 0.5);
         sand *= 0.88 + 0.24 * n3.a;
-        vec3 soilG = mix(uFieldLo, uFieldHi, n2.a);
+        vec3 soilG = mix(uFieldLo, uFieldHi, n2.a) * (0.72 + 0.56 * wide);
+        // 넓은 섬(로비·결투장)은 밟혀 드러난 흙이 군데군데 있다
+        soilG = mix(soilG, mix(uSandLo, uFieldLo, 0.45) * (0.5 + 0.4 * n3.a), 0.7 * smoothstep(0.5, 0.62, n1.a * 0.55 + n2.a * 0.2 + wide * 0.25) * smoothstep(30.0, 44.0, uLandSize));
         soilG = mix(soilG, vec3(0.16, 0.12, 0.05) * (0.8 + 0.4 * n1.a), uDry);
         float gm = 1.0 - smoothstep(0.35, 0.72, dEdge + (n2.a - 0.5) * 0.7);
         vec3 c = mix(sand, soilG, gm);
@@ -80,11 +92,10 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         diffuseColor.rgb = c;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, wet);')
       .replace('#include <normal_fragment_maps>', `
-        { vec2 r1 = texture2D(uPattern, vWP.xz * 0.42).rg - 0.5, r2 = texture2D(uPattern, vWP.xz * 1.3).rg - 0.5;
+        { vec2 r1 = loose(vWP.xz * 0.42).rg - 0.5, r2 = loose(mat2(0.8, 0.6, -0.6, 0.8) * vWP.xz * 1.3).rg - 0.5;
           vec2 b = ((r1 * 0.55 + r2 * 0.4) * (1.0 - uRipple * 0.5) + ripple(vWP.xz, length(vViewPosition)) * uRipple * (1.0 - smoothstep(0.0, 0.3, -vWP.y))) * (1.0 - wet * 0.8);
           normal = normalize(normal + (viewMatrix * vec4(-b.x, 0.0, -b.y, 0.0)).xyz); }`);
   };
-  let terrain: THREE.Mesh | null = null;
   let landTex: THREE.DataTexture | null = null;
 
   // 풀: 잎 한 장을 수천 번 찍어 그린다
@@ -96,7 +107,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   grassMat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uPlayer; varying float vH; ${windGLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uPlayer; varying float vH, vFar; ${windGLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vH = position.y;`)
       .replace('#include <project_vertex>', `
@@ -107,18 +118,18 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         vec2 away = root.xz - uPlayer.xz; float pd = length(away);
         float push = (1.0 - smoothstep(0.12, 0.5, pd)) * position.y;
         wp.xz += away / max(pd, 0.05) * push * 0.16; wp.y -= tall * push * 0.65;
-        vec4 mvPosition = viewMatrix * wp;
+        vec4 mvPosition = viewMatrix * wp; vFar = 0.65 * smoothstep(4.0, 15.0, -mvPosition.z); // 먼 잎은 밑동과 끝의 밝기 차이를 줄여 자글거리지 않는다
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = wp;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vH; uniform vec3 uSun; uniform vec3 uSunColor, uGrass; uniform float uDry;')
+      .replace('#include <common>', '#include <common>\nvarying float vH, vFar; uniform vec3 uSun; uniform vec3 uSunColor, uGrass; uniform float uDry;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.30, 1.15, vH) * uGrass;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.42, 0.2) * (diffuseColor.g + 0.1), uDry);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(mix(0.30, 1.15, vH), 0.74, vFar) * uGrass;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.42, 0.2) * (diffuseColor.g + 0.1), uDry);')
       .replace('#include <opaque_fragment>', `
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 1.5);
           float lit = clamp(dot(reflectedLight.directDiffuse, vec3(1.2)) * 3.0, 0.15, 1.0);
-          outgoingLight += diffuseColor.rgb * uSunColor * vH * lit * vec3(0.95, 1.0, 0.35) * (0.18 + 0.75 * back); }
+          outgoingLight += diffuseColor.rgb * uSunColor * mix(vH, 0.52, vFar) * lit * vec3(0.95, 1.0, 0.35) * (0.18 + 0.75 * back); }
         #include <opaque_fragment>`);
   };
   let grass: THREE.InstancedMesh[] = [], flowers: THREE.InstancedMesh | null = null;
@@ -126,6 +137,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   const leafMat = paint({ roughness: 0.6, side: THREE.DoubleSide }, 0.55);
   const paintMat = paint(), flowerMat = paint(); // 한 번에 찍어 그리는 들꽃이 재질을 나눠 쓰면 매 장면 다시 준비하느라 느리다
   const rockGeo = makeRock(true), bareGeo = makeRock(false);
+  for (const g of [rockGeo, bareGeo]) g.computeBoundingBox();
   const palmGeos = [makePalm(3, 4.4, 1.3), makePalm(8, 3.6, -1.0), makePalm(12, 5.0, 0.8)];
   const flowerGeo = join([
     { g: new THREE.CylinderGeometry(0.006, 0.008, 0.2, 4), c: palette.grassDark, p: [0, 0.1, 0] },
@@ -143,40 +155,40 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   const stretch = (k: number) => group.scale.set(k, 1, k);
 
   // n: 걷는 땅 한 변, clear: 풀을 심지 않을 곳, decor: 소품 놓기
-  const rebuild = (n: number, clear: (x: number, z: number) => boolean, decor: Decor, lobes?: number[][]) => {
+  // 땅을 넓힐 때 화면이 굳지 않게 여러 장면에 나눠 짓는다(yield마다 쉴 수 있다). 다 지은 다음에 옛 섬과 바꾼다
+  function* build(n: number, clear: (x: number, z: number) => boolean, decor: Decor, lobes?: number[][]) {
+    const next = new THREE.Group();
     const shape = islandShape(n, lobes);
     const size = n + B.margin * 2;
-    group.traverse((o) => { // 떠나온 섬의 모양과 글씨 그림을 그래픽 메모리에서 내린다(다시 쓰면 저절로 다시 올라간다)
-      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
-      o.geometry.dispose();
-      o.material.map?.dispose();
-    });
-    group.clear();
-    landTex?.dispose();
     // 높이와 해안까지 거리를 그림으로 저장해 물 셰이더가 얕은 곳을 안다
     const T = detail < 0.3 ? 128 : 256;
     const data = new Uint16Array(T * T * 4);
-    for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
-      const [x, z] = [((i + 0.5) / T - 0.5) * size, ((j + 0.5) / T - 0.5) * size];
-      const d = shape.edge(x, z);
-      const o = (j * T + i) * 4;
+    for (let o = 0; o < data.length; o += 4) {
+      if (o % (T * 64) === 0) yield;
+      const i = (o / 4) % T, j = (o / 4 - i) / T, [x, z] = [((i + 0.5) / T - 0.5) * size, ((j + 0.5) / T - 0.5) * size], d = shape.edge(x, z);
       data[o] = THREE.DataUtils.toHalfFloat(shape.height(x, z, d));
       data[o + 1] = THREE.DataUtils.toHalfFloat(d);
     }
-    landTex = new THREE.DataTexture(data, T, T, THREE.RGBAFormat, THREE.HalfFloatType);
-    landTex.minFilter = landTex.magFilter = THREE.LinearFilter;
-    landTex.needsUpdate = true;
-    uniforms.uLand.value = landTex;
-    uniforms.uLandSize.value = size;
-
+    const tex = new THREE.DataTexture(data, T, T, THREE.RGBAFormat, THREE.HalfFloatType);
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    yield;
     const g = new THREE.PlaneGeometry(size, size, Math.round(B.grid * detail), Math.round(B.grid * detail)).rotateX(-Math.PI / 2);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, shape.height(p.getX(i), p.getZ(i)) - 0.012);
     g.computeVertexNormals();
     dropDeep(g, B.floor + 0.05); // 이보다 깊은 곳은 바다 밑 원판(water.ts)이 가린다
-    terrain = new THREE.Mesh(g, ground);
+    // 화면에 보이는 땅은 삼각형을 이은 면이라 계산한 높이와 조금 다르다. 작은 소품은 그 면에 맞춰 놓는다
+    const N = Math.round(B.grid * detail), cell = size / N, corner = (i: number, j: number) => shape.height(i * cell - size / 2, j * cell - size / 2) - 0.012;
+    const surface = (x: number, z: number) => {
+      const [u, v] = [(x + size / 2) / cell, (z + size / 2) / cell], [i, j] = [Math.floor(u), Math.floor(v)], [a, b] = [u - i, v - j], [d, c] = [corner(i + 1, j), corner(i, j + 1)];
+      if (a + b < 1) { const o = corner(i, j); return o + a * (d - o) + b * (c - o); }
+      const o = corner(i + 1, j + 1);
+      return o + (1 - a) * (c - o) + (1 - b) * (d - o);
+    };
+    const terrain = new THREE.Mesh(g, ground);
     terrain.receiveShadow = true;
-    group.add(terrain);
+    next.add(terrain);
 
     // 풀 심기
     const r = rng(5);
@@ -185,6 +197,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     const want = look.grass.perTile;
     const tries = Math.floor(half * half * 4 * want);
     for (let i = 0; i < tries && spots.length < look.grass.max; i++) {
+      if (i % 3000 === 0) yield;
       const [x, z] = [(r() * 2 - 1) * half, (r() * 2 - 1) * half];
       if (clear(x, z)) continue;
       const d = shape.edge(x, z);
@@ -193,14 +206,15 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       spots.push([x, z, d]);
     }
     // 풀은 구역별로 나눠, 화면 밖 구역은 그리지 않는다
-    for (const g of grass) g.dispose();
     const cellOf = ([x, z]: [number, number, number]) => `${Math.floor(x / look.grass.cell)},${Math.floor(z / look.grass.cell)}`;
     const cells = new Map<string, number>();
     for (const s of spots) cells.set(cellOf(s), (cells.get(cellOf(s)) ?? 0) + 1);
     const parts = new Map([...cells].map(([k, n]) => [k, Object.assign(new THREE.InstancedMesh(blade, grassMat, n), { count: 0, userData: { full: n } })]));
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), at3 = new THREE.Vector3(), size3 = new THREE.Vector3();
     const [dark, green, dry] = [palette.grassDark, palette.grass, palette.wheat].map((hex) => new THREE.Color(hex)); // 잎마다 새로 만들면 섬에 닿을 때 멈칫한다
-    spots.forEach(([x, z, d], i) => {
+    for (let i = 0; i < spots.length; i++) {
+      if (i % 2000 === 0) yield;
+      const [x, z, d] = spots[i];
       const lush = noise2(x * 1.7 + 3, z * 1.7);
       const tall = look.grass.height * (0.55 + lush * 0.9) * (0.7 + r() * 0.6) * (d > 0.2 ? 0.8 : 1);
       m.compose(at3.set(x, shape.height(x, z, d) - 0.01, z), q.setFromEuler(e.set((r() - 0.5) * 0.5, r() * 6.28, (r() - 0.5) * 0.5)), size3.set(0.017 + r() * 0.012, tall, tall));
@@ -209,64 +223,74 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       const t = noise2(x * 0.8 + 50, z * 0.8) * 0.7 + r() * 0.4;
       c.copy(dark).lerp(green, t).lerp(dry, Math.max(0, r() - 0.9) * 1.4 + (d > 0.3 ? 0.12 : 0));
       part.setColorAt(at, c);
-    });
-    grass = [...parts.values()];
-    for (const g of grass) {
+    }
+    const leaves = [...parts.values()];
+    for (const g of leaves) {
       g.receiveShadow = true;
       g.computeBoundingSphere();
       g.boundingSphere!.radius += look.grass.height * 2; // 바람에 흔들리는 만큼
-      group.add(g);
+      next.add(g);
     }
-    setGrass(grassKeep);
 
     // 들꽃
     const fl = spots.filter(([x, z, d]) => d < 0.2 && noise2(x * 2.3 + 90, z * 2.3) > 0.62).filter((_, i) => i % 38 === 0).slice(0, 120);
-    flowers?.dispose();
-    flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, Math.max(1, fl.length));
-    flowers.count = LITE ? Math.floor(fl.length / 3) : fl.length;
+    const buds = new THREE.InstancedMesh(flowerGeo, flowerMat, Math.max(1, fl.length));
+    buds.count = LITE ? Math.floor(fl.length / 3) : fl.length;
     fl.forEach(([x, z], i) => {
       const s = 0.75 + r() * 0.6;
       m.compose(new THREE.Vector3(x, 0, z), q.setFromEuler(e.set((r() - 0.5) * 0.4, r() * 6, (r() - 0.5) * 0.4)), new THREE.Vector3(s, s, s));
-      flowers!.setMatrixAt(i, m);
-      flowers!.setColorAt(i, c.set(['#ffffff', '#ffd9e2', '#fff0b0'][i % 3]));
+      buds.setMatrixAt(i, m);
+      buds.setColorAt(i, c.set(['#ffffff', '#ffd9e2', '#fff0b0'][i % 3]));
     });
-    flowers.castShadow = flowers.receiveShadow = true;
-    group.add(flowers);
+    buds.castShadow = buds.receiveShadow = true;
+    next.add(buds);
+    yield;
 
     const h = n / 2;
     const put = (o: THREE.Object3D, x: number, z: number, ry = 0, sc = 1, y = shape.height(x, z)) => {
       o.position.set(x, y, z);
       o.rotation.y = ry;
       o.scale.setScalar(sc);
-      group.add(o);
+      next.add(o);
       return o;
     };
     const rr = rng(33);
     const rocks: [number, number, number][] = [];
     const kit: Kit = {
-      shape, h, level, group, put, pattern,
+      shape, h, level, group: next, put, pattern, moored: [],
       rock: (x, z, sz, tall = 1, bare = false) => {
+        for (const b of kit.moored) {
+          const { x: bx, z: bz } = b.getWorldPosition(at3), far = Math.hypot(x - bx, z - bz) || 1, gap = Math.max(far, 1.25 + sz * 0.7);
+          [x, z] = [bx + ((x - bx) / far) * gap, bz + ((z - bz) / far) * gap];
+        }
         rocks.push([x, z, sz]);
-        const o = put(solid(bare ? bareGeo : rockGeo, paintMat), x, z, rr() * 6, 1, Math.max(shape.height(x, z), level - sz * 0.35) + sz * 0.12);
+        const shapeOf = bare ? bareGeo : rockGeo, o = put(solid(shapeOf, paintMat), x, z, rr() * 6, 1, Math.max(shape.height(x, z), level - sz * 0.35) + sz * 0.12);
         o.scale.set(sz * (0.9 + rr() * 0.4), sz * (0.6 + rr() * 0.35) * tall, sz * (0.9 + rr() * 0.3));
+        // 물속 바위는 꼭대기는 그대로 두고 밑동을 바다 밑까지 늘인다(물에 떠 보이지 않게)
+        const { min, max } = shapeOf.boundingBox!, top = o.position.y + max.y * o.scale.y, low = shape.height(x, z) - 0.15;
+        if (o.position.y + min.y * o.scale.y > low) o.scale.y = (top - low) / (max.y - min.y), o.position.y = top - max.y * o.scale.y;
         return o;
       },
       palm: (x, z, k, ry) => put(solid(palmGeos[k], leafMat), x, z, ry, 1, shape.height(x, z) - 0.05),
-      bush: (x, z, sz, k = 0) => put(bushModel(k % 3), x, z, k * 1.9, sz),
+      bush: (x, z, sz, k = 0) => put(bushModel(k % 3), x, z, k * 1.9, sz, shape.height(x, z) - 0.08 * sz),
     };
     const made = decor(kit) || {};
+    yield;
     const br = rng(71);
-    const many = Math.max(1, n / 7), litter = made.beach ?? [0, 1, 2, 3, 4];
+    const slope = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), many = Math.max(1, n / 7), litter = made.beach ?? [0, 1, 2, 3, 4];
     for (let i = 0, k = 0; i < 900 * many && k < (LITE ? 12 : 46) * many; i++) {
       const [x, z] = [(br() * 2 - 1) * (h + 3), (br() * 2 - 1) * (h + 3)];
       const d = shape.edge(x, z);
       if (d < 0.72 || d > 1.22) continue;
-      put(beachBits(litter[k % litter.length]), x, z, br() * 6, 0.7 + br() * 0.7, shape.height(x, z, d) - 0.008);
+      const o = put(beachBits(litter[k % litter.length]), x, z, br() * 6, 0.7 + br() * 0.7, surface(x, z) - 0.006);
+      slope.set(surface(x - 0.1, z) - surface(x + 0.1, z), 0.2, surface(x, z - 0.1) - surface(x, z + 0.1)).normalize();
+      o.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(up, slope)); // 비탈에 눕힌다
       k++;
     }
     // 큰 물체만 물에 비치고, 아주 작은 소품(조개·조약돌)은 그림자를 드리우지 않는다
-    group.updateMatrixWorld(true);
-    group.traverse((o) => {
+    yield;
+    next.updateMatrixWorld(true);
+    next.traverse((o) => {
       if (o === terrain || o instanceof THREE.InstancedMesh || !(o instanceof THREE.Mesh)) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const r = o.geometry.boundingSphere!.radius * o.matrixWorld.getMaxScaleOnAxis();
@@ -274,16 +298,36 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       if (r > LOOK.mirrorSize && inland < LOOK.mirrorInland) o.layers.enable(1);
       if (r < LOOK.shadowSize) o.castShadow = false;
     });
-    const moving = [...(made.boats ?? []), ...(made.flames ?? []), ...group.children.filter((o) => o.name === 'moving')];
-    batch(group, new Set<THREE.Object3D>([terrain, ...(made.blockers ?? []), ...moving]));
+    const moving = [...(made.boats ?? []), ...(made.flames ?? []), ...next.children.filter((o) => o.name === 'moving')];
+    batch(next, new Set<THREE.Object3D>([terrain, ...(made.blockers ?? []), ...moving]));
     for (const b of made.blockers ?? []) batch(b, new Set(moving)); // 건물은 카메라가 피해야 하므로 건물마다 따로 합친다
     // 파도가 부딪히는 바위: 물보라가 튀는 자리
     const wetRocks = rocks.filter(([x, z]) => shape.height(x, z) < level - 0.1).map(([x, z, s]) => new THREE.Vector3(x, level + s * 0.3, z));
-    group.traverse((o) => { if (o instanceof THREE.Mesh && !within(o, group, new Set(moving))) o.updateMatrix(), (o.matrixAutoUpdate = false); }); // 움직이지 않는 것은 자리를 매 장면 다시 계산하지 않는다
-    const split = pack(group, made.blockers ?? [], new Set(moving));
-    return { shape, tex: landTex, size, wetRocks, split, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], flames: made.flames ?? [], tick: made.tick };
+    yield;
+    next.traverse((o) => { if (o instanceof THREE.Mesh && !within(o, next, new Set(moving))) o.updateMatrix(), (o.matrixAutoUpdate = false); }); // 움직이지 않는 것은 자리를 매 장면 다시 계산하지 않는다
+    const split = pack(next, made.blockers ?? [], new Set(moving));
+    yield;
+    group.traverse((o) => { // 떠나온 섬의 모양과 글씨 그림을 그래픽 메모리에서 내린다(다시 쓰면 저절로 다시 올라간다)
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.LineSegments) || o instanceof THREE.InstancedMesh) return; // LineSegments: 폭풍섬의 비
+      o.geometry.dispose();
+      o.material.map?.dispose();
+    });
+    group.clear();
+    landTex?.dispose();
+    for (const g of grass) g.dispose();
+    flowers?.dispose();
+    [landTex, grass, flowers] = [tex, leaves, buds];
+    setGrass(grassKeep);
+    uniforms.uLand.value = tex;
+    uniforms.uLandSize.value = size;
+    group.add(...next.children);
+    return { shape, tex, size, wetRocks, split, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], flames: made.flames ?? [], tick: made.tick };
+  }
+  const rebuild = (...a: Parameters<typeof build>) => { // 장소를 바꿀 때는 화면이 어두우므로 한 번에 짓는다
+    const work = build(...a);
+    for (;;) { const s = work.next(); if (s.done) return s.value; }
   };
-  return { rebuild, setGrass, stretch };
+  return { build, rebuild, setGrass, stretch };
 };
 
 const LOOK = look.batch;

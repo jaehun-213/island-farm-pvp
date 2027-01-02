@@ -6,7 +6,7 @@ import cfg from '../../../data/scene.json';
 import places from '../../../data/places.json';
 import type { Dock } from '../../../shared/place';
 import { deadTree, brazierModel } from './lobby';
-import { C, fbm, join, main, paint, rng, shared, solid, type Bit } from './common';
+import { C, fbm, join, main, paint, rng, safe, shared, solid, type Bit } from './common';
 import type { LandId } from '../../../shared/lands';
 import { duneShrubs, bonesModel, mesas, packIce, stackModel, wildLand } from './wilds';
 
@@ -505,10 +505,10 @@ const storm: Alive = (alive) => (k) => {
     }
     const t = time - from;
     for (const b of bolts) {
-      b.visible = b.userData.on === true && t < B.seconds && Math.sin(t * 60) > -0.6;
+      b.visible = b.userData.on === true && t < B.seconds && (!safe.flash || Math.sin(t * 60) > -0.6);
       if (t >= B.seconds) b.userData.on = false;
     }
-    shared.uFlash.value = t < 2 ? Math.exp(-t * B.fade) : 0;
+    shared.uFlash.value = t < 2 ? Math.exp(-t * B.fade) * (safe.flash ? 1 : 0.12) : 0;
     return hit;
   };
   return { blockers: [wreck], beach: [2, 2, 3], tick };

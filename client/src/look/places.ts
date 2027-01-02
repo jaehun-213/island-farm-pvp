@@ -13,6 +13,7 @@ const faceAngle: Record<string, number> = { south: 0, north: Math.PI, east: Math
 export const putDock = (k: Kit, d: Dock, edge: number, label: string, length = places.dock.length, width = places.dock.width) => {
   const { model, boat } = dockModel(length, width, flagColor[d.to], label);
   k.put(model, d.ox ? d.ox * edge : d.x, d.oz ? d.oz * edge : d.z, Math.atan2(d.ox, d.oz), 1, 0);
+  k.moored.push(boat);
   return boat;
 };
 

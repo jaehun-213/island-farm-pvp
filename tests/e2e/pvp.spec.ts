@@ -140,7 +140,7 @@ test('PC: 가운데 조준점으로 쏘고, 1·2로 총을 바꾸고, 재장전�
   // 재장전, 바꿔 들기
   await press(page, 'KeyR');
   await expect(page.locator('#pull')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => (window as any).game.fight.me.ammo[0]), { timeout: 60_000 }).toBe(30);
+  await expect.poll(async () => { await ahead(page); return page.evaluate(() => (window as any).game.fight.me.ammo[0]); }, { timeout: 60_000 }).toBe(30); // 봇이 기다리는 나를 쓰러뜨리지 않게 계속 채운다
   await press(page, 'Digit2');
   await expect(page.locator('#arms [data-code=Digit2]')).toHaveClass(/on/);
   await expect.poll(() => page.evaluate(() => (window as any).game.fight.me.slot)).toBe(1);

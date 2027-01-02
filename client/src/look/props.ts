@@ -34,7 +34,7 @@ export const hutModel = () => {
     for (const s of [-1, 1]) for (let i = 0; i < 10; i++) bits.push({ g: box(0.06, H, D / 10 - 0.012), c: wood(), p: [s * W / 2, 0.25 + H / 2, -D / 2 + (i + 0.5) * (D / 10)] });
     // 문, 창틀, 바닥, 계단
     for (let i = 0; i < 4; i++) bits.push({ g: box(0.13, H - 0.22, 0.04), c: C('#3f8f8a').lerp(C('#2d6b6d'), r()), p: [-0.55 + i * 0.14, 0.25 + (H - 0.2) / 2, D / 2 + 0.01] });
-    bits.push({ g: new THREE.SphereGeometry(0.028, 10, 8), c: palette.wheat, p: [-0.16, 0.82, D / 2 + 0.05] });
+    bits.push({ g: new THREE.SphereGeometry(0.028, 10, 8), c: palette.wheat, of: 'iron', p: [-0.16, 0.82, D / 2 + 0.05] });
     for (const x of [0.22, 0.78]) bits.push({ g: box(0.05, 0.6, 0.08), c: '#f1e3c4', p: [x, 0.99, D / 2 + 0.01] });
     for (const y of [0.74, 0.99, 1.24]) bits.push({ g: box(0.6, y === 0.99 ? 0.03 : 0.05, 0.08), c: '#f1e3c4', p: [0.5, y, D / 2 + 0.01] });
     bits.push({ g: box(0.03, 0.5, 0.08), c: '#f1e3c4', p: [0.5, 0.99, D / 2 + 0.01] });
@@ -59,13 +59,13 @@ export const hutModel = () => {
         const straw = new THREE.ConeGeometry(LITE ? 0.13 : 0.075, len, 5, 1, true);
         straw.translate(0, -len / 2 + 0.05, 0);
         straw.rotateX(-slope + (r() - 0.5) * 0.12);
-        bits.push({ g: straw, c: C('#f6cf80').lerp(C('#bd8745'), r() * 0.75).multiplyScalar(0.82 + t * 0.25), p: [x + (r() - 0.5) * 0.03, y + 0.07 + (r() - 0.5) * 0.04, z], r: [0, a, 0], sway: 0.0015 });
+        bits.push({ g: straw, of: 'cloth', c: C('#f6cf80').lerp(C('#bd8745'), r() * 0.75).multiplyScalar(0.82 + t * 0.25), p: [x + (r() - 0.5) * 0.03, y + 0.07 + (r() - 0.5) * 0.04, z], r: [0, a, 0], sway: 0.0015 });
       }
     }
     bits.push({ g: box(3.0, 0.03, 2.64), c: '#6b4a2a', p: [0, 1.6, 0] });
     bits.push({ g: new THREE.CapsuleGeometry(0.1, 0.95, 5, 10), c: '#c9964c', p: [0, 2.66, 0], r: [0, 0, Math.PI / 2] });
     // 벽에 기댄 서프보드
-    bits.push({ g: new THREE.SphereGeometry(1, 20, 14), c: (_x, y) => C(Math.abs(y - 0.95) < 0.07 || Math.abs(y - 1.12) < 0.03 ? '#ff7f6e' : '#fff3d8'), s: [0.17, 0.72, 0.035], p: [0.99, 0.92, 0.93], r: [-0.12, 0, 0.1] });
+    bits.push({ g: new THREE.SphereGeometry(1, 20, 14), of: 'gloss', c: (_x, y) => C(Math.abs(y - 0.95) < 0.07 || Math.abs(y - 1.12) < 0.03 ? '#ff7f6e' : '#fff3d8'), s: [0.17, 0.72, 0.035], p: [0.99, 0.92, 0.93], r: [-0.12, 0, 0.1] });
     return bits;
   }), main));
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.5), lamp);
@@ -107,6 +107,7 @@ export const bushModel = (kind: number) => solid(once(`bush${kind}`, () => {
       bits.push({ g, c: petal, p: [c.x, c.y, c.z], sway: 0.012 });
     }
     bits.push({ g: new THREE.CylinderGeometry(0.006, 0.006, 0.07, 3).translate(0, 0.035, 0).applyQuaternion(out), c: '#fff0b0', p: [c.x, c.y, c.z], sway: 0.012 });
+    bits.push({ g: new THREE.CylinderGeometry(0.005, 0.008, 0.24, 4).translate(0, -0.12, 0).applyQuaternion(out), c: '#3f7a2a', p: [c.x, c.y, c.z], sway: 0.012 }); // 꽃대는 잎 속까지
   }
   return bits;
 }), leafy);
@@ -119,24 +120,24 @@ export const beachBits = (kind: number) => solid(once(`beach${kind}`, () => {
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)); p.setY(i, p.getY(i) * (0.85 + 0.15 * Math.cos(a * 11))); }
     g.computeVertexNormals();
-    return [{ g, c: (x: number, _y: number, z: number) => C('#ffe9dc').lerp(C('#f0a98e'), 0.5 + 0.5 * Math.sin(Math.hypot(x, z) * 190)), s: [0.055, 0.026, 0.048] }];
+    return [{ g, of: 'gloss', c: (x: number, _y: number, z: number) => C('#ffe9dc').lerp(C('#f0a98e'), 0.5 + 0.5 * Math.sin(Math.hypot(x, z) * 190)), s: [0.055, 0.026, 0.048] }];
   }
   if (kind === 1) return Array.from({ length: 5 }, (_, i): Bit => ({ g: new THREE.ConeGeometry(0.024, 0.09, 7).rotateZ(-Math.PI / 2).translate(0.04, 0, 0).scale(1, 0.55, 1).rotateY(i * 1.2566), c: '#ff8a5c', p: [0, 0.012, 0] }));
-  if (kind === 2) return Array.from({ length: 6 }, (): Bit => ({ g: new THREE.SphereGeometry(1, 10, 8), c: C('#a79a8b').lerp(C('#6d655e'), r()), s: [0.02 + r() * 0.03, 0.015 + r() * 0.015, 0.02 + r() * 0.025], p: [(r() - 0.5) * 0.22, 0.01, (r() - 0.5) * 0.22] }));
+  if (kind === 2) return Array.from({ length: 6 }, (): Bit => ({ g: new THREE.SphereGeometry(1, 10, 8), c: C('#a79a8b').lerp(C('#6d655e'), r()), of: 'stone', s: [0.02 + r() * 0.03, 0.015 + r() * 0.015, 0.02 + r() * 0.025], p: [(r() - 0.5) * 0.22, 0.01, (r() - 0.5) * 0.22] }));
   if (kind === 3) return [{ g: cyl(0.026, 0.035, 0.6, 9), c: '#a98f72', p: [0, 0.028, 0], r: [0, 0, Math.PI / 2 - 0.05] }, { g: cyl(0.01, 0.02, 0.24, 7), c: '#97795a', p: [0.1, 0.1, 0.03], r: [0.4, 0, -0.7] }];
-  return Array.from({ length: 5 }, (_, i): Bit => ({ g: new THREE.TorusGeometry(0.028 - i * 0.005, 0.013 - i * 0.002, 7, 12), c: C('#fff2e2').lerp(C('#d98f6a'), i / 5), p: [i * 0.013, 0.02, 0], r: [0, Math.PI / 2, 0] }));
+  return Array.from({ length: 5 }, (_, i): Bit => ({ g: new THREE.TorusGeometry(0.028 - i * 0.005, 0.013 - i * 0.002, 7, 12), c: C('#fff2e2').lerp(C('#d98f6a'), i / 5), of: 'gloss', p: [i * 0.013, 0.02, 0], r: [0, Math.PI / 2, 0] }));
 }), main);
 
 // 모래사장에 올려 둔 나무배
 export const boatModel = () => solid(once('boat', () => {
   const bits: Bit[] = [];
-  const hull = (scale: number, flip: boolean) => {
+  const hull = (scale: number, flip: boolean, floor = 0) => { // floor: 바닥 널을 깐 높이. 물에 잠기는 깊이보다 높아야 배 안에 물이 보이지 않는다
     const [U, V] = [seg(32), seg(40)];
     const pos: number[] = [], idx: number[] = [];
     for (let i = 0; i <= U; i++) for (let j = 0; j <= V; j++) {
       const t = (i / U) * 2 - 1, a = (j / V) * Math.PI;
       const w = 0.42 * Math.pow(1 - Math.abs(t) ** 2.6, 0.7) * scale, rise = 0.16 * t * t;
-      pos.push(t * 1.15 * scale, 0.36 + rise - Math.pow(Math.sin(a), 0.7) * 0.36 * (1 - 0.35 * t * t) * scale, Math.cos(a) * w);
+      pos.push(t * 1.15 * scale, Math.max(floor, 0.36 + rise - Math.pow(Math.sin(a), 0.7) * 0.36 * (1 - 0.35 * t * t) * scale), Math.cos(a) * w);
     }
     for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
       const a = i * (V + 1) + j, b = a + V + 1;
@@ -148,7 +149,7 @@ export const boatModel = () => solid(once('boat', () => {
     g.computeVertexNormals();
     return g;
   };
-  bits.push({ g: hull(1, false), c: (_x, y) => (y > 0.3 ? C('#fff0d2') : y > 0.24 ? C('#ff7f6e') : C('#2f8f93')) }, { g: hull(0.94, true), c: '#a8784a', p: [0, 0.02, 0] });
+  bits.push({ g: hull(1, true), of: 'gloss', c: (_x, y) => (y > 0.3 ? C('#fff0d2') : y > 0.24 ? C('#ff7f6e') : C('#2f8f93')) }, { g: hull(0.94, false, 0.2), c: '#a8784a', p: [0, 0.02, 0] });
   for (const x of [-0.45, 0.1, 0.6]) bits.push({ g: box(0.17, 0.03, 0.7 - Math.abs(x) * 0.25), c: '#c4935c', p: [x, 0.31, 0] });
   bits.push({ g: cyl(0.014, 0.014, 1.5, 7), c: '#d8b27a', p: [0, 0.42, 0.16], r: [0, 0.12, Math.PI / 2 - 0.05] }, { g: box(0.3, 0.015, 0.11), c: '#d8b27a', p: [0.82, 0.46, 0.06], r: [0, 0.12, 0.05] });
   return bits;
@@ -167,7 +168,7 @@ export const createSail = (scene: THREE.Scene) => {
     return g;
   };
   const ship = solid(join([
-    { g: sail(3.4, 7), c: '#fff3dc', p: [0.15, 1.3, 0] }, { g: sail(-2.4, 5.6), c: '#ffd9c0', p: [-0.15, 1.3, 0] },
+    { g: sail(3.4, 7), c: '#fff3dc', of: 'cloth', p: [0.15, 1.3, 0] }, { g: sail(-2.4, 5.6), c: '#ffd9c0', of: 'cloth', p: [-0.15, 1.3, 0] },
     { g: cyl(0.06, 0.08, 8), c: '#5f4029', p: [0, 4.4, 0] },
     { g: new THREE.SphereGeometry(1, 20, 10), c: '#a34a3a', s: [3.6, 0.95, 0.9], p: [0.2, 0.45, 0] },
   ]), main);

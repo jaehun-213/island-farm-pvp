@@ -3,13 +3,14 @@ import { LITE } from './lite';
 import look from '../../../data/look.json';
 import { cloudGLSL, now, shared, skyGLSL } from './common';
 
+// 큰 물결 5개: 방향 xy, 파장, 높이. 셰이더와 배(rise)가 같은 표를 쓴다
+const WAVES = [[0.30, 0.95, 31.0, 0.52], [-0.45, 0.89, 19.0, 0.27], [0.82, 0.57, 10.5, 0.12], [-0.90, 0.43, 6.3, 0.055], [0.10, -0.99, 3.9, 0.03]];
 const waves = /* glsl */ `
-// 큰 물결 5개: 방향 xy, 파장, 높이. x=높이, yz=기울기
+// x=높이, yz=기울기
 vec3 swell(vec2 p, float t, float amp){
   vec3 o = vec3(0.0);
   vec4 w[5];
-  w[0] = vec4(0.30, 0.95, 31.0, 0.52); w[1] = vec4(-0.45, 0.89, 19.0, 0.27); w[2] = vec4(0.82, 0.57, 10.5, 0.12);
-  w[3] = vec4(-0.90, 0.43, 6.3, 0.055); w[4] = vec4(0.10, -0.99, 3.9, 0.03);
+  ${WAVES.map((w, i) => `w[${i}] = vec4(${w.map((x) => x.toFixed(3))});`).join(' ')}
   for (int i = 0; i < 5; i++){
     float k = 6.2831853 / w[i].z;
     float ph = dot(w[i].xy, p) * k - t * sqrt(9.8 * k) * 0.75;
@@ -34,6 +35,18 @@ float shore(sampler2D m, vec2 p, float size){
   float d = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? 60.0 : texture2D(m, uv).g;
   return max(d, length(p) - size * 0.5);
 }`;
+// 위 셰이더가 그리는 물의 높이를 그대로 계산한다. edge: 해안까지 거리
+const rise = (x: number, z: number, t: number, edge: number, size: number) => {
+  const d = Math.max(Math.max(Math.abs(x), Math.abs(z)) > size / 2 ? 60 : edge, Math.hypot(x, z) - size / 2), step = THREE.MathUtils.smoothstep;
+  let y = 0;
+  for (const [a, b, long, high] of WAVES) {
+    const k = (Math.PI * 2) / long;
+    y += high * ((0.5 + 0.5 * Math.sin((a * x + b * z) * k - t * Math.sqrt(9.8 * k) * 0.75)) ** 1.8 * 2 - 0.9);
+  }
+  const ph = d / 8.5 + t * 0.105 + Math.sin(x * 0.16) * 0.1 + Math.sin(z * 0.19 + 1) * 0.1, u = ph - Math.floor(ph);
+  const crest = (u < 0.3 ? step(u, 0, 0.3) : 1 - step(u, 0.3, 1)) ** 2 * (0.62 + 0.38 * Math.sin(x * 0.21 + z * 0.17 + t * 0.13));
+  return y * (0.03 + 0.97 * step(d, 2, 26)) + crest * 0.62 * step(d, 1.2, 5) * (1 - step(d, 9, 24)) + Math.sin(t * 0.9) * 0.018;
+};
 
 export const createWater = (level: number, clouds: Record<string, THREE.IUniform>, pattern: THREE.Texture, detail: number) => {
   // 가까울수록 촘촘한 둥근 그물
@@ -205,5 +218,5 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
     renderer.setClearColor(clear, alpha);
     renderer.shadowMap.autoUpdate = shadows;
   };
-  return { mesh, tone, setMirror, drawMirror, setLand: (t: THREE.Texture, size: number) => { uniforms.uLand.value = t; uniforms.uLandSize.value = size; } };
+  return { mesh, tone, setMirror, drawMirror, rise: (x: number, z: number, t: number, edge: number) => level + rise(x, z, t, edge, uniforms.uLandSize.value), setLand: (t: THREE.Texture, size: number) => { uniforms.uLand.value = t; uniforms.uLandSize.value = size; } };
 };

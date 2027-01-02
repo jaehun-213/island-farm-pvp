@@ -11,6 +11,7 @@ export type Input = { mx: number; mz: number; face: number; aim: number; attack:
 export type Fighter = {
   id: string; name: string; bot: boolean; color: string;
   x: number; z: number; y: number; vy: number; vx: number; vz: number; face: number; aim: number;
+  gx: number; gz: number; // 걸음의 속도(1초에 m). 바라는 속도로 빠르게 따라간다
   hp: number; defense: number; armor: number; body: Body; arms: Arm[]; slot: number; ammo: number[];
   cool: number; reload: number; swap: number; bloom: number; ads: number; shots: number; rest: number; // 다시 쏠 때까지, 갈아 끼우는 중, 바꿔 드는 중, 벌어진 탄퍼짐(도), 조준한 정도(0~1), 이어 쏜 수, 마지막으로 쏜 뒤
   swing: number; swings: number; rolling: number; rollX: number; rollZ: number; rollCool: number; shield: number;
@@ -20,6 +21,7 @@ export type Pack = { x: number; z: number; at: number }; // at: 다시 생기는
 export type End = { x: number; y: number; z: number; on: 'wall' | 'body' | 'air' };
 export type Event =
   | { type: 'swing' | 'roll' | 'jump' | 'reload' | 'swap'; who: string }
+  | { type: 'land'; who: string; speed: number } // speed: 떨어지던 빠르기
   | { type: 'shoot'; who: string; kind: GunKind; nth: number; ends: End[] }
   | { type: 'hit'; from: string; to: string; kind: Arm['kind']; dmg: number; head: boolean; back: boolean; at: End }
   | { type: 'heal'; who: string; hp: number; pack: boolean }
@@ -30,7 +32,7 @@ export const idle = (): Input => ({ mx: 0, mz: 0, face: 0, aim: 0, attack: false
 export const armOf = (f: Fighter) => f.arms[f.slot];
 export const magOf = (a: Arm) => a.gun?.mag ?? 0;
 const calm = (arms: Arm[]) => ({
-  y: 0, vy: 0, cool: 0, reload: 0, swap: 0, bloom: 0, ads: 0, shots: 0, rest: 9, swing: -1, rolling: 0, rollCool: 0, shield: 0, slot: 0, ammo: arms.map(magOf), alive: true, input: idle(),
+  y: 0, vy: 0, gx: 0, gz: 0, cool: 0, reload: 0, swap: 0, bloom: 0, ads: 0, shots: 0, rest: 9, swing: -1, rolling: 0, rollCool: 0, shield: 0, slot: 0, ammo: arms.map(magOf), alive: true, input: idle(),
 });
 export const newFighter = (id: string, name: string, gear: { arms: Arm[]; defense: number; armor?: number; body?: Body }, at: { x: number; z: number }, time: number, bot = false, color = '#f0614c', body = gear.body ?? bodyOf()): Fighter => ({
   id, name, bot, color, x: at.x, z: at.z, vx: 0, vz: 0, face: Math.atan2(-at.x, -at.z), aim: 0,
@@ -78,26 +80,23 @@ const toBody = (r: Ray, f: Fighter): { d: number; head: boolean } => {
   }
   return head <= body ? { d: head, head: true } : { d: body, head: false };
 };
-// 선이 벽·기둥·바위·땅에 닿는 거리
+// 선이 벽·기둥·바위·땅에 닿는 거리. 장면마다 수백 번 부르므로 배열을 만들지 않는다
 export const toWall = (r: Ray, blocks: Block[], most: number) => {
   let best = r.dy < 0 ? Math.min(most, -r.y / r.dy) : most;
   for (const k of blocks) {
     let t = Infinity, end = -Infinity; // 들어가는 곳, 나오는 곳
     if (k.r !== undefined) {
-      const [ox, oz] = [r.x - k.x, r.z - k.z], a = r.dx * r.dx + r.dz * r.dz, b = ox * r.dx + oz * r.dz, c = ox * ox + oz * oz - k.r * k.r, q = b * b - a * c;
-      if (a > 1e-9 && q >= 0) [t, end] = [(-b - Math.sqrt(q)) / a, (-b + Math.sqrt(q)) / a];
+      const ox = r.x - k.x, oz = r.z - k.z, a = r.dx * r.dx + r.dz * r.dz, b = ox * r.dx + oz * r.dz, c = ox * ox + oz * oz - k.r * k.r, q = b * b - a * c;
+      if (a > 1e-9 && q >= 0) (t = (-b - Math.sqrt(q)) / a), (end = (-b + Math.sqrt(q)) / a);
       if (k.h && t < best) { // 바위는 위로 갈수록 어깨가 둥글다. 둥근 몸에 닿을 때까지 조금씩 나아간다
         end = Math.min(best, end);
         while (t < end && (Math.hypot(ox + r.dx * t, oz + r.dz * t) / (k.r * C.rock.wide)) ** C.rock.round + (Math.max(0, r.y + r.dy * t) / k.h) ** C.rock.round > 1) t += 0.05;
         if (t >= end) continue;
       }
     } else {
-      let [t0, t1] = [-Infinity, Infinity];
-      for (const [p, d, lo, hi] of [[r.x, r.dx, k.x - k.w!, k.x + k.w!], [r.z, r.dz, k.z - k.d!, k.z + k.d!]]) {
-        const [u, v] = [(lo - p) / (d || 1e-9), (hi - p) / (d || 1e-9)];
-        [t0, t1] = [Math.max(t0, Math.min(u, v)), Math.min(t1, Math.max(u, v))];
-      }
-      if (t0 <= t1) [t, end] = [t0, t1];
+      const dx = r.dx || 1e-9, dz = r.dz || 1e-9, x0 = (k.x - k.w! - r.x) / dx, x1 = (k.x + k.w! - r.x) / dx, z0 = (k.z - k.d! - r.z) / dz, z1 = (k.z + k.d! - r.z) / dz;
+      const t0 = Math.max(Math.min(x0, x1), Math.min(z0, z1)), t1 = Math.min(Math.max(x0, x1), Math.max(z0, z1));
+      if (t0 <= t1) (t = t0), (end = t1);
     }
     if (!k.h && r.y + r.dy * t >= C.wallHeight) t = r.dy < 0 ? (C.wallHeight - r.y) / r.dy : Infinity; // 벽보다 높이서 내려오는 총알은 윗면에 닿는다
     if (t > 0 && t < best && (k.h || t <= end)) best = t;
@@ -141,6 +140,16 @@ const strike = (w: World, { from, to, kind, amount, boost, head, back, at }: Blo
   if (from.alive) heal(from, from.body.kill, false, out);
 };
 
+// 걸음의 속도는 한 번에 바뀌지 않는다. 0.1초쯤에 붙고 줄어들며, 장면이 길든 짧든 간 거리가 같게 정확히 더한다
+const drive = (f: Fighter, tx: number, tz: number, dt: number) => {
+  const [ax, az] = [f.gx, f.gz], [dx, dz] = [tx - ax, tz - az];
+  const need = Math.hypot(dx, dz) / (Math.hypot(tx, tz) < Math.hypot(ax, az) ? C.brake : C.push), t = Math.min(dt, need), k = need > 0 ? t / need : 1;
+  [f.gx, f.gz] = [ax + dx * k, az + dz * k];
+  return { x: ((ax + f.gx) / 2) * t + tx * (dt - t), z: ((az + f.gz) / 2) * t + tz * (dt - t) };
+};
+// 구르기: 처음에 빠르게 튀어 나가 걷는 빠르기로 끝난다. u(0~1)까지 간 거리의 몫
+const tumble = (u: number) => u + C.roll.burst * u * (1 - u);
+
 export function stepWorld(w: World, dt: number) {
   const out: Event[] = [], blows: Blow[] = [];
   w.time += dt;
@@ -165,25 +174,30 @@ export function stepWorld(w: World, dt: number) {
       f.vy = C.jump.speed;
       out.push({ type: 'jump', who: f.id });
     }
-    const rolling = f.rolling > 0, arm = armOf(f), g = arm.gun;
+    const rolling = f.rolling > 0, rolled = 1 - f.rolling / C.roll.seconds, arm = armOf(f), g = arm.gun;
     f.rolling = Math.max(0, f.rolling - dt);
     const zooming = !!g && i.zoom && !rolling && f.reload <= 0 && f.swap <= 0 && !w.peace;
     f.ads = Math.max(0, Math.min(1, f.ads + ((zooming ? 1 : -1) * dt) / arm.ads));
     const slow = Math.min(f.swing >= 0 ? C.slow.swing : 1, 1 - (1 - C.slow.ads) * f.body.heavy * f.ads);
     const back = Math.max(0, -(i.mx * Math.sin(f.face) + i.mz * Math.cos(f.face)) / (Math.hypot(i.mx, i.mz) || 1));
     const run = w.peace ? f.body.stride * i.pace : arm.run;
-    let p = rolling
-      ? step(f, { x: f.rollX, z: f.rollZ }, dt, C.roll.distance / C.roll.seconds, w.limit, w.blocks, C.radius)
-      : step(f, { x: i.mx, z: i.mz }, dt, C.move * run * slow * (1 - (1 - C.slow.back) * back * +!w.peace) * Math.min(1, Math.hypot(i.mx, i.mz)), w.limit, w.blocks, C.radius);
+    const pace = C.move * run * slow * (1 - (1 - C.slow.back) * back * +!w.peace) / Math.max(1, Math.hypot(i.mx, i.mz));
+    if (rolling) {
+      const end = (C.roll.distance / C.roll.seconds) * (1 - C.roll.burst);
+      [f.gx, f.gz] = [f.rollX * end, f.rollZ * end];
+    }
+    const far = rolling ? C.roll.distance * (tumble(1 - f.rolling / C.roll.seconds) - tumble(rolled)) : 0;
+    const go = rolling ? { x: f.rollX * far, z: f.rollZ * far } : drive(f, i.mx * pace, i.mz * pace, dt);
+    let p = step(f, go, 1, Math.hypot(go.x, go.z), w.limit, w.blocks, C.radius);
     // 칼을 휘두르며 앞으로 내딛는다(상대 코앞에서는 멈춘다)
     if (f.swing >= 0 && !w.fighters.some((t) => t !== f && t.alive && Math.hypot(t.x - p.x, t.z - p.z) < C.lungeStop))
       p = step(p, { x: Math.sin(f.face), z: Math.cos(f.face) }, dt, W.knife.lunge / W.knife.windup, w.limit, w.blocks, C.radius);
     if (dt > 0) [f.vx, f.vz] = [(p.x - f.x) / dt, (p.z - f.z) / dt];
     [f.x, f.z] = [p.x, p.z];
     if (f.y > 0 || f.vy > 0) {
+      f.y = Math.max(0, f.y + f.vy * dt - (C.jump.gravity * dt * dt) / 2); // 장면이 길든 짧든 같은 높이로 뛴다
       f.vy -= C.jump.gravity * dt;
-      f.y = Math.max(0, f.y + f.vy * dt);
-      if (f.y === 0) f.vy = 0;
+      if (f.y === 0) out.push({ type: 'land', who: f.id, speed: -f.vy }), (f.vy = 0);
     }
     f.swap = Math.max(0, f.swap - dt);
     f.cool -= dt;
