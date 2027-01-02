@@ -2,6 +2,7 @@
 // 먼저 `npx vite build`, 그다음 `npx vite preview --port 4199`를 켜 두고 stills.mjs 같은 도구를 돌린다
 import { chromium } from 'playwright';
 export const PORT = process.env.PORT ?? 4199;
+export const SIZE = (process.env.SIZE ?? '1280x720').split('x').map(Number), EXT = process.env.EXT ?? 'png'; // run.mjs는 1920x1080, jpg로 찍는다
 
 // 33칸 밭: 가운데 줄은 호박, 양옆은 밀과 당근. 모두 다 자랐다
 const farmOf = (now, more = {}) => {
@@ -24,7 +25,7 @@ export const open = async (b, { q = 'high', search = 'time=sunset', farm = {}, o
     // 가짜 시계: 한 장면에 __dt(1000분의 1초)씩만 흐르고, __to에서 멈춘다
     const raf = requestAnimationFrame.bind(window);
     let n = 0;
-    Object.assign(window, { __dt: 0.02, __to: Infinity, __n: () => n, __set: (v) => { n = v; } });
+    Object.assign(window, { __dt: 1e-4, __to: Infinity, __n: () => n, __set: (v) => { n = v; } });
     window.requestAnimationFrame = (f) => raf(function go() { if (n >= window.__to) return raf(go); f((n += window.__dt)); });
   }, [farmOf(Date.now(), farm), options]);
   await p.goto(`http://127.0.0.1:${PORT}/?q=${q}&${search}`);
@@ -60,9 +61,32 @@ export const open = async (b, { q = 'high', search = 'time=sunset', farm = {}, o
   await p.evaluate(() => document.body.classList.add('bare'));
   return p;
 };
-export const shot = async (p, path, [w, h] = [1280, 720], settle = 100) => {
+export const shot = async (p, path, [w, h] = SIZE, settle = 100) => {
   await p.setViewportSize({ width: w, height: h });
   await p.evaluate((ms) => window.__run(ms), settle);
-  await p.screenshot({ path, timeout: 90000 });
+  await p.screenshot({ path, timeout: 170000, ...(path.endsWith('jpg') && { quality: 92 }) });
   await p.setViewportSize({ width: 160, height: 90 });
+};
+
+// S6에서 쓰는 총과, 진짜 키·마우스를 누르는 손. 장소로 가는 함수를 돌려준다
+export const item = { id: 'x1', kind: 'rifle', tier: 3, slots: [null, null, null] };
+export const hands = async (p) => {
+  await p.evaluate(() => {
+  window.__key = (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true, cancelable: true }));
+  window.__cv = document.querySelector('canvas');
+  Object.defineProperty(document, 'pointerLockElement', { get: () => window.__cv, configurable: true }); // 마우스가 고정된 것으로 보게 한다
+});
+  return (place) => p.evaluate(async (place) => { const g = window.game; g.daytime.ahead(['easy', 'normal', 'hard'].includes(place)); g.go(place); while (g.daytime.load() < 1); await window.__run(600, 30); }, place);
+};
+export const fight = async (p, go) => {
+  await go('hard');
+  // 봇 다섯이 둘레에서 함께 쏘고, 나도 이어 쏘고, 맞고, 벽과 바닥에 먼지가 인다
+  await p.evaluate(async () => {
+    const g = window.game, me = g.fight.me; window.__seed();
+    Object.assign(me, { x: 0, z: 30, shield: 0, hp: 1e5 }); g.player.position.set(0, 0, 30); g.turn.yaw = 0; g.turn.pitch = 0.12;
+    window.__hold = () => { Object.assign(me, { hp: 1e5 }); me.ammo[me.slot] = 20; g.fight.bots().forEach((b, i) => { b.f.hp = 1e4; b.f.ammo = b.f.ammo.map(() => 20); if (Math.hypot(b.f.x - me.x, b.f.z - me.z) > 13) Object.assign(b.f, { x: me.x - 5 + i * 2.5, z: me.z - 5 - (i % 2) * 3 }); }); };
+    for (let i = 0; i < 20; i++) { window.__hold(); await window.__run(50, 25); }
+    dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
+    for (let i = 0; i < 24; i++) { window.__hold(); await window.__run(50, 25); }
+  });
 };

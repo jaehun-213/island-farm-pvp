@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>기기 속도 재기</title>
+<style>
+  body { margin: 0; background: #10202b; color: #f3ead6; font: 16px/1.5 system-ui, sans-serif; overflow: hidden; }
+  #box { position: fixed; inset: 0; overflow: hidden; }
+  iframe { border: 0; transform-origin: 0 0; pointer-events: none; }
+  main { position: fixed; inset: 0; z-index: 1; overflow: auto; padding: 16px 20px; box-sizing: border-box; background: #10202b; }
+  body.run main { inset: auto 0 0 0; background: #10202bcc; padding: 6px 12px; }
+  body.run main > :not(#say) { display: none; }
+  button { font: inherit; padding: 10px 18px; margin: 4px 8px 4px 0; border: 0; border-radius: 8px; background: #f2b632; color: #2a1a08; }
+  pre { white-space: pre-wrap; font: 12px/1.45 ui-monospace, monospace; user-select: text; }
+</style>
+<main>
+  <h1 style="margin:0;font-size:22px">기기 속도 재기</h1>
+  <p>약 7분 걸려요. 충전기를 꽂고, 저전력 모드를 끄고, 끝날 때까지 이 화면을 켠 채 만지지 마세요. 내 게임 진행은 읽지도 바꾸지도 않아요.</p>
+  <button id="go">재기 시작</button><button id="copy" hidden>결과 복사</button>
+  <p id="say" style="margin:0"></p>
+  <pre id="out"></pre>
+</main>
+<div id="box"></div>
+<script type="module">
+// QUALITY_CHECK.md의 P1·P4를 진짜 기기에서 잰다. 게임을 액자(iframe) 안에 열고, 저장소를 가짜로 바꿔 내 진행과 떼어 놓는다.
+// 장면은 tools/quality/stage.mjs와 같은 S1(33칸 밭, 낮)과 S6(하드 결투장, 봇 다섯과 사격), 크기는 1920x1080
+const $ = (id) => document.getElementById(id), fast = location.search.includes('fast');
+const plan = fast ? { high: [1, 2], mid: [1, 1], low: [1, 1] } : { high: [10, 30], mid: [5, 10], low: [5, 10] }; // [준비, 한 번 재기] 초. 세 번씩 잰다
+const wait = (s) => new Promise((ok) => setTimeout(ok, s * 1000)), mid = (l, k = 0.5) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * k))] ?? 0, n1 = (x) => x.toFixed(1);
+let hidden = false;
+document.addEventListener('visibilitychange', () => { hidden ||= document.hidden; });
+
+const open = async (q) => {
+  const now = Date.now(), tiles = Array.from({ length: 33 }, (_, i) => ({ crop: ['wheat', 'pumpkin', 'wheat', 'carrot'][i % 4], plantedAt: now - 1e8 }));
+  const farm = { money: 1e5, rod: 2, land: 3, seeds: { wheat: 9 }, inventory: {}, tiles, fields: {}, bank: 0, items: [{ id: 'x1', kind: 'rifle', tier: 3, slots: [null, null, null] }], equip: { main: 'x1' } };
+  const kept = { 'island-title': 'off', 'island-story': 'off', 'island-quality': q, 'island-options': JSON.stringify({ duelFirst: false }), 'island-farm': JSON.stringify({ version: 1, farm }) };
+  const first = (kept) => {
+    const store = new Map(Object.entries(kept));
+    Object.defineProperty(window, 'localStorage', { value: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } });
+    let r = 7; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    window.__frames = []; window.__on = null;
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => raf((t) => (window.__on ? window.__on(f, t) : f(t)));
+  };
+  const html = (await (await fetch('index.html')).text()).replace('<head>', `<head><base href="${new URL('.', location.href)}"><script>(${first})(${JSON.stringify(kept)})<\/script>`);
+  const view = document.createElement('iframe'), dpr = Math.min(devicePixelRatio, 1.5), [w, h] = [1920 / dpr, 1080 / dpr];
+  Object.assign(view.style, { width: w + 'px', height: h + 'px', transform: `scale(${Math.min(innerWidth / w, innerHeight / h)})` });
+  view.srcdoc = html;
+  $('box').replaceChildren(view);
+  const t0 = performance.now();
+  while (!view.contentWindow.game?.ready()) { await wait(0.1); if (performance.now() - t0 > 180000) throw new Error('게임이 열리지 않음'); }
+  const win = view.contentWindow, touch = setInterval(() => win.dispatchEvent(new win.Event('pointermove')), 2000); // 20초 쉬면 30번만 그리는 절약을 막는다
+  return { win, g: win.game, gl: win.game.renderer.getContext(), close() { clearInterval(touch); view.remove(); } };
+};
+const scenes = {
+  S1: async ({ g }) => { g.daytime.stop(0.24); while (g.daytime.load() < 1); g.player.position.set(0.35, 0, 1.2); Object.assign(g.turn, { yaw: 0.2, pitch: 0.02, zoom: 1 }); return () => {}; },
+  S6: async ({ g, win }) => {
+    g.daytime.ahead(true); g.go('hard'); while (g.daytime.load() < 1);
+    await wait(1);
+    const me = g.fight.me, key = (type) => win.dispatchEvent(new win.KeyboardEvent(type, { code: 'Attack', key: 'Attack' }));
+    Object.assign(me, { x: 0, z: 30, shield: 0, hp: 1e5 }); g.player.position.set(0, 0, 30); Object.assign(g.turn, { yaw: 0, pitch: 0.12 });
+    const hold = setInterval(() => {
+      me.hp = 1e5; me.ammo[me.slot] = 20; Object.assign(g.turn, { yaw: 0, pitch: 0.12 });
+      g.fight.bots().forEach((b, i) => { b.f.hp = 1e4; b.f.ammo = b.f.ammo.map(() => 20); if (Math.hypot(b.f.x - me.x, b.f.z - me.z) > 13) Object.assign(b.f, { x: me.x - 5 + i * 2.5, z: me.z - 5 - (i % 2) * 3 }); });
+    }, 50);
+    key('keydown');
+    return () => { key('keyup'); clearInterval(hold); };
+  },
+};
+
+// 화면에 나온 간격, 자바스크립트 시간, 그래픽카드 시간(되는 기기만)을 잰다
+const watch = async ({ win, g, gl }, seconds) => {
+  const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), every = [], js = [], gpu = [], open = [], info = g.renderer.info;
+  let last = 0;
+  win.__on = (f, t) => {
+    while (open.length && gl.getQueryParameter(open[0], gl.QUERY_RESULT_AVAILABLE)) { const q = open.shift(); if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(q); }
+    const q = ext && gl.createQuery(), drawn = info.render.frame, a = performance.now();
+    if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+    f(t);
+    if (q) gl.endQuery(ext.TIME_ELAPSED_EXT);
+    if (info.render.frame === drawn) return q && gl.deleteQuery(q); // 120번 화면에서 쉬어 가는 장면
+    if (q) open.push(q);
+    js.push(performance.now() - a);
+    if (last) every.push(t - last);
+    last = t;
+  };
+  await wait(seconds);
+  win.__on = null;
+  return { every, js, gpu };
+};
+const line = (r, k) => { const l = r.map((x) => x[k]).filter((x) => x.length); if (!l.length) return '못 잼'; return [0.5, 0.95, 0.99].map((p) => n1(mid(l.map((x) => mid(x, p))))).join('/'); }; // 세 번의 가운데 값
+
+// P4: 그래픽카드가 일을 마칠 때까지 기다리며 어디에 얼마가 드는지 나눠 잰다
+const parts = async ({ win, g, gl }) => {
+  const r = g.renderer, px = new Uint8Array(4), spot = gl.createFramebuffer(), tex = gl.createTexture(), sum = {}, whole = [];
+  const was = gl.getParameter(gl.TEXTURE_BINDING_2D), fb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindTexture(gl.TEXTURE_2D, was);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, spot); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  const end = () => { const [d, rd] = [gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)]; gl.bindFramebuffer(gl.FRAMEBUFFER, spot); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, d); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rd); return performance.now(); };
+  const draw = r.render, shade = r.shadowMap.render, cost = {};
+  let inner = 0;
+  const pass = (on) => {
+    r.render = on ? function (s, c) {
+      const name = s !== g.scene ? (r.getRenderTarget() ? '번짐·빛줄기' : '마무리(계단 다듬기·색)') : c === g.camera ? '본 장면' : '물에 비친 모습';
+      inner = 0; const a = end(); draw.call(r, s, c); cost[name] = (cost[name] ?? 0) + end() - a - inner;
+    } : draw;
+    r.shadowMap.render = on ? function (...a) { const t = end(); shade.apply(r.shadowMap, a); const d = end() - t; inner += d; cost['그림자'] = (cost['그림자'] ?? 0) + d; } : shade;
+  };
+  const time = (n) => new Promise((ok) => { const l = []; win.__on = (f, t) => { const a = end(); f(t); l.push(end() - a); if (l.length >= n) win.__on = null, ok(mid(l)); }; });
+  const n = fast ? 4 : 60;
+  await time(n); const all = await time(n);
+  pass(true); for (const k in cost) delete cost[k]; await time(n); pass(false);
+  for (const k in cost) sum[k] = cost[k] / n;
+  // 본 장면 안에서 무엇이 드는지: 하나씩 숨겨 보고 줄어든 만큼
+  const hide = {}, seen = g.scene.children.filter((o) => o.visible && !o.isLight);
+  for (const o of fast ? seen.slice(0, 3) : seen) {
+    const old = Object.getOwnPropertyDescriptor(o, 'visible');
+    Object.defineProperty(o, 'visible', { get: () => false, set() {}, configurable: true });
+    const t = await time(fast ? 2 : 24);
+    Object.defineProperty(o, 'visible', old);
+    const m = o.material ?? o.children.find((c) => c.material)?.material;
+    hide[o.name || `${o.type}${m ? '·' + (m.name || m.type) : ''}#${g.scene.children.indexOf(o)}`] = all - t;
+  }
+  return { all, sum, hide: Object.entries(hide).sort((a, b) => b[1] - a[1]).slice(0, 8) };
+};
+
+$('go').onclick = async () => {
+  document.body.classList.add('run');
+  const lock = await navigator.wakeLock?.request('screen').catch(() => null), say = (t) => { $('say').textContent = t; }, out = [], t0 = Date.now();
+  try {
+    for (const q of ['high', 'mid', 'low']) for (const id of ['S1', 'S6']) {
+      const name = { high: '높음', mid: '중간', low: '낮음' }[q], [ready, each] = plan[q];
+      say(`${name} ${id} 여는 중… (${n1((Date.now() - t0) / 60000)}분 지남)`);
+      const game = await open(q), stop = await scenes[id](game), { g, gl } = game;
+      if (!out.length) {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        out.push(`그래픽: ${gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}`, `기기: ${navigator.userAgent}`, `CPU ${navigator.hardwareConcurrency}개, 화면 ${screen.width}x${screen.height} x${devicePixelRatio}`, '값은 1000분의 1초, 중간/p95/p99. 세 번 잰 것의 가운데');
+      }
+      await wait(ready);
+      const r = [];
+      for (let i = 0; i < 3; i++) { say(`${name} ${id} ${i + 1}/3번째 재는 중… (${n1((Date.now() - t0) / 60000)}분 지남)`); r.push(await watch(game, each)); }
+      out.push(`[${name} ${id}] ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} 간격 ${line(r, 'every')} · CPU ${line(r, 'js')} · GPU ${line(r, 'gpu')} · 가장 긴 간격 ${n1(Math.max(...r.flatMap((x) => x.every)))}`);
+      say(`${name} ${id} 나눠 재는 중…`);
+      const p = await parts(game);
+      out.push(`  끝까지 기다린 한 장면 ${n1(p.all)} = ${Object.entries(p.sum).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${n1(v)}`).join(', ')}`);
+      if (q === 'high') out.push(`  숨기면 줄어드는 시간: ${p.hide.map(([k, v]) => `${k} ${n1(v)}`).join(', ')}`);
+      stop(); game.close();
+      await wait(0.5);
+    }
+  } catch (e) { out.push('멈춤: ' + (e?.stack ?? e)); }
+  if (hidden) out.push('주의: 재는 동안 화면이 가려진 적이 있음');
+  lock?.release();
+  document.body.classList.remove('run');
+  say('끝났어요. "결과 복사"를 눌러 대화에 붙여 주세요.');
+  $('out').textContent = out.join('\n'); $('copy').hidden = false; $('go').textContent = '다시 재기';
+};
+$('copy').onclick = () => navigator.clipboard.writeText($('out').textContent).then(() => { $('say').textContent = '복사했어요.'; }, () => { getSelection().selectAllChildren($('out')); $('say').textContent = '글을 길게 눌러 복사해 주세요.'; });
+</script>
+</html>
