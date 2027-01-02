@@ -5,6 +5,7 @@ export const views: Record<string, { at: V; to: V; hero?: V; face?: number }> = 
   hero: { at: [3.2, 1.45, 6.2], to: [3.0, 0.98, 4.15] },
   house: { at: [1.35, 1.75, 0.6], to: [2.9, 1.5, -6.2] },
   shore: { at: [-2.2, 1.5, 8.6], to: [-6.8, -0.3, 3.4] },
+  young: { at: [2.2, 1.05, 2.9], to: [2.35, 0.1, 0.6] }, // 어린 작물만 가까이(고칠 때만 본다)
   whole: { at: [1.6, 3.4, 11.6], to: [1.9, 0.7, -2.5] },
 };
 const moods = { sunset: 0.55, night: 0.83, white: 0.24 };

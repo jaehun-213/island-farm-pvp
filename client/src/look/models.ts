@@ -7,7 +7,7 @@ import look from '../../../data/look.json';
 import { Crowd } from './crowd';
 import { fuse, type Piece } from './rig';
 import { C, fbm, join, noise2, paint, rng, solid, type Bit } from './common';
-import { wheatBits } from './plants';
+import { blots, carrotBits, pumpkinBits, wheatBits, youngPumpkin, youngWheat } from './plants';
 
 const sphere = (n = 18, d = seg(n)) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
 const rbox = (x: number, y: number, z: number, r = 0.03) => LITE ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, r);
@@ -37,9 +37,12 @@ const leaf = (len: number, w: number, droop: number) => {
 const cropGeos = new Map<string, THREE.BufferGeometry>();
 const rise = (k: number) => (_x: number, y: number) => Math.max(0, y) * k;
 // 모양이 여러 벌인 작물. 칸마다 한 벌을 골라 돌려 놓고, 가까운 칸만 자세히 그린다
-const KINDS: Record<string, number> = { wheat2: 3 };
+const KINDS: Record<string, number> = { wheat0: 3, wheat1: 3, wheat2: 3, pumpkin0: 3, pumpkin1: 3, pumpkin2: 4, carrot0: 2, carrot1: 3, carrot2: 3 };
 const cropBits = (crop: string, stage: number, kind = 0, far = false): Bit[] => {
-  if (crop === 'wheat' && stage === 2) return wheatBits(kind, far || LITE);
+  far ||= LITE;
+  if (crop === 'wheat') return stage === 2 ? wheatBits(kind, far) : youngWheat(kind, far, stage === 0);
+  if (crop === 'pumpkin') return stage ? pumpkinBits(kind, far, stage === 2) : youngPumpkin(kind, far);
+  if (crop === 'carrot') return carrotBits(kind, far, stage);
   const r = rng(stage * 17 + crop.length * 5);
   const bits: Bit[] = [];
   const green = (k = 0) => C(palette.grassDark).lerp(C('#a6d64a'), k);
@@ -74,45 +77,15 @@ const cropBits = (crop: string, stage: number, kind = 0, far = false): Bit[] => 
     });
     return bits;
   }
-  if (crop === 'wheat') {
-    put(30, 0.26, (_x, _z, i) => {
-      const [gx, gz] = [((i % 6) - 2.5) * 0.15 + (r() - 0.5) * 0.09, (Math.floor(i / 6) - 2.5) * 0.15 + (r() - 0.5) * 0.09], h = 0.34 * (0.85 + r() * 0.3), a = r() * 6.3, tilt = r() * 0.16, [tx, tz] = [Math.cos(a) * tilt * h, Math.sin(a) * tilt * h];
-      bits.push({ g: cyl(0.006, 0.009, h, 4), c: green(0.35), p: [gx + tx / 2, h / 2, gz + tz / 2], r: [tz / h, 0, -tx / h], sway: rise(0.10) });
-      bits.push({ g: leaf(h * 0.55, 0.018, h * 0.3), c: green(0.37), p: [gx, h * 0.25, gz], r: [0, r() * 6, 0], sway: rise(0.12) });
-    });
-  } else if (crop === 'carrot') {
-    const big = stage === 2;
-    put(big ? 9 : 9, 0.29, (x, z) => {
-      if (big) {
-        bits.push({ g: sphere(12), c: (_a, y) => C(palette.orange).multiplyScalar(0.7 + Math.max(0, y) * 5), s: [0.062, 0.075, 0.062], p: [x, 0.035, z] });
-        bits.push({ g: cyl(0.02, 0.035, 0.025, 8), c: '#7a8f3a', p: [x, 0.105, z] });
-      }
-      const h = big ? 0.34 : 0.2;
-      for (let k = 0; k < 6; k++) {
-        const a = k * 1.05 + r() * 0.4;
-        for (let j = 0; j < 4; j++) bits.push({ g: leaf(h * (0.55 + j * 0.16), 0.022, h * 0.3), c: green(0.15 + r() * 0.5), p: [x, big ? 0.1 : 0.03, z], r: [0, a + (j - 1.5) * 0.13, 0], sway: rise(0.14) });
-      }
-    });
-  } else if (crop === 'pumpkin' || crop === 'melon') {
+  if (crop === 'melon') {
     const big = stage === 2;
     vines(big ? 11 : 8, 0);
-    const melon = crop === 'melon';
-    if (big) for (const [x, z, s, ry] of melon ? [[0, 0.03, 0.25, 0.5]] : [[-0.02, 0.02, 0.27, 0.3], [0.29, 0.25, 0.14, 1.2]]) {
-      const g = new THREE.SphereGeometry(1, LITE ? 20 : s < 0.2 ? 30 : 40, LITE ? 8 : s < 0.2 ? 12 : 18);
-      const p = g.attributes.position;
-      for (let k = 0; k < p.count; k++) {
-        const t = Math.atan2(p.getZ(k), p.getX(k)), y = p.getY(k);
-        if (melon) { p.setXYZ(k, p.getX(k) * 1.18, y * 0.82, p.getZ(k)); continue; } // 수박: 옆으로 긴 공
-        const rib = 1 - 0.13 * Math.pow(Math.abs(Math.cos(t * 5)), 6) ;
-        const dent = 1 - 0.28 * Math.exp(-(p.getX(k) ** 2 + p.getZ(k) ** 2) * 9);
-        p.setXYZ(k, p.getX(k) * rib, y * 0.78 * dent, p.getZ(k) * rib);
-      }
+    if (big) {
+      const s = 0.25, [x, z] = [0, 0.03], g = new THREE.SphereGeometry(1, LITE ? 20 : 40, LITE ? 8 : 18).scale(1.18, 0.82, 1);
       g.computeVertexNormals();
       // 수박은 진초록에 연두 줄무늬
-      const skin = melon ? (px: number, py: number, pz: number) => C('#1f5a24').lerp(C('#8fcf5a'), Math.pow(Math.abs(Math.sin(Math.atan2(pz - z, py - s * 0.7) * 6 + Math.sin((px - x) * 30) * 0.3)), 8) * 0.8)
-        : (px: number, _y: number, pz: number) => C(palette.orange).lerp(C('#c9520c'), Math.pow(Math.abs(Math.cos(Math.atan2(pz - z, px - x) * 5 + ry * 5)), 5) * 0.75);
-      bits.push({ g, c: skin, s, p: [x, s * (melon ? 0.78 : 0.72), z], r: [0, ry, 0.06] });
-      bits.push({ g: cyl(0.1, 0.17, 0.42, 7), c: '#6d7a34', s: melon ? s * 0.4 : s, p: [x + (melon ? s * 1.1 : 0), s * (melon ? 0.9 : 1.36), z], r: [0.25, 0, melon ? 1.3 : 0.3] });
+      bits.push({ g, c: (px, py, pz) => C('#1f5a24').lerp(C('#8fcf5a'), Math.pow(Math.abs(Math.sin(Math.atan2(pz - z, py - s * 0.7) * 6 + Math.sin((px - x) * 30) * 0.3)), 8) * 0.8), s, p: [x, s * 0.78, z], r: [0, 0.5, 0.06] });
+      bits.push({ g: cyl(0.1, 0.17, 0.42, 7), c: '#6d7a34', s: s * 0.4, p: [x + s * 1.1, s * 0.9, z], r: [0.25, 0, 1.3] });
     }
   } else if (crop === 'date') {
     // 대추야자: 짧고 굵은 줄기에 휘어진 잎, 다 자라면 잎 아래 대추 송이
@@ -286,20 +259,22 @@ export const createCropField = () => {
       for (const k of both && !LITE ? [`${key}|near`, `${key}|far`] : [key]) kinds.has(k) ? kinds.get(k)!.push({ c, turn }) : kinds.set(k, [{ c, turn }]);
     };
     for (const c of crops) {
-      const name = c.stage === 0 ? 'sprout' : c.crop + c.stage, n = KINDS[name], some = pick(c.x, c.z);
+      const own = c.crop + c.stage, n = KINDS[own], name = c.stage || n ? own : 'sprout', some = pick(c.x, c.z);
       // 모양이 여러 벌인 것은 칸마다 네 방향 가운데 하나로 돌려 놓는다
       add(c, n ? `${name}|${some % n}` : name, n ? pick(c.z, c.x) % 4 : 0, !!n);
+      if (c.crop === 'pumpkin' && c.stage) add(c, `blot${c.stage}|${some % n}`, pick(c.z, c.x) % 4, false);
       if (name === 'wheat2') for (let k = 0; k < 4; k++) if ((c.edge ?? 0) & (1 << k)) add(c, `low|${(some + k) % 2}`, k, true);
     }
     for (const [key, o] of meshes) o.visible = kinds.has(key);
     for (const [key, list] of kinds) {
       const [name, kind, range] = key.split('|');
-      if (!cropGeos.has(key)) cropGeos.set(key, join(name === 'low' ? wheatBits(Number(kind), range === 'far', true) : cropBits(list[0].c.crop, list[0].c.stage, Number(kind ?? 0), range === 'far')));
+      const blot = name.startsWith('blot');
+      if (!cropGeos.has(key)) cropGeos.set(key, blot ? blots(Number(kind), name === 'blot2') : join(name === 'low' ? wheatBits(Number(kind), range === 'far', true) : cropBits(list[0].c.crop, list[0].c.stage, Number(kind ?? 0), range === 'far')));
       let o = meshes.get(key);
       if (!o || o.instanceMatrix.count < list.length) { // 자리가 모자랄 때만 새로 만든다
         if (o) group.remove(o), o.dispose();
-        meshes.set(key, o = new Crowd(cropGeos.get(key)!, leafy, list.length));
-        Object.assign(o, { castShadow: true, receiveShadow: true, customDepthMaterial: leafy.userData.depth, range: range === 'near' ? -look.cropNear : range ? look.cropNear : 0 });
+        meshes.set(key, o = new Crowd(cropGeos.get(key)!, blot ? blotMat : leafy, list.length));
+        if (!blot) Object.assign(o, { castShadow: true, receiveShadow: true, customDepthMaterial: leafy.userData.depth, range: range === 'near' ? -look.cropNear : range ? look.cropNear : 0 });
         group.add(o);
       }
       o.total = list.length;
@@ -308,6 +283,11 @@ export const createCropField = () => {
   };
   return { group, draw, cull: (camera: THREE.Camera, sun: THREE.DirectionalLight) => meshes.forEach((o) => o.cull(camera, sun)) };
 };
+// 열매 밑의 그늘. 흙의 굴곡에 묻히지 않게 깊이만 카메라 쪽으로 조금 당긴다
+const blotMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+blotMat.onBeforeCompile = (s) => void (s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 near = projectionMatrix * vec4(mvPosition.xyz * (1.0 - 0.07 / length(mvPosition.xyz)), 1.0);
+  gl_Position.z = near.z / near.w * gl_Position.w;`));
 const size = new THREE.Vector3(), pick = (x: number, z: number) => Math.floor(noise2(x * 7.3 + 31, z * 5.9 + 17) * 997);
 
 // 상점 가판대
