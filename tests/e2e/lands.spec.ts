@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 // 다른 땅: 오른쪽 탐험선 E → 땅 목록 창 → 사막 열기(돈) → 가기 → 텅 빈 밭 → 돈 내고 우물 파기 → 심고 거두기
 test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {

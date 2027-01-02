@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 // 로비·PvP 섬은 소품이 많다. 같은 재질의 소품을 합쳐 그려서 한 장면 그리기 횟수가 넘치지 않는지 본다
 test('로비와 이지 섬 한 장면의 그리기 횟수가 정해진 만큼 이하고, 밭이 넓어져도 늘지 않는다', async ({ page }) => {

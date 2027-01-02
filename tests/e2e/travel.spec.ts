@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 const game = (page: import('@playwright/test').Page) => page.evaluate(() => {
   const g = (window as any).game;

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test('땅 확장: 상점에서 500원에 사면 8칸이 늘고 새 칸에 심을 수 있다', async ({ page }) => {
   const errors: string[] = [];

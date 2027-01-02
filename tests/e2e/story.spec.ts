@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 // 항해일지: 처음 켜면 첫 쪽이 저절로 펼쳐지고, 넘기면 놀 수 있고, 일지에서 다시 읽고 끌 수 있다
 test.describe('핸드폰 가장 작은 가로 화면(높이 320)', () => {

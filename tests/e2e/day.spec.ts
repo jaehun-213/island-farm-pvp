@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 import day from '../../data/day.json' with { type: 'json' };
 import places from '../../data/places.json' with { type: 'json' };
 

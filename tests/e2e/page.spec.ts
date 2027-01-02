@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import sounds from '../../data/sounds.json' with { type: 'json' };
 
 test('화질을 바꾸는 순간에도 빈 화면이 나오지 않는다', async ({ page }) => {

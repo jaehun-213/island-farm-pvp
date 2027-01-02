@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 568, height: 320 }, storageState: { cookies: [], origins: [] } });
 test('등대: 가장 작은 핸드폰에서도 마지막 층을 쌓을 수 있고, 다 쌓으면 작물이 그만큼 빨리 자라며 일지가 펼쳐진다', async ({ page }) => {

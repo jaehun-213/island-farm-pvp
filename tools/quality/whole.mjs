@@ -10,7 +10,10 @@ await p.addInitScript(() => {
   const raf = requestAnimationFrame.bind(window), now = Date.now; let n = 0, last = -1;
   window.__late = 0; Date.now = () => now() + window.__late; // 시계를 앞으로 돌린다
   window.requestAnimationFrame = (f) => raf((ts) => { if (ts !== last) last = ts, n += 33.3; f(n); });
-  Object.defineProperty(document, 'pointerLockElement', { get: () => (window.__lock ? document.querySelector('canvas') : null), configurable: true });
+  // 헤드리스 크롬은 마우스를 고정하면 빈 화면도 1초에 1~3장만 그리고 메모리가 끝없이 는다(게임과 상관없음). 고정된 척만 한다
+  let lock = null; const turnLock = (to) => { lock = to; document.dispatchEvent(new Event('pointerlockchange')); };
+  Object.defineProperty(document, 'pointerLockElement', { get: () => lock, configurable: true });
+  HTMLCanvasElement.prototype.requestPointerLock = function () { turnLock(this); return Promise.resolve(); }; document.exitPointerLock = () => lock && turnLock(null);
   const key = (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true, cancelable: true }));
   // 보는 쪽을 기준으로 W·A·S·D를 골라 누르며 걸어간다. 막히면 옆으로 비켜 간다. hint: 안내 글에 이 말이 나오면 멈춘다
   window.__walk = (x, z, { hint, near = 0.12, run = true, most = 700 } = {}) => new Promise((ok, no) => {
@@ -60,10 +63,11 @@ const fill = async (what, n, key = 'inventory') => { const had = await p.evaluat
 const later = (minutes) => p.evaluate((m) => { window.__late += m * 60000; }, minutes);
 const button = (name, row) => (row ? p.locator('#shop .row', { hasText: row }) : p.locator('#shop')).getByRole('button', typeof name === 'string' || name instanceof RegExp ? { name } : {}).first();
 const press = async (name, row) => { await button(name, row).click({ timeout: 15000 }); await frames(4); };
-const shopOpen = async () => { await walk(-60, -60, { hint: '상점' }); await use(); if (!(await open())) throw new Error('상점이 안 열림'); };
+const shopOpen = async () => { await walk(-60, -60, { hint: 'E: 상점' }); await use(); if (!(await open())) throw new Error('상점이 안 열림'); };
 const close = async () => { await p.keyboard.press('Escape'); await frames(6); };
 const names = { home: '내 섬', desert: '사막', volcano: '화산섬', polar: '남극', storm: '폭풍섬' }, lands = Object.keys(names);
-const { readFileSync } = await import('fs'), data = (f) => JSON.parse(readFileSync(new URL(`../../data/${f}.json`, import.meta.url))), cfg = data('lands'), tower = data('tower');
+const { readFileSync } = await import('fs'), data = (f) => JSON.parse(readFileSync(new URL(`../../data/${f}.json`, import.meta.url))), cfg = data('lands'), tower = data('tower'), crops = data('crops');
+const digs = Object.values(JSON.parse(readFileSync(new URL('../../lang/ko.json', import.meta.url)))).find((v) => v?.desert === '우물 파기') ?? {};
 const expand = async (land, n) => {
   await fill('money', cfg[land].expandCosts[n - 1]);
   const was = await p.evaluate(() => window.game.coords().length);
@@ -78,7 +82,7 @@ const rows = async (run) => {
 const count = () => p.evaluate(() => { const g = window.game, f = g.place() === 'home' ? g.farm : g.farm.fields[g.place()]; return { 심음: f.tiles.filter(Boolean).length, 모두: f.tiles.length }; });
 const farmIt = async (land) => {
   const slot = await p.evaluate(() => document.querySelectorAll('.slot')[2].getAttribute('aria-label').split(' ')[0]);
-  await fill('money', 30000); await shopOpen(); for (let k = 0; k < 2; k++) await press(new RegExp(`^${slot} 씨앗 8개`)); await close();
+  await fill('money', 16 * Math.max(...Object.values(crops).filter((c) => c.land === land).map((c) => c.seedPrice))); await shopOpen(); for (let k = 0; k < 2; k++) await press(new RegExp(`^${slot} 씨앗 8개 사기`)); await close();
   await p.keyboard.press('Digit3'); await rows(false); const c = await count(); console.log(`  ${slot} 심음`, JSON.stringify(c)); if (c.심음 < Math.min(c.모두, 9)) said.add(`${land} 심기 모자람 ${c.심음}/${c.모두}`);
   await shot(`${land}-planted`); await later(120); await frames(20);
   const was = await p.evaluate(() => Object.values(window.game.farm.inventory).reduce((a, b) => a + b, 0)); await rows(false);
@@ -102,7 +106,7 @@ const cross = async (x, z) => {
   if (a !== b) { way.push(gates[a]); for (let k = a; ; k = (k + turn + 4) % 4) { way.push(ring[k]); if (k === b) break; } way.push(gates[b]); }
   for (const w of way) await walk(w[0], w[1], { near: 0.7 });
 };
-const dock = async (place) => { const d = await p.evaluate((to) => { const g = window.game, l = g.docks(), d = l.find((x) => x.to === to) ?? l[0]; return { x: d.x, z: d.z }; }, place); await sail(place, async () => { if ((await state()).곳 === 'lobby') await cross(d.x, d.z); await walk(d.x, d.z, { hint: '배 타기' }); await use(); await frames(40); await use(); }); };
+const dock = async (place) => { const d = await p.evaluate((to) => { const g = window.game, l = g.docks(), d = l.find((x) => x.to === to) ?? l[0]; return { x: d.x, z: d.z }; }, place); await sail(place, async () => { if ((await state()).곳 === 'lobby') await cross(d.x, d.z); for (let k = 0; ; k++) { try { await walk(d.x, d.z, { hint: '배 타기' }); break; } catch (e) { if (k > 3 || (await p.evaluate(() => window.game.fight.me.alive))) throw e; await alive(true); } } await use(); await frames(40); await use(); }); }; // 결투장에서는 가는 길에 쓰러질 수 있다. 일어나면 다시 걷는다
 const explore = async (land) => {
   const d = await p.evaluate(() => { const d = window.game.explorer(); return { x: d.x, z: d.z }; }); await walk(d.x, d.z, { hint: '탐험선' }); await use(); if (!(await open())) throw new Error('땅 목록이 안 열림');
   if (await p.locator('#shop .row', { hasText: new RegExp(`^${names[land]} ·`) }).getByRole('button', { name: '열기' }).count()) await press('열기', new RegExp(`^${names[land]} ·`));
@@ -113,7 +117,7 @@ const visit = async (id, text) => { const d = await p.evaluate((id) => { const d
 const alive = async (want) => { for (let k = 0; k < 300; k++) { if ((await p.evaluate(() => window.game.fight.me.alive)) === want) return; await tidy(); await frames(6); } throw new Error(`살아 있음이 ${want}가 안 됨`); };
 // 결투: 진짜 마우스로 조준해 쏜다. 가장 가까운 봇을 눈앞에 세워 시간을 줄인다
 const duel = async (place, die) => {
-  await p.evaluate(() => { window.__lock = 1; }); await walk(0, 30, { most: 400 }).catch(() => {});
+  await walk(0, 30, { most: 400 }).catch(() => {});
   const kills = () => p.evaluate(() => document.getElementById('goal').textContent);
   for (let k = 0; k < 10 && (await p.evaluate(() => window.game.fight.me.alive)); k++) {
     await p.evaluate(() => { const g = window.game, me = g.fight.me, b = g.fight.bots().filter((x) => x.f.alive).sort((a, c) => Math.hypot(a.f.x - me.x, a.f.z - me.z) - Math.hypot(c.f.x - me.x, c.f.z - me.z))[0]; if (b && Math.hypot(b.f.x - me.x, b.f.z - me.z) > 9) Object.assign(b.f, { x: me.x + 2, z: me.z - 6 }); if (b) b.f.shield = 0; me.hp = Math.max(me.hp, 90); });
@@ -124,7 +128,7 @@ const duel = async (place, die) => {
   await p.keyboard.press('KeyR'); await p.keyboard.press('Space'); await frames(20); await p.keyboard.press('KeyC'); await frames(20);
   console.log(`  ${place} 처치`, await kills());
   if (die) { await p.evaluate(() => { const g = window.game, me = g.fight.me; me.shield = 0; me.hp = 5; g.fight.bots().forEach((b, i) => Object.assign(b.f, { x: me.x + (i - 2) * 2, z: me.z - 6 })); }); await alive(false); await frames(30); await shot(`${place}-down`); await alive(true); await frames(20); await tidy(); }
-  await p.evaluate(() => { window.__lock = 0; });
+  await p.evaluate(() => document.exitPointerLock()); await frames(4); await close();
 };
 
 const go = async () => {
@@ -145,10 +149,10 @@ const go = async () => {
   for (const land of lands.slice(1)) {
     const need = cfg[land].need; await fill('money', need.money + 1000); for (const [id, n] of Object.entries(need.give)) id === 'goldfish' ? await fish('home', id) : await fill(id, n);
     await explore(land); await note(`${land}-in`);
-    await fill('money', cfg[land].dig); await walk(60, -60, { hint: 'E:' }); await use(); await frames(10); await later(cfg[land].openSeconds / 60 + 1); await frames(30); await tidy(); await note(`${land}-ready`);
+    await fill('money', cfg[land].dig); await walk(60, -60, { hint: digs[land] }); await use(); await frames(10); await later(cfg[land].openSeconds / 60 + 1); await frames(30); await tidy(); await note(`${land}-ready`);
     await farmIt(land); await fish(land);
     for (const n of [1, 2, 3]) await expand(land, n);
-    if (land === 'polar') { await fill('money', 2e6); await shopOpen(); await press(null, '트랙터'); await press(null, '자동 수확기'); await close(); await walk(-60, 0, { hint: '트랙터' }); await use(); await walk(3, 0, { near: 0.6 }); await shot('tractor'); await use(); }
+    if (land === 'polar') { await fill('money', 2e6); await shopOpen(); await press(null, '트랙터'); await press(null, '자동 수확기'); await close(); await walk(0, 0); await walk(-60, 0, { hint: '트랙터' }); await use(); await walk(3, 0, { near: 0.6 }); await shot('tractor'); await use(); }
     await note(`${land}-3`); if (to === land) return;
     await explore('home');
   }

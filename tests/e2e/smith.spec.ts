@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 // 로비 건물 문 앞에서 화면 E 버튼으로 창을 연다
 const openAt = async (page: import('@playwright/test').Page, id: string, text: string) => {

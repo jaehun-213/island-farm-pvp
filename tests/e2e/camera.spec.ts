@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 // 마우스가 고정된 동안의 움직임(테스트 브라우저는 고정 중 움직인 양을 보내지 않아 직접 만든다)
 const moveLocked = (page: import('@playwright/test').Page, x: number) =>

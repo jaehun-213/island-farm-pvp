@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 
 const game = (page: Page) => page.evaluate(() => {
   const g = (window as any).game;

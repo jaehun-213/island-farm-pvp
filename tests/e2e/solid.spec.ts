@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test('가판대와 우물 속으로 걸어 들어가지 않고, 그 옆에서 상점은 열린다', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('island-farm', JSON.stringify({ version: 1, farm: {

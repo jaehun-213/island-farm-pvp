@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test('물가에서 F → 기다림 → 초록 칸에서 F로 물고기를 잡아 가방에 넣는다', async ({ page }) => {
   const errors: string[] = [];

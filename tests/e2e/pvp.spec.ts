@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 
 // 돌격소총·권총·갑옷을 갖춘 채로 시작한다
 const start = async (page: Page) => {

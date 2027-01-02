@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 // 설치 앱(app/)으로 넘기는 페이지와, 앱에서 열렸을 때의 게임. 진짜 앱은 .github/workflows/app.yml이 가상 핸드폰에서 확인한다
 test('앱 페이지는 이 브라우저의 진행을 보여 주고, 진행이 없으면 옮기기를 막는다', async ({ page }) => {

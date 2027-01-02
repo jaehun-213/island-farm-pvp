@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './base';
 
 const ready = (page: Page) => page.waitForFunction(() => (window as any).game?.ready(), null, { timeout: 60_000 });
 const farm = (page: Page) => page.evaluate(() => { const { heroes, hero, money, equip, skin } = (window as any).game.farm; return { names: heroes.map((h: any) => h.name), face: heroes[hero]?.face, hero, money, equip, skin }; });
