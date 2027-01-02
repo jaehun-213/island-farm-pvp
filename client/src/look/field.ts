@@ -23,7 +23,7 @@ const clod = (r: () => number, at: THREE.Vector3, size: number, dry: number): Bi
 
 // 흙칸: 고랑과 이랑, 갈아엎다 깨진 흙덩이
 export const soilGeometry = () => {
-  const N = LITE ? 14 : 30, g = new THREE.PlaneGeometry(1, 1, N, N).rotateX(-Math.PI / 2), p = g.attributes.position, r = rng(23);
+  const N = LITE ? 14 : 24, g = new THREE.PlaneGeometry(1, 1, N, N).rotateX(-Math.PI / 2), p = g.attributes.position, r = rng(23);
   const ridge = (x: number) => 0.5 + 0.5 * Math.cos(x * Math.PI * 2 * 3.06);
   const height = (x: number, z: number) => {
     const e = Math.min(1, (0.5 - Math.max(Math.abs(x), Math.abs(z))) / 0.07);

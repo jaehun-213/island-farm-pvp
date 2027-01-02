@@ -21,10 +21,11 @@
     "perTile": 420,
     "max": 60000,
     "height": 0.15,
-    "cell": 28
+    "cell": 28,
+    "near": 4.5
   },
   "wind": 1.0,
-  "cropNear": 5.5,
+  "cropNear": 4.5,
   "blob": {
     "size": 0.9,
     "opacity": 0.4,

@@ -274,7 +274,7 @@ export const createCropField = () => {
       if (!o || o.instanceMatrix.count < list.length) { // 자리가 모자랄 때만 새로 만든다
         if (o) group.remove(o), o.dispose();
         meshes.set(key, o = new Crowd(cropGeos.get(key)!, blot ? blotMat : leafy, list.length));
-        if (!blot) Object.assign(o, { castShadow: true, receiveShadow: true, customDepthMaterial: leafy.userData.depth, range: range === 'near' ? -look.cropNear : range ? look.cropNear : 0 });
+        if (!blot) Object.assign(o, { castShadow: range !== 'near', receiveShadow: true, customDepthMaterial: leafy.userData.depth, range: range === 'near' ? -look.cropNear : range ? look.cropNear : 0 });
         group.add(o);
       }
       o.total = list.length;

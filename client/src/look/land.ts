@@ -118,6 +118,8 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.22, -0.1, 0, 0.22, -0.1, 0, -0.42, 0.4, 0.05, 0.42, 0.4, 0.05, -0.25, 0.75, 0.17, 0.25, 0.75, 0.17, 0, 1, 0.34], 3));
   blade.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 7 }, () => [0, 1, 0.25]).flat(), 3));
   blade.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
+  const plainBlade = new THREE.BufferGeometry().setIndex([0, 1, 2, 1, 3, 2, 2, 3, 6]); // 먼 구역의 풀잎: 같은 점 가운데 다섯만 잇는다
+  for (const k of ['position', 'normal']) plainBlade.setAttribute(k, blade.getAttribute(k));
   const grassMat = std({ roughness: 0.85, side: THREE.DoubleSide });
   grassMat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
@@ -173,6 +175,11 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     for (const g of grass) g.count = Math.floor(g.userData.full * k);
   };
 
+  // 가까운 구역의 풀만 굽은 잎으로 그린다
+  const setEye = (eye: THREE.Vector3) => {
+    for (const g of grass) g.geometry = eye.distanceTo(g.boundingSphere!.center) - g.boundingSphere!.radius < look.grass.near ? blade : plainBlade;
+  };
+
   // 섬이 커지는 장면: 새 섬을 예전 크기만큼 줄였다가 편다
   const stretch = (k: number) => group.scale.set(k, 1, k);
 
@@ -211,6 +218,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     };
     const terrain = new THREE.Mesh(g, ground);
     terrain.receiveShadow = true;
+    terrain.renderOrder = 5; // 풀과 물건을 먼저 그려, 가려진 땅은 계산하지 않는다
     next.add(terrain);
 
     // 풀 심기
@@ -237,7 +245,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       spots.push([x, z, full]);
     }
     // 풀은 구역별로 나눠, 화면 밖 구역은 그리지 않는다
-    const cellOf = ([x, z]: [number, number, number]) => `${Math.floor(x / look.grass.cell)},${Math.floor(z / look.grass.cell)}`;
+    const patch = Math.min(look.grass.cell, half / 1.5), cellOf = ([x, z]: [number, number, number]) => `${Math.floor(x / patch)},${Math.floor(z / patch)}`; // 작은 섬은 잘게 나눈다
     const cells = new Map<string, number>();
     for (const s of spots) cells.set(cellOf(s), (cells.get(cellOf(s)) ?? 0) + 1);
     const parts = new Map([...cells].map(([k, n]) => [k, Object.assign(new THREE.InstancedMesh(blade, grassMat, n), { count: 0, userData: { full: n } })]));
@@ -392,7 +400,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     const work = build(...a);
     for (;;) { const s = work.next(); if (s.done) return s.value; }
   };
-  return { build, rebuild, setGrass, stretch };
+  return { build, rebuild, setGrass, setEye, stretch };
 };
 
 const LOOK = look.batch;

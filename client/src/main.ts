@@ -332,6 +332,7 @@ function* laying() {
   soil = new Crowd(soilGeo, soilMaterial, coords.length);
   coords.forEach((c, i) => soil!.setMatrixAt(i, soilAt(c)));
   soil.receiveShadow = true;
+  soil.renderOrder = 4; // 작물 다음에, 땅보다 먼저
   scene.add(soil);
   if (edge) scene.remove(edge), discard(edge);
   edge = green ? fieldEdge(coords, grassOf[here] > 0.5) : null;
@@ -2997,5 +2998,6 @@ renderer.setAnimationLoop((t) => {
   if (behind || ready < 0.95) return; // 불러오는 화면에 가려진 동안에는 그리지 않고, 준비가 끝나면 한 장면만 미리 그려 본다
   primed = true;
   if (isFarm(place)) soil!.cull(camera, sun), cropField.cull(camera, sun);
+  land.setEye(camera.position);
   view.render(half && open);
 });

@@ -44,10 +44,11 @@ const read = '#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LI
 const from = C.lights_fragment_begin.indexOf(read), to = C.lights_fragment_begin.indexOf('#endif', from);
 if (from < 0 || !C.shadowmap_pars_fragment.includes('sampler2DShadow directionalShadowMap')) throw new Error('three.js의 그림자 계산이 바뀌었다');
 C.lights_fragment_begin = `${C.lights_fragment_begin.slice(0, from)}#if defined( USE_SHADOWMAP ) && UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 0
-    if (directLight.visible && receiveShadow) directLight.color *= sunlit();
+    { vec3 a = vDirectionalShadowCoord[0].xyz, dx = dFdx(a), dy = dFdy(a);
+      if (directLight.visible && receiveShadow && dot(geometryNormal, directLight.direction) > 0.0) directLight.color *= sunlit(a, dx, dy); } // 빛을 등진 면은 어차피 어두우니 그림자를 읽지 않는다
     ${C.lights_fragment_begin.slice(to)}`;
 // 보조 조명은 그늘을 밝히기만 한다. 반짝임까지 만들면 해가 둘로 보인다
-const both = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', last = C.lights_fragment_begin.indexOf(both, C.lights_fragment_begin.indexOf('sunlit()'));
+const both = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', last = C.lights_fragment_begin.indexOf(both, C.lights_fragment_begin.indexOf('sunlit('));
 if (last < 0) throw new Error('three.js의 조명 계산이 바뀌었다');
 C.lights_fragment_begin = `${C.lights_fragment_begin.slice(0, last)}
     #if defined( STANDARD ) && UNROLLED_LOOP_INDEX > 0
@@ -71,8 +72,7 @@ C.shadowmap_pars_fragment += `
       + 7.0 * (a.x * LIT(u.x, v.y) + 7.0 * LIT(v.x, v.y) + c.x * LIT(w.x, v.y))
       + a.x * c.y * LIT(u.x, w.y) + 7.0 * c.y * LIT(v.x, w.y) + c.x * c.y * LIT(w.x, w.y)) / 144.0;
   }
-  float sunlit() {
-    vec3 a = vDirectionalShadowCoord[0].xyz, dx = dFdx(a), dy = dFdy(a);
+  float sunlit(vec3 a, vec3 dx, vec3 dy) {
     float det = dx.x * dy.y - dx.y * dy.x;
     vec2 tilt = abs(det) < 1e-14 ? vec2(0.0) : vec2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det;
     tilt *= min(1.0, 2.3 / max(length(tilt), 1e-6)); // 빛과 거의 나란한 면(80도)부터는 더 기울이지 않는다
@@ -92,10 +92,11 @@ const grain = '\n#ifdef STANDARD\n  varying vec3 vGrain;\n#endif\n';
 C.uv_pars_vertex += grain;
 C.roughnessmap_pars_fragment += `${grain}
 #ifdef STANDARD
+  vec4 dice(vec4 n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); } // 정수마다 아무렇게나 뽑은 수. sin으로 뽑는 것보다 가볍다
   float mottle(vec3 p) { // 부드러운 얼룩 0~1
     vec3 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f);
     vec4 n = i.x + vec4(0.0, 157.0, 113.0, 270.0) + dot(i.yz, vec2(157.0, 113.0));
-    n = mix(fract(sin(n) * 43758.5453), fract(sin(n + 1.0) * 43758.5453), f.x);
+    n = mix(dice(n), dice(n + 1.0), f.x);
     n.xy = mix(n.xz, n.yw, f.y); return mix(n.x, n.y, f.z);
   }
   // 결의 높낮이(m)만큼 면을 기울인다(화면에서 이웃한 화소와의 차이로 계산)

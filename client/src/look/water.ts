@@ -160,6 +160,8 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         float net = texture2D(uPattern, vP * 0.16 + g * 0.05 + vec2(uTime * 0.012, 0.0)).b;
         float net2 = texture2D(uPattern, vP * 0.43 - g * 0.04 - vec2(0.0, uTime * 0.02)).b;
         float lace = net * 0.6 + net2 * 0.4, fizz = lace;
+        float foam = smoothstep(0.50, 0.86, vH + (soft - 0.5) * 0.9) * vAmp * smoothstep(0.42, 0.85, lace) * 0.8 * farK;
+        if (d0 < 26.0) { // 물가의 거품
         #ifndef LITE
         fizz = lace * 0.55 + texture2D(uPattern, vP.yx * 1.21 + g * 0.05).b * 0.45 * (1.0 - smoothstep(8.0, 30.0, dist)) + 0.2 * smoothstep(8.0, 30.0, dist);
         #endif
@@ -167,11 +169,9 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         float fresh = 1.0 - smoothstep(0.1, 0.62, run.z), near = 1.0 - smoothstep(1.7, 2.7, d0);
         // 모래를 타고 오르는 물 끝: 오를 때는 도톰한 거품이 앞장서고, 물러나면 얇게 끊기다 사라진다
         float lip = 1.0 - smoothstep(0.0, (0.012 + 0.05 * fresh) * (0.35 + 1.5 * soft), depth);
-        float foam = smoothstep(0.5, 0.85, lip * (0.45 + 0.4 * fresh) + fizz * 0.62 * step(0.001, lip)) * (0.35 + 0.65 * fresh);
+        foam = max(foam, smoothstep(0.5, 0.85, lip * (0.45 + 0.4 * fresh) + fizz * 0.62 * step(0.001, lip)) * (0.35 + 0.65 * fresh));
         // 물러나는 물 위에 남아 그물처럼 흩어지는 거품
         foam = max(foam, near * smoothstep(0.66 - 0.3 * fresh, 0.95 - 0.22 * fresh, fizz + 0.1 * (soft - 0.5)) * (0.25 + 0.6 * fresh) * (1.0 - smoothstep(0.1, 0.45, depth)));
-        float cap = smoothstep(0.50, 0.86, vH + (soft - 0.5) * 0.9) * vAmp;
-        foam = max(foam, cap * smoothstep(0.42, 0.85, lace) * 0.8 * farK);
         // 부서지는 물마루와 뒤로 끌리는 거품. 얕은 곳에서는 작은 물결도 부서진다
         float inshore = smoothstep(0.9, 1.7, d0) * (1.0 - smoothstep(4.5, 11.0, d0));
         float roll = inshore * smoothstep(0.34, 0.72, br.y + (soft - 0.5) * 0.45 + (lace - 0.5) * 0.25);
@@ -181,6 +181,7 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         float idle = smoothstep(1.2, 3.0, d0) * (1.0 - smoothstep(10.0, 26.0, d0)) * smoothstep(0.46, 0.66, soft * 0.5 + texture2D(uPattern, vP.yx * 0.021 + 0.3).a * 0.5);
         foam = max(foam, idle * smoothstep(0.6, 0.9, lace * 0.75 + fizz * 0.25) * 0.42);
         foam = max(foam, wash * smoothstep(0.78 - 0.26 * wash, 0.98 - 0.16 * wash, lace * 0.7 + fizz * 0.3 + 0.1 * (soft - 0.5)) * 0.75);
+        }
         // 배가 지나간 자리: 뒤로 벌어지는 두 줄과 가운데 소용돌이
         float go = length(uWake.zw);
         if (go > 0.02) {
