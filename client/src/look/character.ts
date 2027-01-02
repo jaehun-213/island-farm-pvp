@@ -20,7 +20,7 @@ export type Act = 'harvest' | 'plant' | 'plow' | 'hammer' | 'catch' | 'miss' | '
 export type Look = { top?: Armor; pants?: Armor; arms?: Arm[]; outfit?: Outfit; face?: Face }; // arms: 결투장에서 드는 주무기·보조무기
 // 결투장에서 총을 다루는 모습. reload·swing은 -1이거나 진행 정도(0~1), swap은 꺼내는 중(1→0), shot은 마지막으로 쏜 뒤 지난 초
 export type Duel = { slot: number; ads: number; reload: number; swing: number; swap: number; shot: number; pitch: number };
-export type Pose = { act: Act | null; at: number; walk: number; phase: number; bob: number }; // phase: 반 바퀴(π)마다 발이 하나씩 땅에 닿는다. bob: 몸이 낮아졌다 높아지는 정도(0~1)
+export type Pose = { act: Act | null; at: number; walk: number; phase: number; bob: number; run: number; foot: { x: number; z: number } }; // foot: 막 디딘 발의 자리. phase: 반 바퀴(π)마다 발이 하나씩 땅에 닿는다. bob: 몸이 낮아졌다 높아지는 정도(0~1)
 const FIGHT: Act[] = ['hurt', 'roll', 'die'];
 export type V3 = [number, number, number];
 
@@ -290,6 +290,7 @@ export const armorBits = (tier: Armor): Suit => {
 };
 
 // 결투장에서만 쓰는 어른스러운 몸: 키(1.8)는 그대로 두고 다리를 늘이고 머리를 줄인다. 맞는 자리(data/combat.json head·body)와 맞춘 값
+const WEIGHT = { lag: 9, lean: 0.075, most: 0.28, stiff: 190, damp: 17, land: 1.7 }; // 몸이 늦게 따라오는 빠르기, 1m/s 차이에 기우는 각, 가장 큰 각, 용수철, 내려설 때 눌리는 세기
 const TALL = { leg: 1.44, hip: 0.72, torso: 1.15, head: 0.62 };
 
 const hoeBits = (): Bit[] => [
@@ -357,15 +358,19 @@ const createScarf = (color: THREE.ColorRepresentation, body: THREE.Object3D) => 
   // 마디 i와 i+1 사이 u 지점의 자리(local)와 방향(d): THREE.CatmullRomCurve3(centripetal)와 같은 식을 한 번에 푼다
   const ends = [new THREE.Vector3(), new THREE.Vector3()];
   const gapOf = (a: THREE.Vector3, b: THREE.Vector3, or: number) => { const t = a.distanceToSquared(b) ** 0.25; return t < 1e-4 ? or : t; }; // 두 마디가 겹쳐도 0으로 나누지 않는다
+  const bent = new Float64Array(2); // 자리와 기울기. 장면마다 수백 번 부르므로 배열을 새로 만들지 않는다
+  const cubic = (a: number, b: number, c: number, e: number, t0: number, t1: number, t2: number, u: number) => {
+    const m1 = ((b - a) / t0 - (c - a) / (t0 + t1) + (c - b) / t1) * t1, m2 = ((c - b) / t1 - (e - b) / (t1 + t2) + (e - c) / t2) * t1;
+    const c2 = -3 * b + 3 * c - 2 * m1 - m2, c3 = 2 * b - 2 * c + m1 + m2;
+    bent[0] = b + u * (m1 + u * (c2 + u * c3));
+    bent[1] = m1 + u * (2 * c2 + u * 3 * c3);
+  };
   const bend = (p: THREE.Vector3[], i: number, u: number) => {
-    const [b, c] = [p[i], p[i + 1]], a = p[i - 1] ?? ends[0].copy(b).multiplyScalar(2).sub(c), e = p[i + 2] ?? ends[1].copy(c).multiplyScalar(2).sub(b);
+    const b = p[i], c = p[i + 1], a = p[i - 1] ?? ends[0].copy(b).multiplyScalar(2).sub(c), e = p[i + 2] ?? ends[1].copy(c).multiplyScalar(2).sub(b);
     const t1 = gapOf(b, c, 1), t0 = gapOf(a, b, t1), t2 = gapOf(c, e, t1);
-    for (const x of ['x', 'y', 'z'] as const) {
-      const m1 = ((b[x] - a[x]) / t0 - (c[x] - a[x]) / (t0 + t1) + (c[x] - b[x]) / t1) * t1, m2 = ((c[x] - b[x]) / t1 - (e[x] - b[x]) / (t1 + t2) + (e[x] - c[x]) / t2) * t1;
-      const c2 = -3 * b[x] + 3 * c[x] - 2 * m1 - m2, c3 = 2 * b[x] - 2 * c[x] + m1 + m2;
-      local[x] = b[x] + u * (m1 + u * (c2 + u * c3));
-      d[x] = m1 + u * (2 * c2 + u * 3 * c3);
-    }
+    cubic(a.x, b.x, c.x, e.x, t0, t1, t2, u), (local.x = bent[0]), (d.x = bent[1]);
+    cubic(a.y, b.y, c.y, e.y, t0, t1, t2, u), (local.y = bent[0]), (d.y = bent[1]);
+    cubic(a.z, b.z, c.z, e.z, t0, t1, t2, u), (local.z = bent[0]), (d.z = bent[1]);
     d.normalize();
   };
   const update = (dt: number, t: number) => {
@@ -559,6 +564,23 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
 
   let veiled = false;
   let walk = 0, cast = 0, tug = 0, act: Act | null = null, at = 0, blink = 2;
+  // 무게: 몸은 발보다 조금 늦게 따라온다. 빨라지면 앞으로, 멈추면 뒤로, 돌면 안쪽으로 기울었다가 돌아오고, 내려서면 무릎이 눌렸다 펴진다
+  const was = new THREE.Vector3(NaN), slow = new THREE.Vector2(), lean = [0, 0, 0], push = [0, 0, 0]; // 앞뒤, 좌우, 눌림
+  let fell = 0;
+  const weigh = (dt: number) => {
+    const d = was.distanceTo(root.position) < 1 && dt > 0 ? 1 / dt : 0, [vx, vz] = [(root.position.x - was.x) * d || 0, (root.position.z - was.z) * d || 0];
+    if (d && root.position.y === 0 && was.y > 0) push[2] += WEIGHT.land * fell;
+    fell = d ? Math.max(0, (was.y - root.position.y) * d) : 0;
+    was.copy(root.position);
+    if (dt <= 0) return;
+    const [c, s, k] = [Math.cos(root.rotation.y), Math.sin(root.rotation.y), Math.min(1, dt * WEIGHT.lag)], [ax, az] = [vx - slow.x, vz - slow.y];
+    slow.x += ax * k; slow.y += az * k;
+    const to = [(ax * s + az * c) * WEIGHT.lean, (ax * c - az * s) * WEIGHT.lean, 0];
+    for (let n = Math.ceil(dt * 60), h = dt / n, i = 0; i < n; i++) to.forEach((aim, j) => {
+      push[j] += ((THREE.MathUtils.clamp(aim, -WEIGHT.most, WEIGHT.most) - lean[j]) * WEIGHT.stiff - push[j] * WEIGHT.damp) * h;
+      lean[j] += push[j] * h;
+    });
+  };
   const smooth = THREE.MathUtils.smoothstep;
   const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, hammer: 0.9, catch: 1.9, miss: 1.1, hurt: 0.26, roll: 0.45, die: 0.7, ride: 0.2, stand: 0 };
   // 행동 동작. 규칙은 이미 끝난 뒤라 움직이면 바로 끊긴다
@@ -621,6 +643,8 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     const gunned = duel && gunOf(opts.arms![duel.slot].kind) ? 1 : 0;
     if (duel) bend = act === 'hurt' ? bend * 0.5 : 0.1 + 0.06 * walk, twist = gunned ? (opts.arms![duel.slot].kind === 'pistol' ? 0.12 : 0.55) * (1 - +(act === 'die') * at) : -0.25;
     hoeHand.visible = act === 'plow' || act === 'hammer'; hoeBack.visible = ownHoe && !hoeHand.visible;
+    weigh(dt);
+    if (act !== 'ride') bend += (lean[0] + lean[2] * 0.9) * (duel ? 0.6 : 1), squat += lean[2];
     if (act === 'ride') { armL = armR = -1.12 + Math.sin(t * 38) * 0.008; zL = 0.2; zR = -0.2; bend = 0.04; } // 트랙터 운전대를 잡고 앉는다
     const high = legs.step(root, dt, moving > 0, squat * 0.55, act === 'roll' || act === 'die' || act === 'ride', act === 'roll' ? squat * 1.4 : 0, hop);
     if (act === 'ride') legs.sit();
@@ -629,7 +653,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     body.rotation.set(0, 0, 0);
     if (spin) { const c = 0.5; body.rotation.x = spin; body.position.y += c * (1 - Math.cos(spin)); body.position.z -= c * Math.sin(spin); }
     if (fall) { body.rotation.x = fall; body.position.y += 0.14 * -fall / (Math.PI / 2); }
-    torso.rotation.set(bend, s * 0.10 * walk + twist, Math.cos(sway) * 0.035 * walk);
+    torso.rotation.set(bend, s * 0.10 * walk + twist, Math.cos(sway) * 0.035 * walk + lean[1] * (duel ? 0.6 : 1));
     torso.scale.y = (tall ? TALL.torso : 1) * (1 + breath * 0.008);
     head.rotation.set(nod - bend * 0.55 - (duel?.pitch ?? 0) * 0.5, -twist * +tall + Math.sin(t * 0.43) * +!duel * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - s * 0.08 * walk, Math.sin(t * 0.6) * 0.02);
     if (duel) wield(dt, duel, act === 'die' ? at : 0, Math.sin(sway * 2) * 0.05 * walk);
@@ -662,5 +686,5 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
       [o.onBeforeShadow, o.onAfterShadow] = on ? [show(Infinity), show(0)] : [() => {}, () => {}];
     }
   };
-  return { root, parts: all, body: rig.meshes, animate, play, dispose, mirror, veil, muzzle, pose: (): Pose => ({ act, at, walk, phase: legs.phase(), bob: Math.abs(Math.sin(legs.swing())) }) };
+  return { root, parts: all, body: rig.meshes, animate, play, dispose, mirror, veil, muzzle, pose: (): Pose => ({ act, at, walk, phase: legs.phase(), run: legs.run(), foot: legs.foot(), bob: Math.abs(Math.sin(legs.swing())) }) };
 };

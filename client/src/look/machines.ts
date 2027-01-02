@@ -9,14 +9,14 @@ const red = C('#c8402f'), cream = C('#f1dfb8'), iron = C('#4c5359'), tyre = C('#
 // 바퀴: 굴림대가 보이게 홈을 두르고 가운데는 크림색 휠
 const wheel = (r: number, w: number) => {
   const n = seg(18, 8), bits: Bit[] = [
-    { g: new THREE.TorusGeometry(r - w * 0.42, w * 0.46, seg(12, 5), seg(30, 12)), c: tyre, s: [1, 1, 1.15] },
-    { g: cyl(r * 0.6, r * 0.6, w * 0.5, 24), c: cream, r: [Math.PI / 2, 0, 0] },
-    { g: cyl(r * 0.2, r * 0.17, w * 0.95, 14), c: brass, r: [Math.PI / 2, 0, 0] },
+    { g: new THREE.TorusGeometry(r - w * 0.42, w * 0.46, seg(12, 5), seg(30, 12)), c: tyre, of: 'cloth', s: [1, 1, 1.15] },
+    { g: cyl(r * 0.6, r * 0.6, w * 0.5, 24), c: cream, of: 'gloss', r: [Math.PI / 2, 0, 0] },
+    { g: cyl(r * 0.2, r * 0.17, w * 0.95, 14), c: brass, of: 'iron', r: [Math.PI / 2, 0, 0] },
     ...Array.from({ length: n }, (_, i): Bit => {
       const a = (i / n) * Math.PI * 2;
-      return { g: rbox(0.045, 0.05, w * 1.02, 0.012), c: tyre.clone().multiplyScalar(1.3), p: [Math.cos(a) * (r - 0.012), Math.sin(a) * (r - 0.012), 0], r: [0, 0, a + (i % 2 ? 0.35 : -0.35)] };
+      return { g: rbox(0.045, 0.05, w * 1.02, 0.012), c: tyre.clone().multiplyScalar(1.3), of: 'cloth', p: [Math.cos(a) * (r - 0.012), Math.sin(a) * (r - 0.012), 0], r: [0, 0, a + (i % 2 ? 0.35 : -0.35)] };
     }),
-    ...[0, 1, 2, 3, 4].map((i): Bit => ({ g: ball(8), c: iron, s: 0.018, p: [Math.cos(i * 1.257) * r * 0.42, Math.sin(i * 1.257) * r * 0.42, w * 0.27] })),
+    ...[0, 1, 2, 3, 4].map((i): Bit => ({ g: ball(8), c: iron, of: 'iron', s: 0.018, p: [Math.cos(i * 1.257) * r * 0.42, Math.sin(i * 1.257) * r * 0.42, w * 0.27] })),
   ];
   const o = solid(join(bits), cloth);
   o.rotation.y = Math.PI / 2; // 굴대가 좌우로 놓인다
@@ -32,25 +32,25 @@ export const tractorModel = () => {
   body.add(solid(join([
     // 엔진 덮개: 앞이 둥근 상자와 옆 숨구멍
     { g: rbox(0.5, 0.42, 0.95, 0.13), c: (_x, y) => red.clone().multiplyScalar(0.82 + 0.3 * THREE.MathUtils.smoothstep(y, 0.55, 1.0)), p: [0, 0.78, 0.45] },
-    { g: rbox(0.36, 0.3, 0.05, 0.04), c: iron, p: [0, 0.77, 0.925] },
-    ...[-0.1, -0.035, 0.035, 0.1].map((x): Bit => ({ g: rbox(0.022, 0.24, 0.02, 0.006), c: cream, p: [x, 0.77, 0.955] })),
+    { g: rbox(0.36, 0.3, 0.05, 0.04), c: iron, of: 'iron', p: [0, 0.77, 0.925] },
+    ...[-0.1, -0.035, 0.035, 0.1].map((x): Bit => ({ g: rbox(0.022, 0.24, 0.02, 0.006), c: cream, of: 'gloss', p: [x, 0.77, 0.955] })),
     ...[-1, 1].flatMap((s): Bit[] => [
-      ...[0, 1, 2].map((i): Bit => ({ g: rbox(0.014, 0.05, 0.16, 0.006), c: iron, p: [s * 0.248, 0.72 + i * 0.075, 0.42] })),
-      { g: ball(16), c: '#fff1c4', s: [0.065, 0.065, 0.035], p: [s * 0.2, 0.9, 0.93] }, { g: new THREE.TorusGeometry(0.066, 0.014, seg(8, 4), seg(22)), c: brass, p: [s * 0.2, 0.9, 0.935] },
+      ...[0, 1, 2].map((i): Bit => ({ g: rbox(0.014, 0.05, 0.16, 0.006), c: iron, of: 'iron', p: [s * 0.248, 0.72 + i * 0.075, 0.42] })),
+      { g: ball(16), c: '#fff1c4', s: [0.065, 0.065, 0.035], p: [s * 0.2, 0.9, 0.93] }, { g: new THREE.TorusGeometry(0.066, 0.014, seg(8, 4), seg(22)), c: brass, of: 'iron', p: [s * 0.2, 0.9, 0.935] },
       // 뒷바퀴 흙받이
-      { g: new THREE.TorusGeometry(0.5, 0.055, seg(8, 4), seg(24, 10), Math.PI * 0.8), c: red, s: [1, 1, 3], p: [s * 0.52, 0.46, -0.42], r: [0, Math.PI / 2, 0] },
-      { g: rbox(0.05, 0.05, 1.1, 0.015), c: iron, p: [s * 0.17, 0.42, 0.5] },
+      { g: new THREE.TorusGeometry(0.5, 0.055, seg(8, 4), seg(24, 10), Math.PI * 0.8), c: red, of: 'gloss', s: [1, 1, 3], p: [s * 0.52, 0.46, -0.42], r: [0, Math.PI / 2, 0] },
+      { g: rbox(0.05, 0.05, 1.1, 0.015), c: iron, of: 'iron', p: [s * 0.17, 0.42, 0.5] },
     ]),
-    { g: rbox(0.62, 0.1, 0.75, 0.04), c: iron, p: [0, 0.48, -0.2] },
+    { g: rbox(0.62, 0.1, 0.75, 0.04), c: iron, of: 'iron', p: [0, 0.48, -0.2] },
     // 자리와 등받이
     { g: rbox(0.42, 0.09, 0.36, 0.04), c: '#7b4a2b', p: [0, 0.62, -0.38] }, { g: rbox(0.42, 0.34, 0.08, 0.04), c: '#7b4a2b', p: [0, 0.8, -0.57], r: [-0.16, 0, 0] },
     // 굴뚝과 운전대 기둥
-    { g: cyl(0.035, 0.035, 0.46, 14), c: iron, p: [0.15, 1.17, 0.62] }, { g: cyl(0.055, 0.042, 0.07, 14), c: brass, p: [0.15, 1.4, 0.62] },
-    { g: cyl(0.018, 0.02, 0.34, 10), c: iron, p: [0, 1.02, 0.07], r: [-0.6, 0, 0] },
+    { g: cyl(0.035, 0.035, 0.46, 14), c: iron, of: 'iron', p: [0.15, 1.17, 0.62] }, { g: cyl(0.055, 0.042, 0.07, 14), c: brass, of: 'iron', p: [0.15, 1.4, 0.62] },
+    { g: cyl(0.018, 0.02, 0.34, 10), c: iron, of: 'iron', p: [0, 1.02, 0.07], r: [-0.6, 0, 0] },
     // 수확대를 받치는 팔
     ...[-1, 1].map((s): Bit => ({ g: strand([[s * 0.2, 0.46, 0.7], [s * 0.32, 0.4, 1.0], [s * 0.36, 0.3, 1.25]] as V3[], 0.035, 0.9, 0.8), c: iron })),
   ]), cloth));
-  const steer = solid(join([{ g: new THREE.TorusGeometry(0.13, 0.017, seg(8, 4), seg(26)), c: tyre }, ...[0, 2.1, 4.2].map((a): Bit => ({ g: rbox(0.125, 0.02, 0.012, 0.004), c: iron, p: [Math.cos(a) * 0.062, Math.sin(a) * 0.062, 0], r: [0, 0, a] }))]), cloth);
+  const steer = solid(join([{ g: new THREE.TorusGeometry(0.13, 0.017, seg(8, 4), seg(26)), c: tyre }, ...[0, 2.1, 4.2].map((a): Bit => ({ g: rbox(0.125, 0.02, 0.012, 0.004), c: iron, of: 'iron', p: [Math.cos(a) * 0.062, Math.sin(a) * 0.062, 0], r: [0, 0, a] }))]), cloth);
   steer.position.set(0, 1.17, -0.03);
   steer.rotation.x = -0.6;
   body.add(steer);
@@ -61,15 +61,15 @@ export const tractorModel = () => {
   head.position.set(0, 0.3, 1.38);
   root.add(head);
   head.add(solid(join([
-    ...[-1, 1].map((s): Bit => ({ g: rbox(0.05, 0.42, 0.5, 0.05), c: cream, p: [s * 1.32, 0, 0] })),
-    { g: rbox(2.64, 0.3, 0.05, 0.02), c: red, p: [0, 0.02, -0.24], r: [0.2, 0, 0] }, { g: rbox(2.64, 0.05, 0.34, 0.02), c: iron, p: [0, -0.2, -0.05] },
-    ...Array.from({ length: 13 }, (_, i): Bit => ({ g: new THREE.ConeGeometry(0.035, 0.22, 6), c: '#aeb6bb', p: [-1.2 + i * 0.2, -0.2, 0.2], r: [Math.PI / 2, 0, 0] })),
+    ...[-1, 1].map((s): Bit => ({ g: rbox(0.05, 0.42, 0.5, 0.05), c: cream, of: 'gloss', p: [s * 1.32, 0, 0] })),
+    { g: rbox(2.64, 0.3, 0.05, 0.02), c: red, of: 'gloss', p: [0, 0.02, -0.24], r: [0.2, 0, 0] }, { g: rbox(2.64, 0.05, 0.34, 0.02), c: iron, of: 'iron', p: [0, -0.2, -0.05] },
+    ...Array.from({ length: 13 }, (_, i): Bit => ({ g: new THREE.ConeGeometry(0.035, 0.22, 6), c: '#aeb6bb', of: 'iron', p: [-1.2 + i * 0.2, -0.2, 0.2], r: [Math.PI / 2, 0, 0] })),
   ]), cloth));
   const reel = solid(join([
-    { g: cyl(0.03, 0.03, 2.6, 10), c: iron, r: [0, 0, Math.PI / 2] },
+    { g: cyl(0.03, 0.03, 2.6, 10), c: iron, of: 'iron', r: [0, 0, Math.PI / 2] },
     ...Array.from({ length: 5 }, (_, k) => (k / 5) * Math.PI * 2).flatMap((a): Bit[] => [
-      { g: rbox(2.56, 0.035, 0.06, 0.012), c: k5(a), p: [0, Math.sin(a) * 0.2, Math.cos(a) * 0.2], r: [-a, 0, 0] },
-      ...[-1.1, 0, 1.1].map((x): Bit => ({ g: rbox(0.025, 0.02, 0.2, 0.006), c: iron, p: [x, Math.sin(a) * 0.1, Math.cos(a) * 0.1], r: [-a, 0, 0] })),
+      { g: rbox(2.56, 0.035, 0.06, 0.012), c: k5(a), of: 'gloss', p: [0, Math.sin(a) * 0.2, Math.cos(a) * 0.2], r: [-a, 0, 0] },
+      ...[-1.1, 0, 1.1].map((x): Bit => ({ g: rbox(0.025, 0.02, 0.2, 0.006), c: iron, of: 'iron', p: [x, Math.sin(a) * 0.1, Math.cos(a) * 0.1], r: [-a, 0, 0] })),
     ]),
   ]), cloth);
   head.add(reel);
@@ -90,22 +90,22 @@ export const barnModel = () => {
   const root = new THREE.Group();
   root.add(solid(join([
     { g: turned([[0.62, 0], [0.66, 0.1], [0.64, 1.0], [0.6, 1.5]], 0, Math.PI * 2, 28), c: (x, _y, z) => wood.clone().multiplyScalar(0.8 + 0.28 * Math.abs(Math.sin(Math.atan2(x, z) * 9))) },
-    ...[0.22, 0.8, 1.36].map((y): Bit => ({ g: new THREE.TorusGeometry(0.655 - y * 0.03, 0.026, seg(8, 4), seg(34)), c: iron, p: [0, y, 0], r: [Math.PI / 2, 0, 0] })),
+    ...[0.22, 0.8, 1.36].map((y): Bit => ({ g: new THREE.TorusGeometry(0.655 - y * 0.03, 0.026, seg(8, 4), seg(34)), c: iron, of: 'iron', p: [0, y, 0], r: [Math.PI / 2, 0, 0] })),
     { g: turned([[0.74, 1.46], [0.5, 1.8], [0.2, 2.05], [0.0, 2.12]], 0, Math.PI * 2, 28), c: (x, y, z) => red.clone().multiplyScalar(0.8 + 0.25 * Math.abs(Math.sin(Math.atan2(x, z) * 6)) + 0.1 * (y - 1.5)) },
-    { g: new THREE.TorusGeometry(0.735, 0.03, seg(8, 4), seg(34)), c: cream, p: [0, 1.47, 0], r: [Math.PI / 2, 0, 0] },
+    { g: new THREE.TorusGeometry(0.735, 0.03, seg(8, 4), seg(34)), c: cream, of: 'gloss', p: [0, 1.47, 0], r: [Math.PI / 2, 0, 0] },
     // 앞 창틀과 꺼내는 홈통
-    { g: rbox(0.26, 0.92, 0.08, 0.03), c: cream, p: [0, 0.9, 0.63] }, { g: rbox(0.17, 0.82, 0.05, 0.02), c: '#2b211a', p: [0, 0.9, 0.665] },
-    { g: rbox(0.3, 0.2, 0.36, 0.03), c: iron, p: [0, 0.3, 0.72], r: [0.45, 0, 0] },
+    { g: rbox(0.26, 0.92, 0.08, 0.03), c: cream, of: 'gloss', p: [0, 0.9, 0.63] }, { g: rbox(0.17, 0.82, 0.05, 0.02), c: '#2b211a', p: [0, 0.9, 0.665] },
+    { g: rbox(0.3, 0.2, 0.36, 0.03), c: iron, of: 'iron', p: [0, 0.3, 0.72], r: [0.45, 0, 0] },
     // 풍차 기둥
-    { g: cyl(0.05, 0.07, 1.0, 12), c: wood, p: [0, 2.45, 0] }, { g: ball(14), c: brass, s: 0.09, p: [0, 2.95, 0.02] },
-    { g: strand([[0, 2.95, -0.05], [0, 2.95, -0.4], [0, 2.98, -0.55]], 0.03, 0.8, 0.8), c: wood }, { g: rbox(0.02, 0.3, 0.32, 0.01), c: red, p: [0, 2.98, -0.66] },
+    { g: cyl(0.05, 0.07, 1.0, 12), c: wood, p: [0, 2.45, 0] }, { g: ball(14), c: brass, of: 'iron', s: 0.09, p: [0, 2.95, 0.02] },
+    { g: strand([[0, 2.95, -0.05], [0, 2.95, -0.4], [0, 2.98, -0.55]], 0.03, 0.8, 0.8), c: wood }, { g: rbox(0.02, 0.3, 0.32, 0.01), c: red, of: 'gloss', p: [0, 2.98, -0.66] },
     // 거두어 오는 두 팔
-    ...[-1, 1].flatMap((s): Bit[] => [{ g: strand([[s * 0.58, 1.1, 0.1], [s * 0.95, 1.35, 0.3], [s * 1.05, 0.95, 0.65]], 0.05, 0.9, 0.7), c: iron }, { g: ball(12), c: brass, s: 0.075, p: [s * 0.95, 1.33, 0.3] }, { g: turned([[0.02, 0.1], [0.12, 0], [0.13, -0.12]], 0, Math.PI * 2, 16), c: iron, p: [s * 1.05, 0.9, 0.66] }]),
+    ...[-1, 1].flatMap((s): Bit[] => [{ g: strand([[s * 0.58, 1.1, 0.1], [s * 0.95, 1.35, 0.3], [s * 1.05, 0.95, 0.65]], 0.05, 0.9, 0.7), c: iron }, { g: ball(12), c: brass, of: 'iron', s: 0.075, p: [s * 0.95, 1.33, 0.3] }, { g: turned([[0.02, 0.1], [0.12, 0], [0.13, -0.12]], 0, Math.PI * 2, 16), c: iron, of: 'iron', p: [s * 1.05, 0.9, 0.66] }]),
   ]), cloth));
   const fan = solid(join(Array.from({ length: 6 }, (_, i): Bit[] => {
     const a = (i / 6) * Math.PI * 2;
     return [{ g: rbox(0.17, 0.5, 0.014, 0.02), c: i % 2 ? cream : red, p: [-Math.sin(a) * 0.36, Math.cos(a) * 0.36, 0], r: [0.25, 0.3, a] }];
-  }).flat().concat({ g: ball(12), c: brass, s: [0.07, 0.07, 0.05] })), cloth);
+  }).flat().concat({ g: ball(12), c: brass, of: 'iron', s: [0.07, 0.07, 0.05] })), cloth);
   fan.position.set(0, 2.95, 0.13);
   const grain = new THREE.Mesh(rbox(0.15, 0.8, 0.04, 0.015).translate(0, 0.4, 0), new THREE.MeshStandardMaterial({ color: '#f2b632', roughness: 0.7, emissive: '#7a4a00', emissiveIntensity: 0.5 }));
   grain.position.set(0, 0.5, 0.685);
@@ -133,7 +133,7 @@ const floorBits = (k: number): Bit[] => {
       { g: rbox(0.02, 0.31, 0.02, 0.004), c: wood, p: at(face + 0.05, 0.4), r: [0, turn, 0] }, { g: rbox(0.31, 0.045, 0.14, 0.015), c: '#d8c9a6', p: at(face + 0.02, 0.18), r: [0, turn, 0] },
     ] as Bit[] : [ // 1층은 문
       { g: rbox(0.56, 0.72, 0.1, 0.04), c: '#d8c9a6', p: [0, 0.36, a - 0.03] }, { g: rbox(0.42, 0.63, 0.08, 0.03), c: (x: number) => wood.clone().multiplyScalar(0.72 + 0.2 * Math.abs(Math.sin(x * 26))), p: [0, 0.32, a + 0.005] },
-      { g: ball(10), c: brass, s: 0.028, p: [0.13, 0.32, a + 0.06] }, ...[0.17, 0.48].map((h): Bit => ({ g: rbox(0.4, 0.035, 0.02, 0.006), c: iron, p: [0, h, a + 0.05] })),
+      { g: ball(10), c: brass, of: 'iron', s: 0.028, p: [0.13, 0.32, a + 0.06] }, ...[0.17, 0.48].map((h): Bit => ({ g: rbox(0.4, 0.035, 0.02, 0.006), c: iron, of: 'iron', p: [0, h, a + 0.05] })),
     ] as Bit[]),
   ];
 };
@@ -148,7 +148,7 @@ export const towerModel = (top: number) => {
   const root = new THREE.Group();
   root.add(solid(join([
     { g: turned([[1.32, -0.7], [1.3, 0.08], [1.2, 0.15], [0, 0.16]], 0, Math.PI * 2, 32), c: (x, y, z) => C('#9b9488').multiplyScalar(0.78 + 0.2 * Math.abs(Math.sin(Math.floor(Math.atan2(x, z) * 3.2) * 5.1)) + 0.1 * y) },
-    ...[0, 1].map((i): Bit => ({ g: rbox(0.9 - i * 0.14, 0.12, 0.34, 0.03), c: '#aaa294', p: [0, 0.02 + i * 0.08, 1.42 - i * 0.16] })),
+    ...[0, 1].map((i): Bit => ({ g: rbox(0.9 - i * 0.14, 0.12, 0.34, 0.03), c: '#aaa294', of: 'stone', p: [0, 0.02 + i * 0.08, 1.42 - i * 0.16] })),
   ]), cloth));
   // 쌓는 동안: 벽돌 더미, 사다리, 물통, 모래
   const work = solid(join([
@@ -158,7 +158,7 @@ export const towerModel = (top: number) => {
     }),
     ...[-0.17, 0.17].map((s): Bit => ({ g: cyl(0.024, 0.028, 1.9, 8), c: wood, p: [-0.95 + s, 0.88, 1.02], r: [-0.3, 0, 0] })),
     ...Array.from({ length: 6 }, (_, i): Bit => ({ g: cyl(0.018, 0.018, 0.34, 8), c: wood, p: [-0.95, 0.22 + i * 0.27, 1.22 - i * 0.083], r: [0, 0, Math.PI / 2] })),
-    { g: turned([[0.0, 0.02], [0.15, 0.02], [0.18, 0.3], [0.155, 0.3], [0.14, 0.08]], 0, Math.PI * 2, 18), c: '#7a5230', p: [-1.45, 0, 0.75] }, { g: new THREE.TorusGeometry(0.175, 0.012, seg(6, 4), seg(20)), c: iron, p: [-1.45, 0.22, 0.75], r: [Math.PI / 2, 0, 0] },
+    { g: turned([[0.0, 0.02], [0.15, 0.02], [0.18, 0.3], [0.155, 0.3], [0.14, 0.08]], 0, Math.PI * 2, 18), c: '#7a5230', p: [-1.45, 0, 0.75] }, { g: new THREE.TorusGeometry(0.175, 0.012, seg(6, 4), seg(20)), c: iron, of: 'iron', p: [-1.45, 0.22, 0.75], r: [Math.PI / 2, 0, 0] },
   ]), cloth);
   root.add(work);
   const floors = Array.from({ length: top }, (_, k) => floorBits(k)), starts = floors.reduce((s, f) => [...s, s[s.length - 1] + join(f).index!.count], [0]);
@@ -172,12 +172,12 @@ export const towerModel = (top: number) => {
   const head = new THREE.Group(), lamp = new THREE.Group();
   head.add(solid(join([
     { g: turned([[0.55, -0.12], [0.84, 0.04], [0.86, 0.1], [0, 0.11]], 0, Math.PI * 2, 30), c: '#d8c9a6' },
-    ...[0.24, 0.38].map((y): Bit => ({ g: new THREE.TorusGeometry(0.81, 0.014, seg(6, 4), seg(34)), c: iron, p: [0, y, 0], r: [Math.PI / 2, 0, 0] })),
-    ...Array.from({ length: 14 }, (_, i): Bit => ({ g: cyl(0.012, 0.012, 0.3, 6), c: iron, p: [Math.cos(i * 0.4488) * 0.81, 0.24, Math.sin(i * 0.4488) * 0.81] })),
-    ...Array.from({ length: 8 }, (_, i): Bit => ({ g: rbox(0.035, 0.7, 0.035, 0.008), c: iron, p: [Math.cos(i * 0.7854) * 0.47, 0.45, Math.sin(i * 0.7854) * 0.47], r: [0, -i * 0.7854, 0] })),
-    { g: turned([[0.5, 0.1], [0.5, 0.2], [0.44, 0.21]], 0, Math.PI * 2, 26), c: red }, { g: cyl(0.12, 0.17, 0.2, 14), c: brass, p: [0, 0.2, 0] },
+    ...[0.24, 0.38].map((y): Bit => ({ g: new THREE.TorusGeometry(0.81, 0.014, seg(6, 4), seg(34)), c: iron, of: 'iron', p: [0, y, 0], r: [Math.PI / 2, 0, 0] })),
+    ...Array.from({ length: 14 }, (_, i): Bit => ({ g: cyl(0.012, 0.012, 0.3, 6), c: iron, of: 'iron', p: [Math.cos(i * 0.4488) * 0.81, 0.24, Math.sin(i * 0.4488) * 0.81] })),
+    ...Array.from({ length: 8 }, (_, i): Bit => ({ g: rbox(0.035, 0.7, 0.035, 0.008), c: iron, of: 'iron', p: [Math.cos(i * 0.7854) * 0.47, 0.45, Math.sin(i * 0.7854) * 0.47], r: [0, -i * 0.7854, 0] })),
+    { g: turned([[0.5, 0.1], [0.5, 0.2], [0.44, 0.21]], 0, Math.PI * 2, 26), c: red }, { g: cyl(0.12, 0.17, 0.2, 14), c: brass, of: 'iron', p: [0, 0.2, 0] },
     { g: turned([[0.4, 0.8], [0.62, 0.79], [0.56, 0.9], [0.36, 1.08], [0.12, 1.2], [0, 1.22]], 0, Math.PI * 2, 28), c: (x, y, z) => red.clone().multiplyScalar(0.8 + 0.2 * Math.abs(Math.sin(Math.atan2(x, z) * 4)) + 0.2 * (y - 0.9)) },
-    { g: ball(14), c: brass, s: 0.075, p: [0, 1.28, 0] }, { g: cyl(0.01, 0.014, 0.4, 6), c: iron, p: [0, 1.5, 0] },
+    { g: ball(14), c: brass, of: 'iron', s: 0.075, p: [0, 1.28, 0] }, { g: cyl(0.01, 0.014, 0.4, 6), c: iron, of: 'iron', p: [0, 1.5, 0] },
   ]), cloth));
   const pane = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.6, seg(24), 1, true).translate(0, 0.5, 0), std({ color: '#ffe9b8', emissive: '#ffb648', emissiveIntensity: 0.55, transparent: true, opacity: 0.5, roughness: 0.1, depthWrite: false }));
   const bulb = new THREE.Mesh(ball(16), std({ color: '#fff3cf', emissive: '#ffcf6a', emissiveIntensity: 5 }));

@@ -33,6 +33,7 @@
 | fx.ts | 알갱이 효과, 떠다니는 꽃가루 |
 | sound.ts | 효과음과 바탕 소리 틀기. 소리는 tools/sounds.py가 진짜 녹음(CC0)을 겹쳐 client/public/sounds에 굽는다(장소별 바람·발소리는 data/music.json) |
 | music.ts | 배경 음악 연주(곡은 data/music.json) |
+| sight.ts | 두 점 사이를 물건이 가리는지 빠르게 본다(카메라를 가리는 것 비쳐 보이기) |
 | lite.ts | 그래픽카드 없는 PC를 알아내 가벼운 재질·모양을 쓰게 한다. 재질은 `std()`, 모양의 잘게 나눈 정도는 `seg()`로 만든다 |
 | view.ts | 화질 4단계(스스로 조절하는 규칙은 shared/tune.ts), 셰이더 미리 준비(`warm`), 빛 번짐·빛줄기·색 보정 |
 
@@ -40,6 +41,7 @@
 
 ## 고친 뒤 확인하는 법
 1. `npm run build` 후 `npx vite preview --port 4173`
+   - QUALITY_CHECK.md의 항목을 잴 때는 `tools/quality/`를 쓴다(파일마다 첫 줄에 무엇을 재는지와 쓰는 법이 있다. 기본 포트 4199, `PORT=`로 바꾼다).
 2. `node tools/shot.mjs high` → `shots/`에 네 방향 화면이 저장된다. 직접 보고 가장 어색한 3가지를 고친다.
 3. `npm test`, `npm run e2e`
 
@@ -61,7 +63,19 @@
   - 한 장면 걸러 그리기(반사·그림자)는 바로 앞 장면이 아니라 평균(`gap`)을 보고 정한다. 한 번 늦었다고 더 무겁게 그리면 계속 늦어진다.
   - 섬을 지을 때 도는 큰 반복문(풀 심기 등) 안에서 Color·Vector3·글자를 새로 만들지 않는다. 섬에 닿을 때 멈칫한다. 주변광을 굽는 PMREMGenerator는 하나를 계속 쓴다.
   - 불러오는 동안은 하늘 굽기(한 번에 `bakeTiles`칸)와 셰이더 준비(`view.warm()`, compileAsync)만 하고, 다 되면 가려진 채 한 장면을 그려 본 뒤 연다. 연 뒤에 새로 준비되는 셰이더가 없어야 한다. 주변광은 처음부터 있어야 셰이더를 두 번 준비하지 않는다(sky.ts의 첫 `relight()`). 그 뒤에는 같은 판에 다시 그린다. 판을 새로 만들면 모든 재질을 다시 확인하느라 멈칫한다.
+  - 섬은 `land.build()`(나눠 짓는 것, yield마다 쉰다)가 짓는다. 화면이 어두운 장소 이동은 `rebuild()`로 한 번에, 땅 넓히기와 개간 끝은 main.ts `buildStep()`이 한 장면에 scene.json `grow.build`초씩 짓는다. 다 지은 뒤에야 `coords`·`n`·`docks`를 바꾼다. 긴 반복문을 더하면 그 안에도 yield를 둔다.
+  - 물건이 두 점 사이를 가리는지는 sight.ts의 `between()`으로 본다(Raycaster보다 2~10배 빠르고 답은 같다). 가리지 않을 것은 `raycast`를 빈 함수로 둔다.
+  - 장면마다 도는 함수(스카프, 충돌, 가림)에서 배열·벡터를 새로 만들지 않는다. 결투장에서 한 장면에 만드는 메모리는 약 450KB다(`tools/quality/cost.mjs`).
+  - 섬을 떠날 때 `Mesh`뿐 아니라 `LineSegments`(폭풍섬의 비)도 그래픽 메모리에서 내린다. 새 종류의 물건을 더하면 `tools/quality/long.mjs`로 오갈 때마다 모델 수가 늘지 않는지 본다.
+  - 장소에 닿으면 `view.warm()`이 등 뒤의 것까지 셰이더를 준비하고, 첫 섬에서는 가려진 첫 장면에 낚싯대와 물고기 하나(`sample`)를 함께 그려 둔다. 비쳐 보일 때의 재질과 1인칭 팔도 이때 만든다(main.ts `warmUp`, `enter`). 플레이 도중 처음 나오는 재질을 더하면 여기에도 더하고 `tools/quality/play.mjs`로 본다.
+  - 단추와 키를 누르는 순간도 한 장면이다. 몸 만들기(`dress`, 약 20ms)와 창 만들기를 한 장면에 함께 하지 않는다(`soon`, `welcome`). `dress`는 모습이 그대로면 몸을 새로 만들지 않고, 얼굴 사진(headshot.ts)은 창을 연 뒤 하나씩 그린다.
   - 화면 글자는 `showHud()`가 look.json `hudGap`(1000분의 60초)마다 다시 셈한다. 장면마다 `clientWidth` 같은 크기를 묻지 않고 `full`을 쓴다.
+- 그림자: 그림자 그림은 보는 쪽으로 `shadowAhead`m 앞을 중심으로 사방 `shadowExtent`m를 담고, 자기 칸에 맞춰 옮겨야 떨리지 않는다. 가장자리는 surface.ts에서 흐려진다. 번짐 너비(`shadowSoft`)와 `normalBias`는 그림자 그림 크기에 맞춰 main.ts에서 계산한다. 따로 고치면 낮은 화질에서 줄무늬가 생긴다.
+- 겉과 속이 뒤집힌 면은 그림자가 반대로 밀려 검게 보인다. 선반(Lathe)의 점은 아래에서 위로, 배 같은 껍데기는 바깥 면이 밖을 보게 만든다.
+- 재질은 조각마다 `of`(나무·쇠·돌·윤나는 것·천, common.ts `stuff`)로 거칠기와 금속성을 나눈다. 색만 다르고 반사가 같으면 모두 플라스틱처럼 보인다.
+- 땅 무늬는 `loose()`로 자리·방향을 흩뜨려 되풀이를 없앴다. 먼 풀은 `vFar`로 밑동과 끝의 밝기 차이를 줄이고, 마지막 단계에서 가장자리를 다듬어(FXAA, 최저 화질 제외) 천천히 돌릴 때 자글거리지 않는다.
+- 물 높이: 셰이더와 `water.ts`의 `rise()`가 같은 표(`WAVES`)를 쓴다. 물에 뜨는 것은 main.ts의 `sea(x, z)`로 높이를 정한다. 매어 둔 배는 `Kit.moored`에 들어가고 바위(`kit.rock`)가 비켜 놓인다.
+- 센 번쩍임과 화면 흔들림은 common.ts `safe`를 보고 낸다(설정에서 끈다).
 - 결투장 상대(봇)는 `data/look.json`의 `botDetail`만큼 곡면을 덜 쪼개 만든다(한 명 약 5.6만 → 2.6만 삼각형). 내 캐릭터는 그대로다.
 - 카메라를 가리는 큰 물체는 `land.ts`의 `blockers`에 넣는다. 카메라는 그 물체의 실제 모양에 굵은 광선 5줄을 쏴 보고, 막히면 위로 들어 넘겨 본다(`main.ts`의 `clearAt`, 수치는 scene.json camera의 `radius`·`liftStep`·`liftSpeed`).
 - 최저 화질은 그림자 지도를 끄는 대신 캐릭터 발밑에 둥근 그림자를 깐다(look.json `blob`). 작게 그린 화면을 직접 부드럽게 늘리는 방법(FXAA 등)은 그래픽카드 없는 PC에서 FPS가 절반 이하로 떨어져 쓰지 않는다.

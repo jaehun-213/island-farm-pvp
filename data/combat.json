@@ -1,6 +1,8 @@
 {
   "move": 3,
   "stroll": 1.25,
+  "push": 40,
+  "brake": 48,
   "radius": 0.35,
   "height": 1.8,
   "eye": 1.55,
@@ -11,7 +13,7 @@
   "slow": { "swing": 0.7, "ads": 0.6, "back": 0.75 },
   "pattern": 0.35,
   "lungeStop": 0.95,
-  "roll": { "seconds": 0.45, "distance": 3.4, "cooldown": 1.6, "top": 0.8 },
+  "roll": { "seconds": 0.45, "distance": 3.4, "burst": 0.45, "cooldown": 1.6, "top": 0.8 },
   "jump": { "speed": 5, "gravity": 14 },
   "shield": 5,
   "killHeal": 25,

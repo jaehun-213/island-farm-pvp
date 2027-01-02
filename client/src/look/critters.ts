@@ -123,14 +123,14 @@ export const createCritters = (scene: THREE.Scene) => {
 // 가끔 앞바다에서 그곳 물고기가 물 위로 뛰어오른다. 보고 있는 쪽의 물에서만, 옆모습이 보이게 가로질러 뛴다
 export const createLeaper = (scene: THREE.Scene, puffs: ReturnType<typeof createPuffs>, plop: (far: number) => void) => {
   const L = cfg.leap, any = ([a, b]: number[]) => a + Math.random() * (b - a), from = new THREE.Vector3(), way = new THREE.Vector3(), view = new THREE.Vector3();
-  let fish: THREE.Object3D | null = null, t = 0, wait = any(L.wait);
-  const splash = () => puffs.burst({ at: fish!.position.clone().setY(cfg.waterLevel), count: 26, color: '#dff4ff', size: 0.09, speed: 0.9, up: 2.1, life: 0.7, gravity: 7, spread: 0.2 });
-  return (dt: number, calm: boolean, land: string, me: THREE.Vector3, camera: THREE.Camera, height: (x: number, z: number) => number) => {
+  let fish: THREE.Object3D | null = null, t = 0, wait = any(L.wait), level = 0; // level: 뛰어오른 자리의 물 높이
+  const splash = (y: number) => puffs.burst({ at: fish!.position.clone().setY(y), count: 26, color: '#dff4ff', size: 0.09, speed: 0.9, up: 2.1, life: 0.7, gravity: 7, spread: 0.2 });
+  return (dt: number, calm: boolean, land: string, me: THREE.Vector3, camera: THREE.Camera, height: (x: number, z: number) => number, sea: (x: number, z: number) => number) => {
     if (fish && (t += dt / L.seconds) < 1) {
-      fish.position.copy(from).addScaledVector(way, t * L.span).setY(cfg.waterLevel - 0.2 + 4 * L.high * t * (1 - t));
+      fish.position.copy(from).addScaledVector(way, t * L.span).setY(level - 0.2 + 4 * L.high * t * (1 - t));
       return void fish.rotation.set(0, Math.atan2(-way.z, way.x), Math.atan2(4 * L.high * (1 - 2 * t), L.span));
     }
-    if (fish) splash(), plop(fish.position.distanceTo(me)), discard(fish), (fish = null);
+    if (fish) splash((level = sea(fish.position.x, fish.position.z))), plop(fish.position.distanceTo(me)), discard(fish), (fish = null);
     if (!calm || (wait -= dt) > 0) return;
     wait = any(L.wait);
     camera.getWorldDirection(view);
@@ -148,6 +148,6 @@ export const createLeaper = (scene: THREE.Scene, puffs: ReturnType<typeof create
     t = 0;
     fish.name = 'moving';
     scene.add(fish);
-    splash();
+    splash((level = sea(from.x, from.z)));
   };
 };

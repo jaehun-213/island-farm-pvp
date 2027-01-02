@@ -4,15 +4,15 @@ import type { Block } from './place';
 export function pushOut(p: { x: number; z: number }, blocks: Block[], rad: number) {
   for (const b of blocks) {
     if (b.r !== undefined) {
-      const [dx, dz] = [p.x - b.x, p.z - b.z], d = Math.hypot(dx, dz), min = b.r + rad;
+      const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), min = b.r + rad;
       if (d < min) {
         const [ux, uz] = d > 1e-6 ? [dx / d, dz / d] : [1, 0];
         p = { x: b.x + ux * min, z: b.z + uz * min };
       }
       continue;
     }
-    const [cx, cz] = [Math.max(b.x - b.w!, Math.min(b.x + b.w!, p.x)), Math.max(b.z - b.d!, Math.min(b.z + b.d!, p.z))];
-    const [dx, dz] = [p.x - cx, p.z - cz], d = Math.hypot(dx, dz);
+    const cx = Math.max(b.x - b.w!, Math.min(b.x + b.w!, p.x)), cz = Math.max(b.z - b.d!, Math.min(b.z + b.d!, p.z));
+    const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
     if (d >= rad) continue;
     if (d > 1e-6) p = { x: cx + (dx / d) * rad, z: cz + (dz / d) * rad };
     else {
@@ -50,14 +50,10 @@ export function seeThrough(a: { x: number; z: number }, b: { x: number; z: numbe
       continue;
     }
     // 선분과 상자: 기울기 자르기
-    let [t0, t1] = [0, 1];
-    for (const [p, d, lo, hi] of [[a.x, dx, k.x - k.w!, k.x + k.w!], [a.z, dz, k.z - k.d!, k.z + k.d!]]) {
-      if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) { t0 = 2; break; } continue; }
-      let [u, v] = [(lo - p) / d, (hi - p) / d];
-      if (u > v) [u, v] = [v, u];
-      t0 = Math.max(t0, u);
-      t1 = Math.min(t1, v);
-    }
+    const flatX = Math.abs(dx) < 1e-9, flatZ = Math.abs(dz) < 1e-9;
+    if ((flatX && Math.abs(a.x - k.x) > k.w!) || (flatZ && Math.abs(a.z - k.z) > k.d!)) continue;
+    const x0 = (k.x - k.w! - a.x) / dx, x1 = (k.x + k.w! - a.x) / dx, z0 = (k.z - k.d! - a.z) / dz, z1 = (k.z + k.d! - a.z) / dz;
+    const t0 = Math.max(0, flatX ? 0 : Math.min(x0, x1), flatZ ? 0 : Math.min(z0, z1)), t1 = Math.min(1, flatX ? 1 : Math.max(x0, x1), flatZ ? 1 : Math.max(z0, z1));
     if (t0 <= t1) return false;
   }
   return true;

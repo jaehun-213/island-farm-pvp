@@ -127,13 +127,46 @@ test('섬과 로비에서는 걷는 빠르기가 달리기의 약 절반이고, 
   const far = (pace: number, peace: boolean) => {
     const s = scene('rifle', 30);
     s.w.peace = peace;
-    const x = s.a.x;
     Object.assign(s.a.input, { mx: 1, pace });
+    for (let i = 0; i < 15; i++) stepWorld(s.w, 1 / 60); // 빠르기가 붙은 뒤부터 잰다
+    const x = s.a.x;
     for (let i = 0; i < 60; i++) stepWorld(s.w, 1 / 60);
     return s.a.x - x;
   };
   expect(far(0.53, true) / far(1, true)).toBeCloseTo(0.53);
   expect(far(0.53, false)).toBeCloseTo(far(1, false));
+});
+
+test('초당 30·60·120번 어느 쪽으로 계산해도 걷고 멈춘 거리, 점프 높이, 구른 거리가 1% 안에서 같다', () => {
+  const walk = (fps: number) => { const s = scene('rifle', 30), x = s.a.x; s.run(3, { mx: 1 }, {}, false, fps); s.run(0.5, {}, {}, false, fps); return s.a.x - x; };
+  const jump = (fps: number) => { const s = scene('rifle', 30); let top = 0; for (let i = 0; i < fps; i++) s.run(1 / fps, { jump: i === 0 }, {}, false, fps), (top = Math.max(top, s.a.y)); return top; };
+  const roll = (fps: number) => { const s = scene('rifle', 30), x = s.a.x; s.run(1 / fps, { mx: 1, roll: true }, {}, false, fps); s.run(1, {}, {}, false, fps); return s.a.x - x; };
+  for (const [name, go] of Object.entries({ walk, jump, roll })) {
+    const [a, b, c] = [30, 60, 120].map(go);
+    console.log(name, a.toFixed(3), b.toFixed(3), c.toFixed(3));
+    expect(Math.abs(a / c - 1), name).toBeLessThan(0.01);
+    expect(Math.abs(b / c - 1), name).toBeLessThan(0.01);
+  }
+});
+
+test('출발하고 멈출 때 빠르기가 한 장면에 바뀌지 않지만, 첫 장면부터 움직이고 0.15초 안에 끝난다', () => {
+  const s = scene('rifle', 30), fast: number[] = [];
+  for (let i = 0; i < 12; i++) s.run(1 / 60, { mx: 1 }), fast.push(s.a.vx);
+  expect(s.a.x).toBeGreaterThan(0);
+  expect(fast[0]).toBeGreaterThan(0);
+  const top = fast.at(-1)!;
+  expect(fast[0]).toBeLessThan(top * 0.3);
+  expect(fast[8]).toBeCloseTo(top, 1);
+  s.run(1 / 60);
+  expect(s.a.vx).toBeGreaterThan(top * 0.6);
+  s.run(0.15);
+  expect(s.a.vx).toBe(0);
+});
+
+test('뛰었다 내려서면 떨어지던 빠르기를 한 번 알린다', () => {
+  const s = scene('rifle', 30), e = [...s.run(1 / 60, { jump: true }), ...s.run(1)].filter((x) => x.type === 'land');
+  expect(e).toHaveLength(1);
+  expect((e[0] as { speed: number }).speed).toBeCloseTo(C.jump.speed, 0);
 });
 
 test('시간이 0초 흐른 장면에서도 위치와 속도가 깨지지 않는다(깨지면 화면이 검어진다)', () => {

@@ -3,10 +3,11 @@ import type { Bit } from './common';
 
 // 다리: 엉덩이·무릎·발목을 나누고, 땅을 딛은 발은 그 자리에 박아 둔 채 몸만 지나가게 한다(무게를 받치는 발이 밀리지 않는다).
 // 걸음 나비와 박자는 실제로 간 거리에서 나온다. 사람과 네발짐승이 함께 따르는 보폭 공식(Alexander 1976: 보폭/다리 = 2.3 × (v²/gL)^0.3)을 쓴다.
+const TWIST = 1; // 디딘 발은 몸이 돌아도 디딘 쪽을 본다. 이보다 더 꼬이면 떼어 새로 딛는다
 const KNEE = 0.215, ANKLE = 0.415, SOLE = 0.5, TOE = 0.11, HEEL = -0.08; // 다리 길이 0.5m 기준
 const FAR = 0.62, SINK = [0.16, 0.24]; // 디딘 발이 이만큼(다리 길이의 배) 멀어지면 떼고, 몸은 이만큼까지만 낮아진다(앞으로 갈 때, 뒷걸음)
 const { lerp, clamp, smoothstep, smootherstep } = THREE.MathUtils;
-type Foot = { x: number; z: number; h: number; tip: number; down: boolean; from: number; fx: number; fz: number; fh: number; ft: number; step: number };
+type Foot = { x: number; z: number; a: number; h: number; tip: number; down: boolean; from: number; fx: number; fz: number; fh: number; ft: number; step: number };
 
 export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE.Object3D, bits: Bit[], kind: number) => void, bits: (s: number) => Bit[][]) => {
   const L = SOLE * tall, [a, b, sole] = [KNEE * tall, (ANKLE - KNEE) * tall, (SOLE - ANKLE) * tall];
@@ -34,7 +35,7 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
     return { hip, knee, ankle };
   });
 
-  const feet = [0, 1].map((): Foot => ({ x: 0, z: 0, h: 0, tip: 0, down: true, from: 0, fx: 0, fz: 0, fh: 0, ft: 0, step: 1 }));
+  const feet = [0, 1].map((): Foot => ({ x: 0, z: 0, a: 0, h: 0, tip: 0, down: true, from: 0, fx: 0, fz: 0, fh: 0, ft: 0, step: 1 }));
   let phase = 0, duty = 0.5, run = 0, going = false, born = false, lx = 0, lz = 0, vx = 0, vz = 0, yaw = 0, back = false, lift = 0, sink = SINK[0], low = 0;
   const swing = () => phase - Math.PI * duty; // 0이면 왼발이 몸 바로 밑을 지난다
   // rigid: 구르기·쓰러짐·타기처럼 발이 몸에 붙어 도는 동작. hop: 두 발이 함께 뜨는 높이
@@ -57,10 +58,11 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
     back = Math.abs(dir) > (back ? 1.4 : 1.75);
     const want = go ? clamp(back ? dir - Math.sign(dir) * Math.PI : dir, -1.1, 1.1) * 0.85 : 0;
     yaw += (want - yaw) * Math.min(1, dt * 12);
+    const off = (f: Foot) => { const d = f.a - root.rotation.y - yaw; return Math.atan2(Math.sin(d), Math.cos(d)); }; // 발이 골반보다 더 돌아가 있는 각
     const rest = (i: number) => [(i ? -1 : 1) * 0.1 * Math.cos(yaw), (i ? 1 : -1) * 0.1 * Math.sin(yaw)]; // 몸은 좌우를 뒤집어 그린다: 0번이 왼발(+x)
     if (jump || rigid) {
       born = true; going = false;
-      feet.forEach((f, i) => { const [x, z] = rest(i); world(f, x, z); Object.assign(f, { h: 0, tip: 0, down: true, step: 1 }); });
+      feet.forEach((f, i) => { const [x, z] = rest(i); world(f, x, z); Object.assign(f, { a: root.rotation.y + yaw, h: 0, tip: 0, down: true, step: 1 }); });
     } else if (go) {
       const v = Math.max(speed, 0.5), hat = Math.hypot(vx, vz) || 1, froude = (v * v) / (9.8 * L);
       run = smoothstep(froude, 0.85, 1.9);
@@ -74,10 +76,10 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
       going = true;
       phase += (dist / cycle) * Math.PI * 2;
       const most = (speed * lerp(3.2, 2.2, run) + 0.5) * dt, at = (i: number) => (((phase / (Math.PI * 2) + i / 2) % 1) + 1) % 1;
-      // 갑자기 꺾거나 뒤집으면 디딘 발이 다리보다 멀어진다. 그 발을 바로 떼어 새 방향으로 내딛는다(그대로 두면 몸이 그 발에 끌려 주저앉는다)
+      // 갑자기 꺾거나 뒤집으면 디딘 발이 다리보다 멀어지거나 꼬인다. 그 발을 바로 떼어 새 방향으로 내딛는다(그대로 두면 몸이 그 발에 끌려 주저앉는다)
       const late = feet.findIndex((f, i) => {
         const [x, z] = local(f), [rx, rz] = rest(i), [ox, oz] = [x - rx, z - rz];
-        return f.down && at(i) < duty && Math.hypot(ox, oz) > L * FAR && ox * (dx * c - dz * s) + oz * (dx * s + dz * c) < 0;
+        return f.down && at(i) < duty && (Math.abs(off(f)) > TWIST || (Math.hypot(ox, oz) > L * FAR && ox * (dx * c - dz * s) + oz * (dx * s + dz * c) < 0));
       });
       if (late >= 0) {
         phase += (duty - at(late)) * Math.PI * 2 + 1e-6;
@@ -105,7 +107,7 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
       if (going) { going = false; feet.forEach((f) => { if (!f.down) [f.fx, f.fz] = local(f), (f.step = 0), (f.fh = f.h), (f.ft = f.tip); }); }
       feet.forEach((f, i) => {
         const [x, z] = local(f), [rx, rz] = rest(i);
-        if (f.step >= 1 && feet[1 - i].step >= 1 && Math.hypot(x - rx, z - rz) > 0.06) Object.assign(f, { step: 0, fx: x, fz: z, fh: 0, ft: f.tip });
+        if (f.step >= 1 && feet[1 - i].step >= 1 && (Math.hypot(x - rx, z - rz) > 0.06 || Math.abs(off(f)) > 0.3)) Object.assign(f, { step: 0, fx: x, fz: z, fh: 0, ft: f.tip });
         if (f.step >= 1) return void (f.tip *= Math.max(0, 1 - dt * 14));
         f.step = Math.min(1, f.step + dt / 0.15); f.down = true;
         const k = smootherstep(f.step, 0, 1);
@@ -119,9 +121,11 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
     lift += (aim - lift) * Math.min(1, dt * (going ? 30 : 12));
     let high = lift - drop;
     const ends = feet.map((f, i) => {
+      if (f.h > 0 && (!f.down || f.step < 1)) f.a -= off(f) * Math.min(1, dt * 18); // 든 발만 몸을 따라 돈다
+      const twist = yaw + off(f);
       const [x, z] = local(f), t = (f.tip > 0 ? TOE : HEEL), [ct, st] = [Math.cos(f.tip), Math.sin(f.tip)];
-      const [ox, oz] = [-Math.sin(yaw), Math.cos(yaw)], fore = t * (1 - ct) + sole * st; // 발끝이나 뒤꿈치를 축으로 발을 기울인다
-      const end = { x: -x + ox * fore, y: sole * ct + t * st + f.h + tuck + hop, z: z + oz * fore, hx: (i ? 1 : -1) * 0.1 * Math.cos(yaw), hz: (i ? 1 : -1) * 0.1 * Math.sin(yaw) };
+      const [ox, oz] = [-Math.sin(twist), Math.cos(twist)], fore = t * (1 - ct) + sole * st; // 발끝이나 뒤꿈치를 축으로 발을 기울인다
+      const end = { twist, x: -x + ox * fore, y: sole * ct + t * st + f.h + tuck + hop, z: z + oz * fore, hx: (i ? 1 : -1) * 0.1 * Math.cos(yaw), hz: (i ? 1 : -1) * 0.1 * Math.sin(yaw) };
       if (f.down && !rigid) high = Math.min(high, end.y + Math.sqrt(Math.max(0, (a + b - 0.002) ** 2 - (end.x - end.hx) ** 2 - (end.z - end.hz) ** 2)) - L - hop); // 딛은 발이 닿게 몸을 낮춘다
       return end;
     });
@@ -138,12 +142,14 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
       const pitch = Math.atan2(-z, Math.hypot(x, y)) - bend, tilt = Math.atan2(x, -y);
       hip.rotation.set(pitch, -yaw, tilt);
       knee.rotation.x = fold;
-      flat.setFromEuler(turn.set(-pitch - fold, 0, -tilt, 'XZY')).multiply(tipped.setFromEuler(turn.set(feet[i].tip, 0, 0)));
+      flat.setFromEuler(turn.set(-pitch - fold, 0, -tilt, 'XZY')).multiply(tipped.setFromEuler(turn.set(feet[i].tip, yaw - e.twist, 0, 'YXZ')));
       ankle.quaternion.copy(flat); // 다리가 기울어도 발바닥은 땅과 나란하다
     });
     return high + hop;
   };
   // 트랙터에 앉은 다리
   const sit = () => legs.forEach((l, i) => { l.hip.position.set((i ? 1 : -1) * 0.1, L, 0); l.hip.rotation.set(-1.4, 0, 0); l.knee.rotation.x = 1.15; l.ankle.rotation.set(0.1, 0, 0); });
-  return { step, sit, swing, phase: () => phase, run: () => (going ? run : 0) };
+  // 막 땅을 딛은 발의 자리(먼지가 이는 곳)
+  const foot = () => feet[((Math.floor(phase / Math.PI) % 2) + 2) % 2];
+  return { step, sit, swing, foot, phase: () => phase, run: () => (going ? run : 0) };
 };

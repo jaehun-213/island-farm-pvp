@@ -2,19 +2,26 @@ import * as THREE from 'three';
 import { shared } from './common';
 
 // 알갱이 효과 한 묶음: 물보라, 흙먼지, 수확 반짝임. 자리를 돌려 쓴다
-type Puff = { at: THREE.Vector3; count: number; color: THREE.ColorRepresentation; size: number; speed: number; up: number; life: number; gravity: number; spread?: number };
+type Puff = { at: THREE.Vector3; count: number; color: THREE.ColorRepresentation; size: number; speed: number; up: number; life: number; gravity: number; spread?: number; push?: { x: number; z: number } };
 export const createPuffs = (scene: THREE.Scene, max = 700) => {
   const pos = new Float32Array(max * 3), col = new Float32Array(max * 4), size = new Float32Array(max);
+  const born = new Float32Array(max), more = new Float32Array(max * 2); // more: 모양 씨앗, 바닥 높이
   const vel = new Float32Array(max * 3), life = new Float32Array(max), full = new Float32Array(max), grav = new Float32Array(max);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('tint', new THREE.BufferAttribute(col, 4));
   geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
+  geo.setAttribute('more', new THREE.BufferAttribute(more, 2));
   const uniforms = { uScale: { value: 700 }, uDim: shared.uDim };
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
-    vertexShader: 'attribute vec4 tint; attribute float size; uniform float uScale; varying vec4 vC; void main(){ vC = tint; vec4 m = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * m; gl_PointSize = min(size * uScale / max(-m.z, 0.3), 90.0); }',
-    fragmentShader: 'varying vec4 vC; uniform float uDim; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = vC.a * (1.0 - smoothstep(0.35, 1.0, r)); if (a < 0.01) discard; gl_FragColor = vec4(vC.rgb * uDim, a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    vertexShader: `attribute vec4 tint; attribute float size; attribute vec2 more; uniform float uScale; varying vec4 vC; varying vec3 vH; void main(){ vC = tint; vec4 m = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * m;
+      gl_PointSize = min(size * uScale / max(-m.z, 0.3), 90.0);
+      vH = vec3(position.y - more.y, gl_PointSize * -m.z * 2.0 / (uScale * projectionMatrix[1][1]), more.x * 6.283); }`,
+    // 알갱이마다 가장자리를 다르게 일그러뜨리고, 땅에 닿는 아래쪽은 부드럽게 지운다(직선으로 잘려 보이지 않게)
+    fragmentShader: `varying vec4 vC; varying vec3 vH; uniform float uDim; void main(){ vec2 q = gl_PointCoord - 0.5; float t = atan(q.y, q.x + 1e-5);
+      float r = length(q) * 2.0 * (1.15 + 0.17 * sin(t * 3.0 + vH.z) + 0.1 * sin(t * 5.0 - vH.z * 7.0));
+      float a = vC.a * (1.0 - smoothstep(0.35, 1.0, r)) * smoothstep(0.0, 0.05, vH.x - q.y * vH.y); if (a < 0.01) discard; gl_FragColor = vec4(vC.rgb * uDim, a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
   }));
   points.frustumCulled = false;
   points.renderOrder = 8;
@@ -26,9 +33,10 @@ export const createPuffs = (scene: THREE.Scene, max = 700) => {
     for (let k = 0; k < p.count; k++, next = (next + 1) % max) {
       const a = Math.random() * 6.283, s = Math.random(), sp = p.spread ?? 0.1;
       pos.set([p.at.x + (Math.random() - 0.5) * sp, p.at.y, p.at.z + (Math.random() - 0.5) * sp], next * 3);
-      vel.set([Math.cos(a) * p.speed * s, p.up * (0.45 + Math.random() * 0.75), Math.sin(a) * p.speed * s], next * 3);
-      col.set([c.r, c.g, c.b, 1], next * 4);
-      size[next] = p.size * (0.5 + Math.random());
+      vel.set([Math.cos(a) * p.speed * s + (p.push?.x ?? 0), p.up * (0.45 + Math.random() * 0.75), Math.sin(a) * p.speed * s + (p.push?.z ?? 0)], next * 3);
+      col.set([c.r, c.g, c.b, 0], next * 4);
+      size[next] = born[next] = p.size * (0.5 + Math.random());
+      more.set([Math.random(), Math.min(0, p.at.y)], next * 2);
       life[next] = full[next] = p.life * (0.6 + Math.random() * 0.6);
       grav[next] = p.gravity;
     }
@@ -40,9 +48,11 @@ export const createPuffs = (scene: THREE.Scene, max = 700) => {
       life[i] -= dt;
       vel[i * 3 + 1] -= grav[i] * dt;
       for (let k = 0; k < 3; k++) pos[i * 3 + k] += vel[i * 3 + k] * dt;
-      col[i * 4 + 3] = Math.max(0, life[i] / full[i]) * 0.85;
+      const left = Math.max(0, life[i] / full[i]);
+      if (grav[i] < 2) size[i] = born[i] * (1.5 - 0.9 * left); // 가벼운 먼지와 연기는 퍼지며 옅어지고, 물방울과 흙덩이는 그대로다
+      col[i * 4 + 3] = Math.min(1, (1 - left) * 12 + 0.25) * left * 0.85;
     }
-    geo.attributes.position.needsUpdate = geo.attributes.tint.needsUpdate = geo.attributes.size.needsUpdate = true;
+    geo.attributes.position.needsUpdate = geo.attributes.tint.needsUpdate = geo.attributes.size.needsUpdate = geo.attributes.more.needsUpdate = true;
   };
   return { burst, update };
 };
