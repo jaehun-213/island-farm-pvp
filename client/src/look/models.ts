@@ -50,6 +50,12 @@ export const soilGeometry = () => {
   return g;
 };
 export const soilMaterial = std({ vertexColors: true, roughness: 0.95 });
+// 밭 가장자리가 자로 그은 듯 곧지 않게 조금 구불거린다. 섬의 자리로 정하므로 이웃한 칸끼리 벌어지지 않는다
+soilMaterial.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    { vec2 w = position.xz + instanceMatrix[3].xz;
+      transformed.xz += 0.03 * sin(w.yx * 6.3 + 2.0 * sin(w.xy * 2.1 + w.yx * 1.3)) + 0.014 * sin(w.yx * 19.0 + 4.0 * w.xy); }`);
+};
 
 // 작물: 새싹, 자라는 중, 다 자람
 const cropGeos = new Map<string, THREE.BufferGeometry>();
