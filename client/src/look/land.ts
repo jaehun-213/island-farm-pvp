@@ -62,7 +62,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry, uRipple; uniform vec3 uSandLo, uSandHi, uFieldLo, uFieldHi; float wet; vec2 bent;' + rippleGLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uPattern, uLand; uniform float uLandSize, uLevel, uTime, uDry, uRipple; uniform vec3 uBed, uSandLo, uSandHi, uFieldLo, uFieldHi; float wet; vec2 bent;' + rippleGLSL)
       .replace('#include <color_fragment>', `
         vec2 q = vWP.xz; float dEdge = texture2D(uLand, q / uLandSize + 0.5).g;
         vec2 qr = mat2(0.8, 0.6, -0.6, 0.8) * q; float wide = texture2D(uPattern, qr * 0.027).a;
@@ -84,6 +84,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         c += sand * ca * 2.4 * smoothstep(0.0, 0.25, under) * exp(-under * 0.7);
         c *= exp(-under * vec3(0.95, 0.12, 0.16));
         diffuseColor.rgb = c;`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uBed, smoothstep(1.2, 5.0, under));\n#include <opaque_fragment>') // 땅이 끝나는 곳이 바다 밑 판과 이어져 보이게
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, wet);')
       .replace('#include <normal_fragment_maps>', `
         { vec2 r1 = texture2D(uPattern, (vWP.xz + bent) * 0.42).rg - 0.5, r2 = texture2D(uPattern, (mat2(0.8, 0.6, -0.6, 0.8) * vWP.xz + bent) * 1.3).rg - 0.5;
@@ -249,7 +250,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
       return o;
     };
     const rr = rng(33);
-    const rocks: [number, number, number][] = [];
+    const rocks: [number, number, number][] = [], shoals: { x: number; z: number; wide: Float32Array }[] = [], SIDES = 16, sideOf = (x: number, z: number) => Math.floor((Math.atan2(z, x) / (Math.PI * 2) + 1) * SIDES) % SIDES;
     const kit: Kit = {
       shape, h, level, group: next, put, pattern, moored: [],
       rock: (x, z, sz, tall = 1, bare = false) => {
@@ -263,6 +264,17 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         // 물속 바위는 꼭대기는 그대로 두고 밑동을 바다 밑까지 늘인다(물에 떠 보이지 않게)
         const { min, max } = shapeOf.boundingBox!, top = o.position.y + max.y * o.scale.y, low = shape.height(x, z) - 0.15;
         if (o.position.y + min.y * o.scale.y > low) o.scale.y = (top - low) / (max.y - min.y), o.position.y = top - max.y * o.scale.y;
+        // 물속으로 갈수록 울퉁불퉁 넓어진다. 곧은 벽으로 내려가면 물속에 유리병이 선 것처럼 보인다
+        if (low < level - 0.1) {
+          const g = ((o as THREE.Mesh).geometry = shapeOf.clone()), p = g.attributes.position, wide = new Float32Array(SIDES); // wide: 물가에서 방향마다 바위의 반지름
+          for (let i = 0; i < p.count; i++) {
+            const d = Math.min(Math.max(0, level - o.position.y - p.getY(i) * o.scale.y), 2.5), k = 1 + (d * (0.5 + 0.5 * noise2(p.getX(i) * 2.5 + x, p.getZ(i) * 2.5 + z))) / sz;
+            if (d > 0 && d < 0.3) at3.set(p.getX(i) * o.scale.x, 0, p.getZ(i) * o.scale.z).applyAxisAngle(o.up, o.rotation.y), wide[sideOf(at3.x, at3.z)] = Math.max(wide[sideOf(at3.x, at3.z)], Math.hypot(at3.x, at3.z));
+            p.setX(i, p.getX(i) * k), p.setZ(i, p.getZ(i) * k);
+          }
+          g.computeVertexNormals();
+          shoals.push({ x, z, wide: wide.map((w, i) => w || Math.max(...wide.map((v, j) => (Math.abs(((i - j + SIDES * 1.5) % SIDES) - SIDES / 2) < 2 ? v : 0)))) });
+        }
         return o;
       },
       palm: (x, z, k, ry) => put(solid(palmGeos[k], leafMat), x, z, ry, 1, shape.height(x, z) - 0.05),
@@ -270,6 +282,15 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     };
     const made = decor(kit) || {};
     yield;
+    // 물에 잠긴 바위도 물 셰이더가 아는 바닥 높이에 넣는다. 바위 둘레의 물이 얕고 맑아지고 거품이 둘린다
+    for (const { x, z, wide } of shoals) {
+      const far = Math.max(...wide) + 2, cellOf = (v: number) => Math.floor((v / size + 0.5) * T);
+      for (let j = Math.max(0, cellOf(z - far)); j <= Math.min(T - 1, cellOf(z + far)); j++) for (let i = Math.max(0, cellOf(x - far)); i <= Math.min(T - 1, cellOf(x + far)); i++) {
+        const [px, pz] = [((i + 0.5) / T - 0.5) * size - x, ((j + 0.5) / T - 0.5) * size - z], o = (j * T + i) * 4, y = level + (wide[sideOf(px, pz)] * 0.88 - Math.hypot(px, pz)) / 0.75;
+        if (y > THREE.DataUtils.fromHalfFloat(data[o])) data[o] = THREE.DataUtils.toHalfFloat(y);
+      }
+    }
+    tex.needsUpdate = true;
     const br = rng(71);
     const slope = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), many = Math.max(1, n / 7), litter = made.beach ?? [0, 1, 2, 3, 4];
     for (let i = 0, k = 0; i < 900 * many && k < (LITE ? 12 : 46) * many; i++) {
@@ -296,7 +317,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     batch(next, new Set<THREE.Object3D>([terrain, ...(made.blockers ?? []), ...moving]));
     for (const b of made.blockers ?? []) batch(b, new Set(moving)); // 건물은 카메라가 피해야 하므로 건물마다 따로 합친다
     // 파도가 부딪히는 바위: 물보라가 튀는 자리
-    const wetRocks = rocks.filter(([x, z]) => shape.height(x, z) < level - 0.1).map(([x, z, s]) => new THREE.Vector3(x, level + s * 0.3, z));
+    const wetRocks = rocks.filter(([x, z]) => shape.height(x, z) < level - 0.1).map(([x, z, s]) => ({ at: new THREE.Vector3(x, level, z).addScaledVector(new THREE.Vector3(x, 0, z).normalize(), s * 0.8), was: 9 })); // 바다 쪽 물가
     yield;
     next.traverse((o) => { if (o instanceof THREE.Mesh && !within(o, next, new Set(moving))) o.updateMatrix(), (o.matrixAutoUpdate = false); }); // 움직이지 않는 것은 자리를 매 장면 다시 계산하지 않는다
     const split = pack(next, made.blockers ?? [], new Set(moving));
@@ -316,7 +337,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
     uniforms.uLand.value = tex;
     uniforms.uLandSize.value = size;
     group.add(...next.children);
-    return { shape, tex, size, wetRocks, split, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], flames: made.flames ?? [], tick: made.tick };
+    return { shape, tex, size, wetRocks, split, blockers: made.blockers ?? [], boats: made.boats ?? [], smoke: made.smoke ?? [], tick: made.tick };
   }
   const rebuild = (...a: Parameters<typeof build>) => { // 장소를 바꿀 때는 화면이 어두우므로 한 번에 짓는다
     const work = build(...a);
@@ -379,7 +400,7 @@ const rockMat = (level: number) => {
   const m = paint({ roughness: 0.94 }), before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uPattern;').replace('#include <normal_fragment_maps>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uPattern; uniform vec3 uBed, uSandLo, uSandHi;').replace('#include <normal_fragment_maps>', `
       { vec3 up = normalize((vec4(normal, 0.0) * viewMatrix).xyz), at = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, k = pow(abs(up), vec3(4.0)), bump = vec3(0.0); k /= k.x + k.y + k.z;
         float tone = 0.0, crack = 0.0;
         for (int i = 0; i < 2; i++) { float size = i == 0 ? 0.37 : 1.3, much = i == 0 ? 0.6 : 0.4;
@@ -388,8 +409,14 @@ const rockMat = (level: number) => {
           tone += much * dot(k, vec3(a.a, b.a, c.a)); if (i == 0) crack = dot(k, vec3(a.b, b.b, c.b)); }
         float wet = 1.0 - smoothstep(0.04, 0.16, at.y - ${level.toFixed(3)} + (tone - 0.5) * 0.12);
         diffuseColor.rgb *= (0.62 + 0.76 * tone) * (1.0 - 0.45 * smoothstep(0.72, 0.98, crack)) * mix(1.0, 0.5, wet);
-        roughnessFactor = mix(roughnessFactor, 0.35, wet);
-        normal = normalize(normal - (viewMatrix * vec4(bump, 0.0)).xyz * 1.5); }`);
+        // 물속 밑동은 깊어질수록 모래에 묻힌다
+        float under = max(${level.toFixed(3)} - at.y, 0.0), sunk = smoothstep(0.3, 1.8, under) * (0.6 + 0.4 * tone);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(uSandLo, uSandHi, 0.5) * vec3(0.5, 0.47, 0.42), sunk) * exp(-under * vec3(0.95, 0.12, 0.16));
+        #ifdef STANDARD
+          roughnessFactor = mix(roughnessFactor, 0.35, wet); // 최저 화질의 재질에는 거칠기가 없다
+        #endif
+        normal = normalize(mix(normal - (viewMatrix * vec4(bump, 0.0)).xyz * 1.5, viewMatrix[1].xyz, sunk)); }`)
+      .replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, uBed, smoothstep(1.2, 5.0, ${level.toFixed(3)} - cameraPosition.y + (vec4(vViewPosition, 0.0) * viewMatrix).y));\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'rock';
   return m;
@@ -459,11 +486,11 @@ const makePalm = (seed: number, H: number, lean: number) => {
     for (let i = 1; i <= M; i++) {
       const t = i / M;
       const c0 = rib(t), fwd = rib(t + 0.03).sub(c0).normalize();
-      const L = 0.62 * Math.sin(Math.PI * Math.min(1, 0.14 + t * 0.86)) ** 0.8 + 0.06;
+      const L = 0.62 * Math.sin(Math.PI * Math.min(1, 0.14 + t * 0.86)) ** 0.8 + 0.09;
       for (const sgn of [-1, 1]) {
-        const dir = side.clone().multiplyScalar(sgn).addScaledVector(fwd, 0.65).normalize();
-        const mid = c0.clone().addScaledVector(dir, L * 0.5).add(new THREE.Vector3(0, -0.03 - 0.03 * r(), 0));
-        const tip = c0.clone().addScaledVector(dir, L).add(new THREE.Vector3(0, -0.20 - 0.12 * r(), 0));
+        const dir = side.clone().multiplyScalar(sgn).addScaledVector(fwd, 0.65 + 1.6 * t ** 3).normalize(), hang = Math.min(1, L / 0.5); // 끝의 짧은 잎은 앞을 보고 덜 처진다. 똑같이 처지면 잎 끝이 세로로 잘려 보인다
+        const mid = c0.clone().addScaledVector(dir, L * 0.5).add(new THREE.Vector3(0, (-0.03 - 0.03 * r()) * hang, 0));
+        const tip = c0.clone().addScaledVector(dir, L).add(new THREE.Vector3(0, (-0.20 - 0.12 * r()) * hang, 0));
         const w = fwd.clone().multiplyScalar(LITE ? 0.055 : 0.034);
         const [a, b, m1, m2] = [c0.clone().sub(w), c0.clone().add(w), mid.clone().sub(w), mid.clone().add(w)];
         for (const [v, k] of [[a, 0], [b, 0], [m1, 0.5], [b, 0], [m2, 0.5], [m1, 0.5], [m1, 0.5], [m2, 0.5], [tip, 1]] as [THREE.Vector3, number][]) {

@@ -20,7 +20,7 @@ export const shared = {
   uMoon: { value: 0 }, // 떠 있는 것이 달이면 1
   uZenith: live('zenith'), uMid: live('mid'), uHorizon: live('horizon'), uGlow: live('glow'), uLow: live('low'), uHalo: live('halo'), uSunGlow: live('sunGlow'), uSunAmount: live('sunAmount'),
   uDisc: live('disc'), uDiscSize: live('discSize'), uStars: live('stars'), uDim: live('dim'), uRim: live('rim'), uLeaf: live('leaf'), uGrass: live('grass'),
-  uShallow: live('shallow'), uWaterMid: live('waterMid'), uDeep: live('deep'), uCap: live('cap'), uFoam: live('foam'), uSpark: live('spark'), uTight: live('tight'), uRipples: live('ripple'),
+  uShallow: live('shallow'), uWaterMid: live('waterMid'), uDeep: live('deep'), uCap: live('cap'), uFoam: live('foam'), uBed: live('bed'), uSpark: live('spark'), uTight: live('tight'), uRipples: live('ripple'),
   uSat: live('sat'), uCurve: live('curve'), uDark: live('dark'), uLight: live('light'), uVignette: live('vignette'),
   uPlayer: { value: new THREE.Vector3() },
   uTint: { value: new THREE.Color(1, 1, 1) }, // 장소 분위기: PvP 섬은 하늘과 바다를 어둡고 붉게
