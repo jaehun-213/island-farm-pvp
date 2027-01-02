@@ -12,7 +12,7 @@ await p.addInitScript(() => { // 가짜 시계: 한 장면에 __dt(1000분의 1�
 await p.goto(`${url}/?q=high&still${search}`);
 await p.waitForFunction(() => window.zone?.ready(), null, { timeout: 150000, polling: 200 });
 await p.addStyleTag({ content: 'body>*:not(canvas){display:none!important}' });
-await p.evaluate(async () => { window.__to = 0; await new Promise((r) => setTimeout(r, 60)); window.__set(40000); window.zone.at('whole'); await window.__run(1500); });
+await p.evaluate(async () => { window.__to = 0; await new Promise((r) => setTimeout(r, 60)); window.__set(40000); window.zone.at('whole'); await window.__run(900); }); // 눈을 깜빡이기(2초) 전에 찍는다
 for (const mood of moods.split(',')) {
   await p.evaluate(async (m) => { window.zone.mood(m); await window.__run(300); }, mood);
   for (const view of views.split(',')) {

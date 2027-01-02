@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ball, strand, type V3 } from './character';
 import { C, rng, type Bit } from './common';
+import { LITE } from './lite';
 
 // 머리 모양 16가지(남자 8, 여자 8). low: 모자나 투구 아래로 보이는 머리, bangs: 앞머리, top: 모자를 쓰면 빼는 머리(윗머리와, 모자를 뚫고 나올 높이 묶은 머리)
 export type Hair = { low: Bit[]; bangs: Bit[]; top: Bit[] };
@@ -8,20 +10,37 @@ const PI = Math.PI, MID: V3 = [0, 0.29, 0], MID_V = new THREE.Vector3(...MID);
 // 머리 겉면의 한 점. th 0 = 정수리, az 0 = 앞·PI = 뒤, k = 머리통에서 뜬 정도
 const at = (th: number, az: number, k: number): V3 => [Math.sin(th) * Math.sin(az) * 0.335 * k, 0.295 + Math.cos(th) * 0.32 * k, -0.012 + Math.sin(th) * Math.cos(az) * 0.32 * k];
 
-const tools = (from: THREE.Color, to: THREE.Color, seed: number) => {
+const tools = (from: THREE.Color, to: THREE.Color, seed: number, fine: boolean) => {
   const r = rng(seed), v = (a: V3) => new THREE.Vector3(...a);
   // 뿌리에서 끝으로 갈수록 밝아지고 가닥마다 명암이 조금씩 다르다
   const shade = (a: V3, b: V3, light = 0.85) => {
     const [pa, pb] = [v(a), v(b)], len = pa.distanceTo(pb), k0 = 0.85 + r() * 0.3;
     return (x: number, y: number, z: number) => from.clone().lerp(to, Math.min(1, Math.hypot(x - pa.x, y - pa.y, z - pa.z) / len) ** 1.5 * light).multiplyScalar(k0);
   };
-  const lock = (pts: V3[], w: number, flat = 0.5, tip = 0.04, light = 0.85): Bit => ({ g: strand(pts, w, flat, tip, MID), c: shade(pts[0], pts[pts.length - 1], light) });
+  // 머리 한 다발: 굵은 가닥 하나에 굵기와 길이가 제각각인 잔가닥이 겹친다. 끝으로 갈수록 몸보다 늦게 따라온다(sway)
+  const f = rng(seed + 900); // 잔가닥의 난수는 따로 둔다: 본가닥의 모양은 그대로다
+  const lock = (pts: V3[], w: number, flat = 0.5, tip = 0.04, light = 0.85): Bit => {
+    const c = shade(pts[0], pts[pts.length - 1], light), path = pts.map(v), last = path.length - 1, root = path[0], long = root.distanceTo(path[last]) || 1, sway = (x: number, y: number, z: number) => 0.75 * Math.min(1, Math.hypot(x - root.x, y - root.y, z - root.z) / long) ** 2;
+    if (!fine) return { g: strand(pts, w, flat, tip, MID), c, sway };
+    const list = [{ g: strand(pts, w * 0.9, flat, tip, MID), k: 1 }];
+    for (let n = 0; n < 4; n++) {
+      const q = (n % 2 ? 1 : -1) * (0.25 + 0.75 * f()), up = 0.35 + 0.6 * f(), end = 0.72 + 0.45 * f(), curl = (f() - 0.5) * w * 1.3, thin = w * (0.13 + 0.3 * f() ** 2);
+      list.push({ k: 0.72 + 0.62 * f(), g: strand(path.map((p, i): V3 => {
+        const t = i / last, along = path[Math.min(last, i + 1)].clone().sub(path[Math.max(0, i - 1)]).normalize(), out = p.clone().sub(MID_V).normalize(), side = along.clone().cross(out).normalize(), at = i === last ? path[i - 1].clone().lerp(p, end) : p.clone();
+        return at.addScaledVector(side, q * w * (0.5 + 0.35 * t) + curl * t * t).addScaledVector(out, w * flat * up * (1 - 0.35 * t)).toArray() as V3;
+      }), thin, 0.7, 0.06, MID, 8, 5) });
+    }
+    const ends = list.map(({ g }) => g.attributes.position.count);
+    const total = ends.reduce((a, b) => a + b);
+    let i = 0;
+    return { g: mergeGeometries(list.map(({ g }) => g)), sway, c: (x, y, z) => { let n = i++ % total, k = 0; while (n >= ends[k]) n -= ends[k++]; return c(x, y, z).multiplyScalar(list[k].k); } };
+  };
   const cap = (k = 1, down = 0.62): Bit => {
     const g = new THREE.SphereGeometry(1, 36, 24, 0, PI * 2, 0, PI * down).scale(0.338 * k, 0.325 * k, 0.325 * k).rotateX(-0.42).translate(0, 0.295, -0.022), p = g.attributes.position, d = new THREE.Vector3();
     // 이마선: 얼굴과 나란히 겹치면 깎인 면대로 톱니가 진다. 앞쪽은 선 위에서는 얼굴 밖으로, 아래에서는 안으로 지나게 한다
     for (let i = 0; i < p.count; i++) {
       d.fromBufferAttribute(p, i);
-      const w = THREE.MathUtils.smoothstep(d.z, 0.02, 0.12), over = THREE.MathUtils.clamp(d.y - 0.405 + 1.1 * d.x * d.x, -0.06, 0.03);
+      const w = THREE.MathUtils.smoothstep(d.z, 0.02, 0.12), over = THREE.MathUtils.clamp(d.y - 0.452 + 1.5 * d.x * d.x, -0.06, 0.03);
       d.sub(MID_V); d.multiplyScalar(1 + w * ((1 + over) / Math.hypot(d.x / 0.325, d.y / 0.305, d.z / 0.305) - 1)).add(MID_V);
       p.setXYZ(i, d.x, d.y, d.z);
     }
@@ -238,8 +257,10 @@ const buns = (t: Tools, from: THREE.Color, to: THREE.Color): Hair => {
 };
 
 const styles = [wild, neat, buzz, curl, bob, long, pony, twin, mop, back, spike, tuft, wave, half, tails, buns]; // data/heroes.json hairs와 같은 순서
-export const hairOf = (style: number, from: THREE.Color, to: THREE.Color): Hair => {
-  const t = tools(from, to, 77), hair = styles[style](t, from, to);
-  return { ...hair, low: [t.nape(), ...hair.low] };
+export const hairOf = (style: number, from: THREE.Color, to: THREE.Color, fine = false): Hair => {
+  const t = tools(from, to, 77, fine && !LITE), hair = styles[style](t, from, to);
+  // 이마에 닿은 앞머리는 조금만 흔들린다(얼굴 속으로 들어가지 않게)
+  const calm = (b: Bit): Bit => ({ ...b, sway: typeof b.sway === 'function' ? ((sway) => (x: number, y: number, z: number) => sway(x, y, z) * 0.3)(b.sway) : b.sway });
+  return { low: [t.nape(), ...hair.low], bangs: hair.bangs.map(calm), top: hair.top };
 };
 export const hairColor = (pair: readonly string[]) => pair.map((c) => C(c)) as [THREE.Color, THREE.Color];

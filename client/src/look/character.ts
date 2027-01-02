@@ -32,9 +32,8 @@ export const turned = (pts: [number, number][], from = 0, len = Math.PI * 2, n =
   new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(seg(22)), seg(n), from, len);
 
 // 끝이 가늘어지는 가닥: 머리카락, 산호 뿔, 끈
-export const strand = (pts: V3[], w: number, flat = 0.55, tip = 0.05, up: V3 = [0, 0, 0]) => {
+export const strand = (pts: V3[], w: number, flat = 0.55, tip = 0.05, up: V3 = [0, 0, 0], N = seg(12, 4), M = seg(8, 4)) => {
   const curve = new THREE.CatmullRomCurve3(pts.map(v3));
-  const [N, M] = [seg(12, 4), seg(8, 4)];
   const pos: number[] = [], idx: number[] = [];
   const side = new THREE.Vector3(), nor = new THREE.Vector3(), p = new THREE.Vector3(), t = new THREE.Vector3();
   for (let i = 0; i <= N; i++) {
@@ -60,6 +59,49 @@ export const strand = (pts: V3[], w: number, flat = 0.55, tip = 0.05, up: V3 = [
   return g;
 };
 
+// 옷감의 접힌 주름: 통 모양의 옷에서 천이 몰리는 높이(at)마다 비스듬한 골을 판다
+const crumple = (g: THREE.BufferGeometry, deep: number, at: number[], seed = 0, wide = 0.05) => {
+  const p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)], a = Math.atan2(x, z), R = Math.hypot(x, z) || 1;
+    const here = at.reduce((k, h) => Math.max(k, Math.exp(-(((y - h) / wide) ** 2))), 0.12);
+    const f = Math.sin(y * 150 + 2.4 * Math.sin(a * 2 + seed) + 1.3 * Math.sin(a * 3 - seed * 2)) + 0.5 * Math.sin(y * 83 - 3 * Math.sin(a + seed * 3)), k = 1 + (deep * here * f) / R;
+    p.setXYZ(i, x * k, y, z * k);
+  }
+  g.computeVertexNormals();
+  // 통의 이음매(첫 줄과 끝 줄)에서 면의 방향을 잇는다
+  const low = new Map<string, number[]>(), key = (i: number) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 1e4)).join();
+  for (let i = 0; i < p.count; i++) low.set(key(i), [...(low.get(key(i)) ?? []), i]);
+  for (const same of low.values()) if (same.length > 1) {
+    const v = new THREE.Vector3();
+    for (const i of same) v.add(new THREE.Vector3().fromBufferAttribute(n, i));
+    v.normalize(); for (const i of same) n.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
+};
+// 바느질: 길을 따라 놓인 짧은 실땀
+const stitch = (pts: V3[], n: number, c: THREE.ColorRepresentation = '#ead3a2', long = 0.014, wide = 0.0055): Bit[] => {
+  if (LITE) return [];
+  const path = new THREE.CatmullRomCurve3(pts.map(v3)), q = new THREE.Quaternion(), e = new THREE.Euler();
+  return Array.from({ length: n }, (_, i): Bit => {
+    const t = (i + 0.5) / n;
+    e.setFromQuaternion(q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), path.getTangentAt(t)));
+    return { g: new THREE.BoxGeometry(wide, wide, long), c, of: 'cloth', p: path.getPointAt(t).toArray() as V3, r: [e.x, e.y, e.z] };
+  });
+};
+const ring = (r: number, y: number, z: number, kx: number, kz: number) => Array.from({ length: 17 }, (_, i): V3 => [Math.sin((i / 16) * Math.PI * 2) * r * kx, y, z + Math.cos((i / 16) * Math.PI * 2) * r * kz]);
+// 속이 든 주머니: 모서리가 둥근 상자가 제 무게로 아래가 불룩하고, 겉이 고르지 않게 우글거린다
+const sack = (w: number, h: number, d: number, seed = 0, edge = 0.34, lump = 0.006, sag = 0.1) => {
+  const g = new THREE.SphereGeometry(1, seg(36, 14), seg(26, 10)), p = g.attributes.position, sq = (v: number) => Math.sign(v) * Math.abs(v) ** edge;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [sq(p.getX(i)), sq(p.getY(i)), sq(p.getZ(i))], k = 1 - sag * y * (0.6 + 0.4 * y);
+    const f = lump * (Math.sin(y * 9 + x * 3 + seed) + Math.sin(x * 11 - y * 5 + seed * 2) * 0.7 + Math.sin(z * 9 + y * 13 + seed) * 0.5);
+    p.setXYZ(i, (x * w * k) / 2 + Math.sign(x) * f, (y * h) / 2 + f * 0.5, (z * d * k) / 2 + Math.sign(z) * f);
+  }
+  g.computeVertexNormals();
+  return g;
+};
+
 // 역광에서도 윤곽이 살아나게 가장자리에 하늘빛을 얹는다
 const rimmed = (m: THREE.MeshStandardMaterial, power: string) => {
   const before = m.onBeforeCompile;
@@ -81,14 +123,39 @@ const bodyMat = (side: THREE.Side) => {
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 look; varying vec3 vLook;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLook = look;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLook;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLook; uniform vec3 uSun, uSunColor; float gloss = 0.0;')
       // 재질마다 다른 결: 머리카락은 가닥을 따라, 가죽은 닳은 얼룩, 천은 반짝임 없는 올. 화소보다 작아지면 사라진다
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = vLook.x;
+        float bump = 0.0;
         { vec3 q = vGrain / 90.0, w = fwidth(q); float px = max(w.x, max(w.y, w.z)), n = 0.0;
-          if (vLook.z > 1.0) n = mottle(vec3(normalize(q.xz + 0.0001) * 26.0, q.y * 7.0)) - 0.5, n *= 1.0 - smoothstep(0.004, 0.011, px), roughnessFactor += n * 0.5;
-          else if (abs(vStuff - 5.0) < 0.5) n = mottle(q * 46.0) * 0.6 + mottle(q * 130.0) * 0.4 - 0.5, n *= 1.0 - smoothstep(0.006, 0.014, px), roughnessFactor -= n * 0.7;
-          else if (vLook.x > 0.8 && vStuff < 0.5) n = (mottle(q * 210.0) * 0.5 + mottle(q * 26.0) * 0.5 - 0.5) * 0.6, n *= 1.0 - smoothstep(0.003, 0.009, px), roughnessFactor = 1.0;
-          diffuseColor.rgb *= 1.0 + n * 0.55; }`).replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLook.y;');
+          if (vLook.z > 1.0) {
+            n = (mottle(vec3(normalize(q.xz + 0.0001) * 26.0, q.y * 7.0)) * 0.6 + mottle(vec3(normalize(q.xz + 0.0001) * 61.0, q.y * 11.0)) * 0.4 - 0.5) * (1.0 - smoothstep(0.004, 0.011, px));
+            roughnessFactor += n * 0.5; bump = n * 0.005; gloss = n;
+          } else if (abs(vStuff - 5.0) < 0.5) { // 가죽: 잔주름과 닳은 얼룩
+            float crease = 1.0 - smoothstep(0.0, 0.07, abs(mottle(q * 38.0 + 3.0 * mottle(q * 11.0)) - 0.5)), some = 1.0 - smoothstep(0.006, 0.014, px);
+            n = (mottle(q * 46.0) * 0.6 + mottle(q * 130.0) * 0.4 - 0.5) * some;
+            roughnessFactor -= n * 0.7; bump = n * 0.0016 - crease * 0.0011 * some; n -= crease * 0.28 * some;
+          } else if (vLook.x > 0.8 && vStuff < 0.5) { // 천: 씨실과 날실, 접힌 주름
+            float fold = 1.0 - abs(2.0 * mottle(vec3(q.x * 13.0, q.y * 27.0, q.z * 13.0) + 2.2 * mottle(q * 8.0)) - 1.0), near = 1.0 - smoothstep(0.0007, 0.0022, px);
+            float weave = near > 0.0 ? max(sin(q.x * 1250.0) * step(0.0, sin(q.y * 625.0)), sin(q.y * 1250.0) * step(sin(q.y * 625.0), 0.0)) * near : 0.0;
+            n = (mottle(q * 210.0) * 0.5 + mottle(q * 26.0) * 0.5 - 0.5) * 0.6 * (1.0 - smoothstep(0.003, 0.009, px)) + weave * 0.07 + (fold * fold - 0.4) * 0.16;
+            bump = fold * fold * 0.0058 + weave * 0.00022; roughnessFactor = 1.0;
+          } else if (abs(vStuff - 1.0) < 0.5) n = (mottle(q * vec3(60.0, 420.0, 60.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.009, px)), roughnessFactor += n * 0.5; // 쇠: 문지른 자국
+          diffuseColor.rgb *= 1.0 + n * 0.62; }`).replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLook.y;')
+      // 결의 높낮이만큼 면을 기울인다(화면에서 이웃한 화소와의 차이로 계산)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef STANDARD
+        { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), a = cross(dy, normal), b = cross(normal, dx); float k = dot(dx, a) * faceDirection;
+          normal = normalize(abs(k) * normal - sign(k) * (dFdx(bump) * a + dFdy(bump) * b) + 1e-12); }
+        #endif`)
+      // 머리카락의 윤기: 가닥 방향을 따라 띠처럼 도는 빛
+      .replace('#include <opaque_fragment>', `
+        #ifdef STANDARD
+        if (vLook.z > 1.0) { vec3 up = viewMatrix[1].xyz, view = normalize(vViewPosition), lie = normalize(up - normal * dot(up, normal) + normal * (0.16 + gloss * 0.5)), mid = normalize(normalize((viewMatrix * vec4(uSun, 0.0)).xyz) + view);
+          float t = dot(lie, mid), lit = clamp(dot(reflectedLight.directDiffuse, vec3(1.5)), 0.05, 1.0);
+          outgoingLight += (diffuseColor.rgb * 0.8 + 0.1) * uSunColor * pow(max(0.0, 1.0 - t * t), 40.0) * lit * 0.5; }
+        #endif
+        #include <opaque_fragment>`);
   };
   return m;
 };
@@ -162,7 +229,7 @@ export const Z = 0.80; // 몸통은 앞뒤로 납작하다
 const torsoBits = (shirt: THREE.Color, skin: THREE.Color): Bit[] => {
   const S: V3 = [1, 1, Z];
   const bits: Bit[] = [
-    { g: turned(TORSO), c: (x, y) => shirt.clone().multiplyScalar(0.80 + 0.2 * THREE.MathUtils.smoothstep(y, 0, 0.35) - 0.05 * Math.abs(Math.sin(x * 60 + y * 25))), s: S },
+    { g: crumple(turned(TORSO, 0, Math.PI * 2, 36), 0.006, [0.1, 0.4], 1, 0.07), c: (x, y) => shirt.clone().multiplyScalar(0.80 + 0.2 * THREE.MathUtils.smoothstep(y, 0, 0.35) - 0.05 * Math.abs(Math.sin(x * 60 + y * 25))), s: S },
     { g: cyl(0.068, 0.078, 0.1), c: skin, p: [0, 0.52, 0] },
     // 풀어 헤친 옷깃
     { g: strand([[-0.02, 0.36, 0.16], [-0.055, 0.44, 0.125], [-0.10, 0.49, 0.03]], 0.036, 0.35, 0.4), c: shirt },
@@ -187,6 +254,8 @@ const vestBits = (dark = '#6b3f25', light = '#9a6238'): Bit[] => {
   return [
     { g: turned(grow(0.014, 0.05, 0.42), open, Math.PI * 2 - open * 2, 36), c: tone(C(dark), C(light), 0.05, 0.4), of: 'leather', s: S },
     ...[-1, 1].map((s): Bit => ({ g: strand([[s * 0.092, 0.07, 0.141], [s * 0.096, 0.2, 0.146], [s * 0.095, 0.32, 0.141], [s * 0.088, 0.41, 0.12]], 0.013, 0.8, 0.7), c: '#c08a4e' })),
+    ...[-1, 1].flatMap((s) => stitch([[s * 0.113, 0.075, 0.142], [s * 0.118, 0.2, 0.146], [s * 0.117, 0.32, 0.14], [s * 0.108, 0.405, 0.118]], 11)), // 앞섶을 따라 박은 실땀
+    ...stitch(Array.from({ length: 13 }, (_, i): V3 => { const a = open + 0.1 + ((Math.PI * 2 - open * 2 - 0.2) * i) / 12; return [Math.sin(a) * 0.192, 0.085, Math.cos(a) * 0.192 * Z]; }), 30),
     ...[0.13, 0.22, 0.31].map((y): Bit => ({ g: ball(8), c: brass, of: 'iron', s: [0.012, 0.012, 0.007], p: [-0.118, y, 0.138] })),
     { g: rbox(0.075, 0.055, 0.016, 0.01), c: '#7d4c2c', of: 'leather', p: [0.128, 0.17, 0.118], r: [0, 0.75, 0] },
   ];
@@ -195,42 +264,55 @@ const vestBits = (dark = '#6b3f25', light = '#9a6238'): Bit[] => {
 const packBits = (): Bit[] => {
   const canvas = C('#c9a468'), z = -0.235;
   const bits: Bit[] = [
-    { g: rbox(0.29, 0.30, 0.15, 0.055), c: tone(C('#9c7a48'), canvas, 0.1, 0.4), p: [0, 0.25, z] },
-    { g: rbox(0.305, 0.13, 0.17, 0.05), c: leather, of: 'leather', p: [0, 0.36, z - 0.002] },
-    { g: rbox(0.17, 0.115, 0.05, 0.025), c: C('#a98350'), p: [0, 0.19, z - 0.085] },
-    { g: rbox(0.18, 0.045, 0.058, 0.018), c: leather.clone().multiplyScalar(1.2), of: 'leather', p: [0, 0.235, z - 0.086] },
+    { g: sack(0.3, 0.31, 0.165, 2), c: tone(C('#8f6c3e'), canvas, 0.1, 0.4), p: [0, 0.25, z] },
+    { g: sack(0.315, 0.13, 0.185, 5, 0.42, 0.005, -0.06), c: tone(leather.clone().multiplyScalar(0.75), leather.clone().multiplyScalar(1.15), 0.3, 0.42), of: 'leather', p: [0, 0.365, z - 0.004] },
+    { g: sack(0.185, 0.125, 0.07, 9, 0.45, 0.004, 0.16), c: tone(C('#8a6738'), C('#b58c58'), 0.13, 0.24), p: [0, 0.185, z - 0.08] },
+    { g: sack(0.195, 0.056, 0.078, 3, 0.5, 0.003, 0), c: leather.clone().multiplyScalar(1.2), of: 'leather', p: [0, 0.236, z - 0.082] },
+    ...stitch([[-0.143, 0.325, z - 0.085], [-0.07, 0.316, z - 0.097], [0.07, 0.316, z - 0.097], [0.143, 0.325, z - 0.085]], 15), // 덮개 끝의 실땀
+    ...stitch([[-0.084, 0.222, z - 0.117], [0, 0.217, z - 0.122], [0.084, 0.222, z - 0.117]], 9),
+    ...stitch([[-0.083, 0.2, z - 0.108], [-0.082, 0.148, z - 0.112], [-0.05, 0.134, z - 0.115], [0.05, 0.134, z - 0.115], [0.082, 0.148, z - 0.112], [0.083, 0.2, z - 0.108]], 17, '#6b4a26'),
     // 돌돌 만 담요
-    { g: cyl(0.068, 0.068, 0.40, 22), c: (x) => (Math.abs(Math.abs(x) - 0.12) < 0.022 ? linen.clone() : C('#2f7f86')), p: [0, 0.475, z - 0.005], r: [0, 0, Math.PI / 2] },
+    { g: crumple(new THREE.CylinderGeometry(0.068, 0.068, 0.40, seg(24), seg(20, 4)), 0.0035, [-0.15, 0, 0.15], 4, 0.06), c: (x) => (Math.abs(Math.abs(x) - 0.12) < 0.022 ? linen.clone() : C('#2f7f86')), p: [0, 0.475, z - 0.005], r: [0, 0, Math.PI / 2] },
   ];
   for (const s of [-1, 1]) bits.push(
     { g: new THREE.TorusGeometry(0.036, 0.013, seg(8, 4), seg(22)), c: '#26676d', p: [s * 0.2, 0.475, z - 0.005], r: [0, Math.PI / 2, 0] },
     { g: new THREE.TorusGeometry(0.072, 0.011, seg(8, 4), seg(22)), c: dark, p: [s * 0.075, 0.475, z - 0.005], r: [0, Math.PI / 2, 0] },
     { g: rbox(0.024, 0.13, 0.012, 0.005), c: dark, of: 'leather', p: [s * 0.075, 0.34, z - 0.09] },
     { g: rbox(0.03, 0.024, 0.014, 0.005), c: brass, of: 'iron', p: [s * 0.075, 0.295, z - 0.092] },
-    { g: strand([[s * 0.105, 0.10, -0.15], [s * 0.18, 0.13, 0.0], [s * 0.165, 0.27, 0.118], [s * 0.125, 0.40, 0.09], [s * 0.115, 0.46, -0.02], [s * 0.11, 0.40, -0.16]], 0.021, 0.5, 0.9), c: C('#8f5a34'), of: 'leather' },
   );
   // 밧줄 한 사리와 조개 부적
   for (let i = 0; i < 3; i++) bits.push({ g: new THREE.TorusGeometry(0.055, 0.012, seg(7, 4), seg(20)), c: C('#dcc08a', 1 - i * 0.08), p: [-0.165 - i * 0.012, 0.19, z], r: [0, Math.PI / 2 + i * 0.08, 0] });
   bits.push({ g: ball(12), c: '#ffd9c8', s: [0.026, 0.03, 0.012], p: [0.1, 0.12, z - 0.082] }, { g: rbox(0.006, 0.07, 0.006, 0.002), c: dark, p: [0.1, 0.17, z - 0.082] });
   return bits;
 };
+// 어깨끈은 가방이 아니라 몸에 붙는다: 가방이 늦게 따라와도 끈은 어깨에 남는다
+const strapBits = (): Bit[] => [-1, 1].flatMap((s): Bit[] => {
+  const line: V3[] = [[s * 0.105, 0.10, -0.15], [s * 0.18, 0.13, 0.0], [s * 0.165, 0.27, 0.118], [s * 0.125, 0.40, 0.09], [s * 0.115, 0.46, -0.02], [s * 0.11, 0.40, -0.16]];
+  return [{ g: strand(line, 0.021, 0.5, 0.9), c: C('#8f5a34'), of: 'leather' }, ...stitch(line.slice(1, 4).map(([x, y, z]): V3 => [x * 1.0, y, z + 0.012]), 9), { g: rbox(0.05, 0.034, 0.014, 0.006), c: brass, of: 'iron', p: [s * 0.15, 0.335, 0.112], r: [0, s * 0.35, s * 0.25] }];
+});
 const legBits = (s: number, cloth: THREE.Color, boot: THREE.Color): Bit[] => [
-  { g: turned([[0.105, 0.03], [0.108, -0.06], [0.098, -0.17], [0.092, -0.23]], 0, Math.PI * 2, 20), c: tone(cloth.clone().multiplyScalar(0.75), cloth.clone().multiplyScalar(1.1), -0.2, 0) },
+  { g: crumple(turned([[0.105, 0.03], [0.112, -0.06], [0.103, -0.17], [0.097, -0.23]], 0, Math.PI * 2, 30), 0.0065, [-0.03, -0.19], s, 0.06), c: tone(cloth.clone().multiplyScalar(0.75), cloth.clone().multiplyScalar(1.1), -0.2, 0) },
+  ...stitch([[s * 0.111, -0.01, 0.004], [s * 0.117, -0.08, 0.004], [s * 0.109, -0.17, 0.004], [s * 0.104, -0.205, 0.004]], 9, cloth.clone().multiplyScalar(2.1)), // 옆솔기
   { g: ball(14), c: cloth.clone().multiplyScalar(0.9), s: 0.086, p: [0, -0.215, 0] }, // 무릎: 굽혀도 틈이 없게
-  { g: new THREE.TorusGeometry(0.088, 0.021, seg(10, 4), seg(24)), c: cloth.clone().multiplyScalar(1.45), p: [0, -0.23, 0], r: [Math.PI / 2, 0, 0] },
-  { g: turned([[0.072, -0.22], [0.078, -0.30], [0.074, -0.40]], 0, Math.PI * 2, 18), c: boot, of: 'leather' },
-  { g: new THREE.TorusGeometry(0.075, 0.020, seg(10, 4), seg(22)), c: C('#8b5a37'), of: 'leather', p: [0, -0.285, 0], r: [Math.PI / 2, 0, 0] },
+  { g: crumple(new THREE.TorusGeometry(0.088, 0.022, seg(10, 4), seg(30)).rotateX(Math.PI / 2), 0.006, [0], s * 2, 0.05), c: cloth.clone().multiplyScalar(1.45), p: [0, -0.23, 0] },
+  { g: crumple(turned([[0.074, -0.22], [0.081, -0.30], [0.074, -0.40]], 0, Math.PI * 2, 26), 0.0055, [-0.37, -0.31], s + 1, 0.035), c: tone(boot.clone().multiplyScalar(0.85), boot.clone().multiplyScalar(1.15), -0.4, -0.27), of: 'leather' },
+  { g: crumple(new THREE.TorusGeometry(0.078, 0.020, seg(10, 4), seg(26)).rotateX(Math.PI / 2), 0.004, [0], s, 0.05), c: C('#8b5a37'), of: 'leather', p: [0, -0.285, 0] },
+  ...stitch(ring(0.097, -0.296, 0, 1, 1), 20),
   { g: rbox(0.155, 0.02, 0.02, 0.006), c: dark, of: 'leather', p: [0, -0.345, 0.072] },
   { g: rbox(0.03, 0.03, 0.014, 0.005), c: brass, of: 'iron', p: [s * 0.055, -0.345, 0.07] },
   { g: ball(20), c: tone(boot.clone().multiplyScalar(0.8), boot.clone().multiplyScalar(1.25), -0.46, -0.36), of: 'leather', s: [0.088, 0.068, 0.135], p: [0, -0.425, 0.045] },
+  ...stitch([[-0.075, -0.44, 0.105], [-0.045, -0.39, 0.118], [0, -0.372, 0.123], [0.045, -0.39, 0.118], [0.075, -0.44, 0.105]], 9), // 앞코를 덧댄 실땀
   { g: cyl(1, 0.96, 0.035, 26), c: '#2e1c12', s: [0.086, 1, 0.134], p: [0, -0.482, 0.045] }, // 밑창은 장화 모양대로 둥글다
+  ...stitch(ring(0.0885, -0.463, 0.045, 1, 1.545), 24, '#c9a878', 0.013, 0.005),
 ];
 const armBits = (s: number, shirt: THREE.Color, hand: THREE.Color, skin: THREE.Color): Bit[] => [
   { g: ball(18), c: shirt, s: [0.082, 0.088, 0.082] },
-  { g: turned([[0.078, 0.0], [0.080, -0.07], [0.072, -0.135]], 0, Math.PI * 2, 18), c: tone(shirt.clone().multiplyScalar(0.8), shirt, -0.13, 0) },
-  { g: new THREE.TorusGeometry(0.066, 0.021, seg(10, 4), seg(22)), c: shirt, p: [0, -0.135, 0], r: [Math.PI / 2, 0, 0] },
+  { g: crumple(turned([[0.078, 0.02], [0.085, -0.07], [0.076, -0.135]], 0, Math.PI * 2, 26), 0.0065, [0.0, -0.11], s, 0.05), c: tone(shirt.clone().multiplyScalar(0.8), shirt, -0.13, 0) },
+  { g: crumple(new THREE.TorusGeometry(0.066, 0.023, seg(10, 4), seg(28)).rotateX(Math.PI / 2), 0.0065, [0], s * 3, 0.05), c: shirt, p: [0, -0.135, 0] },
   { g: turned([[0.052, -0.12], [0.052, -0.2], [0.042, -0.285]], 0, Math.PI * 2, 16), c: skin },
-  { g: cyl(0.052, 0.049, 0.055, 18), c: leather, p: [0, -0.262, 0] },
+  { g: cyl(0.052, 0.049, 0.055, 18), c: leather, of: 'leather', p: [0, -0.262, 0] },
+  ...[-0.24, -0.284].flatMap((y) => stitch(ring(0.0525, y, 0, 1, 1), 13, '#d9b57c', 0.013, 0.004)),
+  { g: rbox(0.02, 0.024, 0.01, 0.004), c: brass, of: 'iron', p: [s * 0.053, -0.262, 0], r: [0, Math.PI / 2, 0] },
   { g: ball(16), c: hand, s: [0.056, 0.062, 0.05], p: [0, -0.33, 0.006] },
   { g: ball(10), c: hand, s: [0.022, 0.036, 0.022], p: [-s * 0.045, -0.315, 0.032], r: [0.5, 0, s * 0.5] },
 ];
@@ -443,7 +525,7 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
   // 스킨은 갑옷을 입어도 그대로 보이고, 등급마다 다른 덧옷(suits.ts)이 위에 얹힌다
   const full = opts.outfit, fit = full, ownHoe = !armor && !keeper && !tall && (!fit || !!fit.hoe);
   const pants = C(fit?.trouser ?? trouser), shirt = C(fit?.shirt ?? linen);
-  const hairs = hairColor(keeper?.hair ?? heroes.tints[face.tint]), hair = hairOf(face.hair, ...hairs);
+  const hairs = hairColor(keeper?.hair ?? heroes.tints[face.tint]), hair = hairOf(face.hair, ...hairs, !tall && !keeper);
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   body.scale.x = -1; // 연장과 무기는 오른손에 든다
@@ -454,11 +536,14 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     return g;
   };
   const pieces: Piece[] = [];
-  const put = (bone: THREE.Object3D, bits: Bit[], m: Piece['m'] | BodyMat) => void (bits.length && pieces.push({ bone, g: join(bits), m }));
+  const put = (bone: THREE.Object3D, bits: Bit[], m: Piece['m'] | BodyMat, tail?: THREE.Object3D) => void (bits.length && pieces.push({ bone, g: join(bits), m, tail }));
   const legs = createLegs(body, tall ? TALL.leg : 1, (bone, bits, kind) => put(bone, bits, kind && legging >= 2 ? METAL : CLOTH), (s) => [[...legBits(s, pants, C(fit?.boot ?? boot)), ...(full?.leg?.(s) ?? []), ...low.legSoft(s)], low.leg(s)]);
   const torso = group(body, 0, tall ? TALL.hip : 0.5, 0);
   if (tall) torso.scale.setScalar(TALL.torso);
-  put(torso, [{ g: ball(24), c: pants, s: [0.182, 0.13, 0.15], p: [0, 0.01, 0] }, ...torsoBits(shirt, tone1), ...(full ? full.torso() : armor ? [] : keeper ? vestBits(...keeper.vest) : [...vestBits(), ...packBits()]), ...gear.torso, ...low.hip], CLOTH);
+  put(torso, [{ g: ball(24), c: pants, s: [0.182, 0.13, 0.15], p: [0, 0.01, 0] }, ...torsoBits(shirt, tone1), ...(full ? full.torso() : armor ? [] : keeper ? vestBits(...keeper.vest) : [...vestBits(), ...strapBits()]), ...gear.torso, ...low.hip], CLOTH);
+  const pack = group(torso, 0, 0, 0), tress = group(torso, 0, 0, 0); // 몸보다 늦게 따라오는 가방과 머리카락 끝
+  [pack.name, tress.name] = ['pack', 'tress'];
+  if (!full && !armor && !keeper) put(pack, packBits(), CLOTH);
   put(torso, [...gear.torsoMetal, ...low.hipMetal], METAL);
   put(torso, gear.gems.map((p) => ({ g: ball(16), c: '#ffffff', s: [0.042, 0.042, 0.022], p })), glowOf(gear.gem));
   // 목에 두른 스카프
@@ -476,11 +561,12 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     return g;
   });
   const head = group(torso, 0, 0.545, 0);
+  head.add(tress);
   if (tall) head.scale.setScalar(TALL.head);
   put(head, headBits(tone1), SKIN);
   if (tall) put(head, maskBits(C(color)), CLOTH);
   if (tall && !armor) put(torso, rigBits(), CLOTH);
-  put(head, [...hair.low, ...((full ? full.bangs === false : armor === 2) ? [] : hair.bangs), ...(armor === 2 || full ? [] : hair.top)], HAIR); // 모자 안에 들어가는 머리는 뺀다
+  put(head, [...hair.low, ...((full ? full.bangs === false : armor === 2) ? [] : hair.bangs), ...(armor === 2 || full ? [] : hair.top)], HAIR, tress); // 모자 안에 들어가는 머리는 뺀다
   if (full) put(head, full.hat(), CLOTH);
   put(head, gear.head, CLOTH);
   put(head, gear.headMetal, METAL);
@@ -596,6 +682,24 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
       lean[j] += push[j] * h;
     });
   };
+  // 늦게 따라오는 것: 몸에 용수철로 매단 추. 추가 밀린 만큼 가방은 들썩이고 머리카락 끝은 뒤로 남는다
+  const drag = (bone: THREE.Object3D, rest: V3, stiff: number, damp: number, most: number) => {
+    const last = new THREE.Vector3(NaN), vel = new THREE.Vector3(), off = new THREE.Vector3(), now = new THREE.Vector3(), before = new THREE.Vector3(), flat = new THREE.Matrix4();
+    return (dt: number) => {
+      bone.parent!.localToWorld(now.set(...rest));
+      const jump = !(last.distanceTo(now) < 1) || dt <= 0;
+      if (jump) off.setScalar(0), vel.setScalar(0), before.setScalar(0);
+      else {
+        const speed = last.sub(now).divideScalar(-dt), steps = Math.ceil(dt * 90), h = dt / steps;
+        vel.add(before); before.lerp(speed, Math.min(1, dt * 20)); vel.sub(before); // 매단 곳이 빨라진 만큼 뒤에 남는다
+        for (let i = 0; i < steps; i++) vel.addScaledVector(off, -stiff * h).multiplyScalar(Math.max(0, 1 - damp * h)), off.addScaledVector(vel, h);
+        off.clampLength(0, most);
+      }
+      last.copy(now);
+      return now.copy(off).transformDirection(flat.copy(bone.parent!.matrixWorld).invert()).multiplyScalar(off.length());
+    };
+  };
+  const packLag = drag(pack, [0, 0.25, -0.235], 420, 20, 0.05), hairLag = drag(tress, [0, 0.3, -0.3], 230, 13, 0.085);
   const smooth = THREE.MathUtils.smoothstep;
   const span: Record<Act, number> = { harvest: 0.75, plant: 0.7, plow: 0.8, hammer: 0.9, catch: 1.9, miss: 1.1, hurt: 0.26, roll: 0.45, die: 0.7, ride: 0.2, stand: 0 };
   // 행동 동작. 규칙은 이미 끝난 뒤라 움직이면 바로 끊긴다
@@ -615,7 +719,9 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     if (act === 'die' || act === 'ride') at = Math.min(1, at + dt / span[act]);
     else if (act && ((at += dt / span[act]) >= 1 || (moving && at > 0.15 && !fight))) { act = null; prize.clear(); }
     const on = act === 'die' || act === 'ride' ? 1 : act ? Math.min(1, at * (fight ? 10 : 6), (1 - at) * 6) : 0;
-    const sway = legs.swing(), s = Math.sin(sway), fast = legs.run(), breath = Math.sin(t * 2.0);
+    const sway = legs.swing(), s = Math.sin(sway), fast = legs.run(), calm = (1 - walk) * (1 - cast) * (1 - on) * +!duel;
+    const tide = (t * 1.75) % (Math.PI * 2), breath = Math.sin(tide + 0.45 * Math.sin(tide)); // 들숨은 빠르게, 날숨은 길게
+    const load = Math.tanh(2.6 * Math.sin(t * 0.62)) * calm; // 선 채 몇 초마다 다른 발로 무게를 옮긴다
     let armL = -s * (0.5 + 0.45 * fast) * walk, armR = s * (0.5 + 0.45 * fast) * walk, zL = -0.17 - breath * 0.012, zR = 0.17 + breath * 0.012;
     let bend = (0.03 + 0.14 * fast) * walk, hop = 0, squat = 0, nod = Math.sin(t * 1.0) * 0.022 - 0.05 * walk, happy = 0;
     armL += (-1.12 + tug * Math.sin(t * 26) * 0.10 - armL) * cast; armR += (-1.28 + tug * Math.sin(t * 26) * 0.12 - armR) * cast;
@@ -664,16 +770,19 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     if (act === 'ride') { armL = armR = -1.12 + Math.sin(t * 38) * 0.008; zL = 0.2; zR = -0.2; bend = 0.04; } // 트랙터 운전대를 잡고 앉는다
     flying = ease(flying, +air, 11);
     zL += 0.55 * flying + lean[2] * 1.3; zR -= 0.55 * flying + lean[2] * 1.3; bend += 0.1 * flying; // 공중에서는 팔을 벌려 균형을 잡는다
-    const high = legs.step(root, dt, moving > 0, squat * 0.55, act === 'roll' || act === 'die' || act === 'ride', act === 'roll' ? squat * 1.4 * (1 - smooth(at, 0.7, 0.95)) : 0, hop, air ? smooth(root.position.y, 0.02, 0.45) : -1);
+    const high = legs.step(root, dt, moving > 0, squat * 0.55, act === 'roll' || act === 'die' || act === 'ride', act === 'roll' ? squat * 1.4 * (1 - smooth(at, 0.7, 0.95)) : 0, hop, air ? smooth(root.position.y, 0.02, 0.45) : -1, load * 0.026);
     if (act === 'ride') legs.sit();
     arms[0].rotation.set(armL, 0, zL); arms[1].rotation.set(armR, 0, zR);
     body.position.set(0, high, 0);
     body.rotation.set(0, 0, 0);
     if (fall) { body.rotation.x = fall; body.position.y += 0.14 * -fall / (Math.PI / 2); }
-    torso.rotation.set(bend, s * 0.10 * walk + twist, Math.cos(sway) * 0.035 * walk + lean[1] * (duel ? 0.6 : 1));
-    torso.scale.y = (tall ? TALL.torso : 1) * (1 + breath * 0.008);
+    torso.rotation.set(bend, s * 0.10 * walk + twist, Math.cos(sway) * 0.035 * walk + lean[1] * (duel ? 0.6 : 1) + load * 0.035);
+    torso.rotation.x -= breath * 0.014 * calm; torso.position.x = load * 0.026;
+    const chest = tall ? TALL.torso : 1;
+    torso.scale.set(chest * (1 + breath * 0.007 * calm), chest * (1 + breath * (0.008 + 0.004 * calm)), chest * (1 + breath * 0.022 * calm)); // 숨을 쉬면 가슴이 부풀고 어깨가 오른다
+    arms.forEach((a, i) => { a.position.y = 0.405 + breath * 0.007 * calm; a.rotation.z -= load * 0.03; a.rotation.x += load * (i ? -0.05 : 0.05); });
     torso.scale.y *= 1 - 0.18 * curl; head.position.y = 0.545 * (1 - 0.3 * curl);
-    head.rotation.set(nod - bend * 0.55 - (duel?.pitch ?? 0) * 0.5, -twist * +tall + Math.sin(t * 0.43) * +!duel * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - s * 0.08 * walk, Math.sin(t * 0.6) * 0.02);
+    head.rotation.set(nod - bend * 0.55 - (duel?.pitch ?? 0) * 0.5, -twist * +tall + Math.sin(t * 0.43) * +!duel * 0.16 * (1 - walk) * (1 - cast) * (1 - on) - s * 0.08 * walk, Math.sin(t * 0.6) * 0.02 - load * 0.045);
     if (duel) wield(dt, duel, act === 'die' ? at : 0, Math.sin(sway * 2) * 0.05 * walk, curl);
     if (spin) {
       // 머리(투구), 등, 엉덩이, 무릎, 발 가운데 가장 낮은 것이 늘 땅에 닿는다. 묻히지도 뜨지도 않는다
@@ -688,6 +797,12 @@ export const createPlayer = (scene: THREE.Scene, opts: Look & { color?: THREE.Co
     brows.forEach((b, i) => { b.position.y = (tall ? 0.338 : 0.375) + happy * 0.02 + tug * 0.008; b.rotation.z = (i ? -1 : 1) * (act === 'miss' ? 0.32 * on : tall ? -0.3 : -0.22 * tug); }); // 결투장에서는 눈썹에 힘을 준다
     laugh.visible = !tall && happy > 0.5; smile.visible = !tall && !laugh.visible;
     root.updateMatrixWorld(true);
+    const p = packLag(dt), h = hairLag(dt);
+    pack.position.set(p.x * 0.5, p.y, Math.min(0.006, p.z * 0.6)); pack.rotation.set(0, 0, 0);
+    // 어깨끈이 닿는 곳(등 위쪽)을 축으로 까딱인다
+    for (const [axis, angle] of [['x', p.y * 1.6 - p.z * 1.2], ['z', p.x * 1.8]] as const) pack.rotation[axis] = angle, axis === 'x' ? (pack.position.y += 0.42 * (1 - Math.cos(angle)) - 0.15 * Math.sin(angle), pack.position.z -= 0.42 * Math.sin(angle)) : (pack.position.x += 0.42 * Math.sin(angle));
+    tress.position.copy(h);
+    pack.updateMatrixWorld(true); tress.updateMatrixWorld(true);
     rig.follow();
     scarf.update(dt, t);
   };

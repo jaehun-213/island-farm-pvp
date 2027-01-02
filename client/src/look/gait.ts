@@ -38,8 +38,8 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
   const feet = [0, 1].map((): Foot => ({ x: 0, z: 0, a: 0, h: 0, tip: 0, down: true, from: 0, fx: 0, fz: 0, fh: 0, ft: 0, step: 1 }));
   let phase = 0, duty = 0.5, run = 0, going = false, born = false, lx = 0, lz = 0, vx = 0, vz = 0, yaw = 0, back = false, lift = 0, sink = SINK[0], low = 0, lead = -1;
   const swing = () => phase - Math.PI * duty; // 0이면 왼발이 몸 바로 밑을 지난다
-  // rigid: 구르기·쓰러짐·타기처럼 발이 몸에 붙어 도는 동작. hop: 두 발이 함께 뜨는 높이. air: 뛰어오른 높이(0~1), 땅에 있으면 -1
-  const step = (root: THREE.Object3D, dt: number, moving: boolean, drop: number, rigid: boolean, tuck: number, hop: number, air = -1) => {
+  // rigid: 구르기·쓰러짐·타기처럼 발이 몸에 붙어 도는 동작. hop: 두 발이 함께 뜨는 높이. air: 뛰어오른 높이(0~1), 땅에 있으면 -1. shift: 선 채 골반을 옆으로 옮긴 거리(발은 그대로)
+  const step = (root: THREE.Object3D, dt: number, moving: boolean, drop: number, rigid: boolean, tuck: number, hop: number, air = -1, shift = 0) => {
     const [c, s] = [Math.cos(root.rotation.y), Math.sin(root.rotation.y)];
     const [dx, dz] = [root.position.x - lx, root.position.z - lz], dist = Math.hypot(dx, dz), jump = !born || dist > 1;
     [lx, lz] = [root.position.x, root.position.z];
@@ -138,7 +138,7 @@ export const createLegs = (body: THREE.Object3D, tall: number, put: (bone: THREE
       const twist = yaw + off(f);
       const [x, z] = local(f), t = (f.tip > 0 ? TOE : HEEL), [ct, st] = [Math.cos(f.tip), Math.sin(f.tip)];
       const [ox, oz] = [-Math.sin(twist), Math.cos(twist)], fore = t * (1 - ct) + sole * st; // 발끝이나 뒤꿈치를 축으로 발을 기울인다
-      const end = { twist, x: -x + ox * fore, y: sole * ct + t * st + f.h + tuck + hop, z: z + oz * fore, hx: (i ? 1 : -1) * 0.1 * Math.cos(yaw), hz: (i ? 1 : -1) * 0.1 * Math.sin(yaw) };
+      const end = { twist, x: -x + ox * fore, y: sole * ct + t * st + f.h + tuck + hop, z: z + oz * fore, hx: (i ? 1 : -1) * 0.1 * Math.cos(yaw) + shift, hz: (i ? 1 : -1) * 0.1 * Math.sin(yaw) };
       if (f.down && !rigid && air < 0) high = Math.min(high, end.y + Math.sqrt(Math.max(0, (a + b - 0.002) ** 2 - (end.x - end.hx) ** 2 - (end.z - end.hz) ** 2)) - L - hop); // 딛은 발이 닿게 몸을 낮춘다
       return end;
     });
