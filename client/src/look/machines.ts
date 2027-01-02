@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { seg, std } from './lite';
+import { LITE, seg, std } from './lite';
 import { ball, cloth, cyl, rbox, strand, turned, type V3 } from './character';
-import { C, join, solid, type Bit } from './common';
+import { bevel, C, join, noise2, rng, solid, type Bit } from './common';
+import { board, footing } from './timber';
 
 // 자동화 기계(명세 7단계): 타고 다니는 트랙터와 자동 수확기(풍차 달린 창고)
 const red = C('#c8402f'), cream = C('#f1dfb8'), iron = C('#4c5359'), tyre = C('#2b2725'), brass = C('#d9a441'), wood = C('#9a6a3f');
@@ -88,24 +89,53 @@ const k5 = (a: number) => (Math.sin(a * 2.5) > 0 ? cream : red);
 // 자동 수확기: 나무 창고에 풍차를 달았다. fill(0~1)만큼 앞의 긴 창에 곡식이 차오른다
 export const barnModel = () => {
   const root = new THREE.Group();
+  const r = rng(31), ring = (n: number, make: (a: number, i: number) => Bit[]) => Array.from({ length: n }, (_, i) => make((i / n) * Math.PI * 2, i)).flat();
+  // 지붕널 한 줄: 아래 끝이 들쭉날쭉한 널을 비탈을 따라 겹친다
+  const roof: [number, number][] = [[0.78, 1.44], [0.65, 1.63], [0.5, 1.8], [0.34, 1.95], [0.17, 2.06]];
+  const shingles = roof.flatMap(([d, y], k): Bit[] => {
+    const [d1, y1] = roof[k + 1] ?? [0, 2.13], run = Math.hypot(d - d1, y1 - y), slope = Math.atan2(y1 - y, d - d1), n = Math.max(7, Math.round((d * 6.283) / (LITE ? 0.3 : 0.135)));
+    return ring(n, (a) => {
+      const len = run * 1.45 + r() * 0.03, w = ((d * 6.283) / n) * 1.04, c = red.clone().lerp(C('#8f3a2a'), r() * 0.65).lerp(C('#d9785a'), r() * 0.3);
+      // 널을 눕혀 비탈에 붙이고(위쪽 끝이 안으로) 둘레로 돌린다
+      return [{ g: bevel(w, len, 0.022, 0.008).translate(0, len / 2 - 0.03 - r() * 0.025, 0.012).rotateZ((r() - 0.5) * 0.05).rotateX(slope - Math.PI / 2).translate(0, y, d).rotateY(a + (k % 2) * (3.14 / n)), c, of: 'painted' }];
+    });
+  });
+  const staves = LITE ? 14 : 24;
   root.add(solid(join([
-    { g: turned([[0.62, 0], [0.66, 0.1], [0.64, 1.0], [0.6, 1.5]], 0, Math.PI * 2, 28), c: (x, _y, z) => wood.clone().multiplyScalar(0.8 + 0.28 * Math.abs(Math.sin(Math.atan2(x, z) * 9))) },
-    ...[0.22, 0.8, 1.36].map((y): Bit => ({ g: new THREE.TorusGeometry(0.655 - y * 0.03, 0.026, seg(8, 4), seg(34)), c: iron, of: 'iron', p: [0, y, 0], r: [Math.PI / 2, 0, 0] })),
-    { g: turned([[0.74, 1.46], [0.5, 1.8], [0.2, 2.05], [0.0, 2.12]], 0, Math.PI * 2, 28), c: (x, y, z) => red.clone().multiplyScalar(0.8 + 0.25 * Math.abs(Math.sin(Math.atan2(x, z) * 6)) + 0.1 * (y - 1.5)) },
-    { g: new THREE.TorusGeometry(0.735, 0.03, seg(8, 4), seg(34)), c: cream, of: 'gloss', p: [0, 1.47, 0], r: [Math.PI / 2, 0, 0] },
+    { g: turned([[0.6, 0], [0.63, 0.1], [0.61, 1.0], [0.57, 1.5]], 0, Math.PI * 2, 28), c: '#1d130c' },
+    { g: turned([[0.72, 1.45], [0.47, 1.78], [0.17, 2.03], [0.0, 2.1]], 0, Math.PI * 2, 24), c: '#3a1710' },
+    // 통널: 폭과 길이와 빛깔이 저마다 다른 널을 세워 쇠 테로 조였다
+    ...ring(staves, (a, i): Bit[] => {
+      const w = ((0.65 * 6.283) / staves) * (1 - 0.05 - r() * 0.07), h = 1.5 + r() * 0.03;
+      return [{ g: bevel(w, h, 0.05, 0.016).rotateZ((r() - 0.5) * 0.008).rotateX(-0.036).translate(0, h / 2 - 0.02, 0.63 + (r() - 0.5) * 0.016).rotateY(a), c: C('#bd8654').lerp(C('#8f6340'), r() * 0.8).lerp(C('#a89a86'), r() * 0.45).multiplyScalar(i % 9 === 4 ? 1.25 : 1), of: 'plank' }];
+    }),
+    ...[0.22, 0.8, 1.36].flatMap((y): Bit[] => [
+      { g: new THREE.CylinderGeometry(0.702 - y * 0.036, 0.704 - y * 0.036, 0.05, seg(48, 20), 1, true), c: (x, _y, z) => C('#4c4a4a').lerp(C('#7d4a30'), 0.15 + 0.75 * noise2(Math.atan2(x, z) * 3 + y * 9, y * 7)), of: 'iron', p: [0, y, 0] },
+      ...(LITE ? [] : ring(12, (a) => [{ g: ball(6), c: '#5b4338', of: 'iron', s: [0.013, 0.013, 0.008], p: [Math.sin(a) * (0.706 - y * 0.036), y, Math.cos(a) * (0.706 - y * 0.036)] }])),
+    ]),
+    ...shingles,
+    ...ring(LITE ? 10 : 18, (a): Bit[] => { const w = (0.745 * 6.283) / (LITE ? 10 : 18); return [{ g: bevel(w * 0.985, 0.055, 0.03, 0.008).rotateZ((r() - 0.5) * 0.03).translate(0, 1.452, 0.735).rotateY(a), c: cream, of: 'painted' }]; }),
+    ...footing(r, Array.from({ length: LITE ? 9 : 17 }, (_, i): [number, number, number] => { const a = (i / (LITE ? 9 : 17)) * 6.283 + r() * 0.15, d = 0.71 + r() * 0.05; return [Math.sin(a) * d, Math.cos(a) * d, 0.06 + r() * 0.06]; }), 6),
     // 앞 창틀과 꺼내는 홈통
-    { g: rbox(0.26, 0.92, 0.08, 0.03), c: cream, of: 'gloss', p: [0, 0.9, 0.63] }, { g: rbox(0.17, 0.82, 0.05, 0.02), c: '#2b211a', p: [0, 0.9, 0.665] },
+    ...[-0.115, 0.115].map((x) => board(r, [0.055, 0.94, 0.07], [x, 0.9, 0.665], cream, 'painted', 0.3)), ...[0.455, 1.345].map((y) => board(r, [0.31, 0.06, 0.085], [0, y, 0.668], cream, 'painted', 0.3)), { g: rbox(0.19, 0.86, 0.05, 0.02), c: '#2b211a', p: [0, 0.9, 0.652] },
     { g: rbox(0.3, 0.2, 0.36, 0.03), c: iron, of: 'iron', p: [0, 0.3, 0.72], r: [0.45, 0, 0] },
     // 풍차 기둥
-    { g: cyl(0.05, 0.07, 1.0, 12), c: wood, p: [0, 2.45, 0] }, { g: ball(14), c: brass, of: 'iron', s: 0.09, p: [0, 2.95, 0.02] },
-    { g: strand([[0, 2.95, -0.05], [0, 2.95, -0.4], [0, 2.98, -0.55]], 0.03, 0.8, 0.8), c: wood }, { g: rbox(0.02, 0.3, 0.32, 0.01), c: red, of: 'gloss', p: [0, 2.98, -0.66] },
+    { g: cyl(0.05, 0.07, 1.0, 12), c: wood.clone().multiplyScalar(0.8), of: 'plank', p: [0, 2.45, 0] }, { g: ball(14), c: brass, of: 'iron', s: 0.09, p: [0, 2.95, 0.02] },
+    { g: strand([[0, 2.95, -0.05], [0, 2.95, -0.4], [0, 2.98, -0.55]], 0.03, 0.8, 0.8), c: wood }, ...[-0.1, 0, 0.1].map((y) => board(r, [0.018, 0.094, 0.32 - Math.abs(y) * 0.5], [0, 2.98 + y, -0.66], red, 'painted', 0.5)),
     // 거두어 오는 두 팔
     ...[-1, 1].flatMap((s): Bit[] => [{ g: strand([[s * 0.58, 1.1, 0.1], [s * 0.95, 1.35, 0.3], [s * 1.05, 0.95, 0.65]], 0.05, 0.9, 0.7), c: iron }, { g: ball(12), c: brass, of: 'iron', s: 0.075, p: [s * 0.95, 1.33, 0.3] }, { g: turned([[0.02, 0.1], [0.12, 0], [0.13, -0.12]], 0, Math.PI * 2, 16), c: iron, of: 'iron', p: [s * 1.05, 0.9, 0.66] }]),
   ]), cloth));
-  const fan = solid(join(Array.from({ length: 6 }, (_, i): Bit[] => {
-    const a = (i / 6) * Math.PI * 2;
-    return [{ g: rbox(0.17, 0.5, 0.014, 0.02), c: i % 2 ? cream : red, p: [-Math.sin(a) * 0.36, Math.cos(a) * 0.36, 0], r: [0.25, 0.3, a] }];
-  }).flat().concat({ g: ball(12), c: brass, of: 'iron', s: [0.07, 0.07, 0.05] })), cloth);
+  // 날개: 살대에 가로대를 대고 천을 씌웠다. 천은 바람을 안고 부풀고 끝이 조금 해졌다
+  const fan = solid(join(ring(6, (a, i): Bit[] => {
+    const turn = (g: THREE.BufferGeometry) => g.rotateY(0.32).rotateZ(a), sail = new THREE.PlaneGeometry(0.155, 0.46, LITE ? 1 : 5, LITE ? 2 : 9), p = sail.attributes.position, tone = (i % 2 ? cream : red).clone().lerp(C('#8d8171'), 0.1 + r() * 0.12), fray = r() * 9;
+    for (let k = 0; k < p.count; k++) { const u = p.getX(k) / 0.0775, v = p.getY(k) / 0.23; p.setXYZ(k, p.getX(k) + 0.012 + (u > 0.9 ? 0.012 * (noise2(v * 6 + fray, 1) - 0.5) : 0), p.getY(k) + 0.37 + (v > 0.95 ? 0.016 * (noise2(u * 3 + fray, 4) - 0.5) : 0), 0.008 + 0.03 * (1 - u * u) * (1 - v * v) + 0.006 * Math.cos(v * 12.5)); }
+    sail.computeVertexNormals();
+    return [
+      { g: turn(sail), c: (x, y) => tone.clone().multiplyScalar(0.72 + 0.34 * Math.min(1, Math.hypot(x, y) / 0.5) - 0.12 * noise2(x * 30 + fray, y * 30)), of: 'cloth' },
+      { g: turn(bevel(0.026, 0.62, 0.02, 0.006).translate(-0.062, 0.31, 0)), c: wood.clone().multiplyScalar(0.75), of: 'plank' },
+      ...(LITE ? [] : [0.15, 0.26, 0.37, 0.48, 0.59].map((y): Bit => ({ g: turn(bevel(0.165, 0.014, 0.012, 0.004).translate(0.012, y, -0.004)), c: wood.clone().multiplyScalar(0.9), of: 'deck' }))),
+    ];
+  }).concat({ g: ball(12), c: brass, of: 'iron', s: [0.07, 0.07, 0.05] })), cloth);
   fan.position.set(0, 2.95, 0.13);
   const grain = new THREE.Mesh(rbox(0.15, 0.8, 0.04, 0.015).translate(0, 0.4, 0), new THREE.MeshStandardMaterial({ color: '#f2b632', roughness: 0.7, emissive: '#7a4a00', emissiveIntensity: 0.5 }));
   grain.position.set(0, 0.5, 0.685);

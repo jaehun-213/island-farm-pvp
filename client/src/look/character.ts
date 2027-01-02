@@ -139,14 +139,13 @@ const bodyMat = (side: THREE.Side) => {
             float fold = 1.0 - abs(2.0 * mottle(vec3(q.x * 13.0, q.y * 27.0, q.z * 13.0) + 2.2 * mottle(q * 8.0)) - 1.0), near = 1.0 - smoothstep(0.0007, 0.0022, px);
             float weave = near > 0.0 ? max(sin(q.x * 1250.0) * step(0.0, sin(q.y * 625.0)), sin(q.y * 1250.0) * step(sin(q.y * 625.0), 0.0)) * near : 0.0;
             n = (mottle(q * 210.0) * 0.5 + mottle(q * 26.0) * 0.5 - 0.5) * 0.6 * (1.0 - smoothstep(0.003, 0.009, px)) + weave * 0.07 + (fold * fold - 0.4) * 0.16;
-            bump = fold * fold * 0.0058 + weave * 0.00022; roughnessFactor = 1.0;
+            bump = fold * fold * 0.0046 + weave * 0.00022; roughnessFactor = 1.0;
           } else if (abs(vStuff - 1.0) < 0.5) n = (mottle(q * vec3(60.0, 420.0, 60.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.009, px)), roughnessFactor += n * 0.5; // 쇠: 문지른 자국
           diffuseColor.rgb *= 1.0 + n * 0.62; }`).replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLook.y;')
       // 결의 높낮이만큼 면을 기울인다(화면에서 이웃한 화소와의 차이로 계산)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         #ifdef STANDARD
-        { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), a = cross(dy, normal), b = cross(normal, dx); float k = dot(dx, a) * faceDirection;
-          normal = normalize(abs(k) * normal - sign(k) * (dFdx(bump) * a + dFdy(bump) * b) + 1e-12); }
+        normal = relief(normal, bump, faceDirection);
         #endif`)
       // 머리카락의 윤기: 가닥 방향을 따라 띠처럼 도는 빛
       .replace('#include <opaque_fragment>', `

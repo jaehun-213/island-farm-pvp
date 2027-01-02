@@ -184,7 +184,7 @@ export const bevel = (x: number, y: number, z: number, r: number) => {
 // 조각들을 색 입혀 하나로 합친다(그리는 횟수를 줄이려고). sway: 바람에 흔들리는 정도
 type V3 = [number, number, number];
 // 무엇으로 만들었나: 번호, 거칠기, 쇠인 정도. 적지 않으면 재질에 적힌 값(나무)이다
-export const stuff = { wood: [0], iron: [1, 0.42, 0.6], stone: [2, 0.94, 0], gloss: [3, 0.34, 0], cloth: [4, 1, 0], leather: [5, 0.5, 0] } as const;
+export const stuff = { wood: [0], iron: [1, 0.42, 0.6], stone: [2, 0.94, 0], gloss: [3, 0.34, 0], cloth: [4, 1, 0], leather: [5, 0.5, 0], plank: [6, 0.86, 0], deck: [7, 0.86, 0], painted: [8, 0.55, 0] } as const;
 export type Bit = { g: THREE.BufferGeometry; c: THREE.ColorRepresentation | ((x: number, y: number, z: number) => THREE.Color); p?: V3; r?: V3; s?: V3 | number; sway?: number | ((x: number, y: number, z: number) => number); flat?: boolean; of?: keyof typeof stuff | ((x: number, y: number, z: number) => keyof typeof stuff) }; // flat: 삼각형마다 한 가지 색(줄무늬가 번지지 않게)
 export const join = (bits: Bit[]) => {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], sw: number[] = [], of: number[] = [], idx: number[] = [];
@@ -252,6 +252,32 @@ vec3 windAt(vec3 w, float t){
   float f = sin(w.x * 7.0 + w.z * 9.0 + t * 6.0) * 0.12;
   return vec3(g + f + 0.35, 0.0, (g - f) * 0.5) * 0.75 + vec3(0.94, 0.0, 0.34) * gustAt(w.xz, t) * 1.1;
 }`;
+// 오래된 널빤지(plank 세로, deck 가로)와 칠한 널(painted): 널마다 다른 나뭇결과 옹이, 햇볕에 바랜 얼룩, 아래에서 올라온 물때, 처마에서 흘러내린 자국, 벗겨진 칠
+const boards = /* glsl */ `
+#ifdef STANDARD
+  float high = 0.0;
+  if (vStuff > 5.5) {
+    vec3 q = vGrain / 90.0, w = fwidth(q); float px = max(w.x, max(w.y, w.z)), up = q.y;
+    if (abs(vStuff - 7.0) < 0.5) q = q.yxz;
+    vec3 g = q + dot(vColor.rgb, vec3(5.17, 11.33, 7.19)) * vec3(1.0, 3.7, 1.9);
+    float wide = mottle(g * vec3(52.0, 2.4, 52.0)) - 0.5, thin = (mottle(g * vec3(190.0, 7.0, 190.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.009, px));
+    float knot = smoothstep(0.84, 0.93, mottle(g * vec3(11.0, 5.0, 11.0) + 9.0)), line = wide * 0.62 + thin * 0.5;
+    float sun = smoothstep(0.35, 0.8, mottle(g * vec3(4.0, 1.5, 4.0))), damp = (1.0 - smoothstep(0.0, 0.42, up - 0.62 * mottle(vec3(q.x * 15.0, 3.0, q.z * 15.0)) + 0.06)) * float(abs(vStuff - 7.0) > 0.5);
+    float drip = smoothstep(0.6, 0.78, mottle(vec3(q.x * 24.0, q.y * 1.1, q.z * 24.0) + 4.0));
+    high = line * 0.0042 - knot * 0.002;
+    float bare = 1.0;
+    if (vStuff > 7.5) { // 칠: 모서리와 아래쪽부터 벗겨져 속의 나무가 보인다
+      float chip = mottle(q * vec3(21.0, 8.0, 21.0) + 2.0) * 0.55 + mottle(q * vec3(75.0, 24.0, 75.0)) * 0.35 + line * 0.35 + damp * 0.16;
+      bare = smoothstep(0.625, 0.65, chip);
+      diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + thin * 0.25), vec3(0.3, 0.19, 0.11), bare);
+      roughnessFactor = mix(roughnessFactor, 0.9, bare); high -= bare * 0.0016;
+    }
+    vec3 old = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2))) * vec3(1.18, 1.06, 0.92);
+    diffuseColor.rgb = mix(diffuseColor.rgb, old, sun * 0.42 * (vStuff > 7.5 ? 0.25 : 1.0)) * (1.0 + line * mix(0.35, 1.05, bare)) * (1.0 - knot * 0.5 * bare);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.4, 0.47, 0.33), damp * 0.85) * (1.0 - drip * 0.3);
+    roughnessFactor = clamp(roughnessFactor - line * 0.25, 0.05, 1.0);
+  }
+#endif`;
 // 물체용 재질 하나: 색은 정점에서, 잎은 빛이 살짝 비쳐 보인다
 export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0) => {
   const m = std({ vertexColors: true, roughness: 0.82, ...opts });
@@ -277,7 +303,12 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
       .replace('#include <common>', '#include <common>\nvarying float vStuff;')
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         ${Object.values(stuff).slice(1).map(([n, rough, metal]) => `if (abs(vStuff - ${n}.0) < 0.5) roughnessFactor += ${rough!.toFixed(2)} - roughness, metalnessFactor = ${metal!.toFixed(2)};`).join('\n        ')}
-        roughnessFactor = clamp(roughnessFactor, 0.05, 1.0);`);
+        roughnessFactor = clamp(roughnessFactor, 0.05, 1.0);
+        ${boards}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef STANDARD
+        if (vStuff > 5.5) normal = relief(normal, high, faceDirection);
+        #endif`);
     if (withGlow) s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; uniform vec2 uClear; uniform vec3 uBody; uniform float uLeaf; varying float vSway; varying float vRoot, vGust;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.38, 1.06, smoothstep(0.0, 0.6, vRoot)) * (1.0 + vGust * 0.5);') // 작물 아래쪽은 서로 가려 어둡다
@@ -320,7 +351,7 @@ const room = (() => {
 })();
 // 불빛: 창문, 매단 등불, 작은 등잔, 밝은 길잡이 등. 저마다 색과 밝기(power), 둘레를 비추는 세기(cast)가 다르다
 const lit = (emissive: string, power: number, cast: number, more = {}) => Object.assign(std({ color: '#ffd28a', emissive, emissiveIntensity: look.lampGlow * power, ...more }), { userData: { power, cast } });
-export const bulbs = { window: lit('#ffb45c', 0.8, 0.5, { emissiveMap: room, color: '#3a2415' }), hung: lit('#ff9a38', 1, 0.9), small: lit('#ff7f26', 0.62, 0.45), post: lit('#ffc06a', 1.2, 1.1) };
+export const bulbs = { window: lit('#ffb45c', 1, 1.15, { emissiveMap: room, color: '#3a2415' }), hung: lit('#ff9a38', 1, 0.9), small: lit('#ff7f26', 0.62, 0.45), post: lit('#ffc06a', 1.2, 1.1) };
 export const isLamp = (m: unknown) => Object.values(bulbs).some((b) => b === m);
 
 // 화면에서 빼면서 모양을 그래픽 메모리에서도 내린다(다시 쓰면 저절로 다시 올라간다)

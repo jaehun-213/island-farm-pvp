@@ -98,6 +98,11 @@ C.roughnessmap_pars_fragment += `${grain}
     n = mix(fract(sin(n) * 43758.5453), fract(sin(n + 1.0) * 43758.5453), f.x);
     n.xy = mix(n.xz, n.yw, f.y); return mix(n.x, n.y, f.z);
   }
+  // 결의 높낮이(m)만큼 면을 기울인다(화면에서 이웃한 화소와의 차이로 계산)
+  vec3 relief(vec3 n, float high, float side) {
+    vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), a = cross(dy, n), b = cross(n, dx); float k = dot(dx, a) * side;
+    return normalize(abs(k) * n - sign(k) * (dFdx(high) * a + dFdy(high) * b) + 1e-12);
+  }
 #endif
 `;
 C.begin_vertex += '\n#ifdef STANDARD\n  vGrain = position * 90.0;\n#endif\n';
