@@ -81,3 +81,39 @@ test('갑자기 방향을 꺾거나 뒤집어도 몸이 땅으로 꺼지지 않�
     }
   }
 });
+
+// 조이스틱은 살짝 밀 수도, 끝까지 밀 수도 있다. 빠르기·방향·초당 장면 수를 아무렇게나 바꿔 가며 2분씩 걷는다.
+// 두 발이 함께 몸 뒤에 남아 끌려오면 다리가 사라지고 몸이 땅에 묻혀 보인다(사용자 영상, 2027-01-02: 빠르기 세 가지만 검사해 천천히 걸을 때 나는 것을 놓쳤다)
+const wander = (top: number, tall: number, fps: number, face: boolean, seed: number) => {
+  const root = new THREE.Group(), body = new THREE.Group(), v = new THREE.Vector3();
+  root.add(body); body.scale.x = -1;
+  const legs = createLegs(body, tall, () => {}, () => []), L = 0.5 * tall, at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let [dir, push, spin, next, vx, vz, left] = [0, 1, 0, 0, 0, 0, 0], out = { far: 0, left: 0, low: 9, high: 9 };
+  for (let t = 0; t < 120;) {
+    const dt = (1 / fps) * (0.7 + rnd() * 0.6); t += dt;
+    if (t > next) next = t + 0.1 + rnd() * 1.6, dir += (rnd() - 0.5) * 2 * Math.PI, push = rnd() < 0.12 ? 0 : 0.2 + rnd() * 0.8, spin = rnd() < 0.3 ? (rnd() - 0.5) * 8 : 0;
+    dir += spin * dt;
+    const [x, z] = [Math.sin(dir) * top * push, Math.cos(dir) * top * push], k = Math.min(1, (40 * dt) / (Math.hypot(x - vx, z - vz) || 1));
+    vx += (x - vx) * k; vz += (z - vz) * k;
+    if (push && face) root.rotation.y += Math.atan2(Math.sin(dir - root.rotation.y), Math.cos(dir - root.rotation.y)) * Math.min(1, scene.player.turnSpeed * dt);
+    root.position.x += vx * dt; root.position.z += vz * dt;
+    const high = body.position.y = legs.step(root, dt, push > 0, 0, false, 0, 0), speed = Math.hypot(vx, vz);
+    root.updateMatrixWorld(true);
+    const legsAt = body.children.map((hip) => at(hip.children[0].children[0]).sub(at(hip)));
+    left = speed > 0.3 && legsAt.every((p) => (p.x * vx + p.z * vz) / speed < -0.2 * L) ? left + dt : 0; // 두 발이 모두 가는 쪽의 뒤에 있는 시간
+    out = { far: Math.max(out.far, ...legsAt.map((p) => Math.hypot(p.x, p.z) / L)), left: Math.max(out.left, left), high: Math.min(out.high, high / tall),
+      low: Math.min(out.low, ...body.children.flatMap((hip) => [0.11, -0.08].map((toe) => hip.children[0].children[0].localToWorld(v.set(0, -0.085 * tall, toe)).y))) };
+  }
+  return out;
+};
+
+test('조이스틱을 얼마나 밀든, 어디로 꺾든, 화면이 느리든 두 발은 늘 몸 밑에 있다', () => {
+  for (const [top, tall, face] of [[slow, 1, true], [run, 1, true], [3.9, 1.44, false], [3 * weapons.knife.run, 1.44, false]] as const) for (const fps of [20, 30, 60, 120]) for (const seed of [1, 2, 3]) {
+    const r = wander(top, tall, fps, face, seed * 7919), what = `가장 빠를 때 ${top}, 1초 ${fps}장면, ${seed}번째`;
+    expect(r.left, what).toBeLessThan(0.3); // 전에는 몇 초씩 끌려왔다
+    expect(r.far, what).toBeLessThan(0.8);
+    expect(r.low, what).toBeGreaterThan(-0.01);
+    expect(r.high, what).toBeGreaterThan(-0.125);
+  }
+});
