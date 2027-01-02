@@ -16,7 +16,7 @@ await p.evaluate(async () => { window.__to = 0; await new Promise((r) => setTime
 for (const mood of moods.split(',')) {
   await p.evaluate(async (m) => { window.zone.mood(m); await window.__run(300); }, mood);
   for (const view of views.split(',')) {
-    await p.evaluate(async (v) => { window.__set(44000); window.zone.at(v); }, view);
+    await p.evaluate(async ({ v, at }) => { window.__set(at); window.zone.at(v); }, { v: view, at: +(process.env.AT ?? 41200) });
     await p.setViewportSize({ width: w, height: h });
     await p.evaluate(() => window.__run(150));
     await p.screenshot({ path: `${out}/${mood}-${view}.png`, timeout: 170000 });

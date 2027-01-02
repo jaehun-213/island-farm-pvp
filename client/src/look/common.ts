@@ -77,6 +77,19 @@ vec2 ripple(vec2 p, float dist){
   return vec2(0.26, 0.96) * some * (cos(a) + 0.35 * cos(a * 2.0 + 0.6)) * (1.0 - smoothstep(7.0, 26.0, dist));
 }`;
 
+// 모래 위로 밀려왔다 물러나는 물(높이 m). x: 지금 올라온 높이, y: 이번 물결이 가장 높이 올라온 곳, z: 이번 물결의 진행(0~1). 바다의 파도(water.ts breaker)가 닿는 때에 맞춘다
+export const swashGLSL = /* glsl */ `
+vec3 swash(vec2 p, float t){
+  float x = fract(t * 0.105 + 0.847 + sin(p.x * 0.16) * 0.10 + sin(p.y * 0.19 + 1.0) * 0.10 + sin(p.x * 1.3 + p.y * 0.9) * 0.018);
+  float top = (0.5 + 0.38 * sin(p.x * 0.21 + p.y * 0.17 + t * 0.13) + 0.12 * sin(p.x * 1.9 - p.y * 1.4 + 2.0)) * 0.115 + 0.012 * sin(p.x * 4.3 + p.y * 3.7);
+  return vec3(top * (x < 0.15 ? smoothstep(0.0, 0.15, x) : 1.0 - smoothstep(0.15, 0.72, x)), top, x);
+}`;
+export const swash = (px: number, pz: number, t: number) => {
+  const u = t * 0.105 + 0.847 + Math.sin(px * 0.16) * 0.1 + Math.sin(pz * 0.19 + 1) * 0.1 + Math.sin(px * 1.3 + pz * 0.9) * 0.018, x = u - Math.floor(u), ease = THREE.MathUtils.smoothstep;
+  const top = (0.5 + 0.38 * Math.sin(px * 0.21 + pz * 0.17 + t * 0.13) + 0.12 * Math.sin(px * 1.9 - pz * 1.4 + 2)) * 0.115 + 0.012 * Math.sin(px * 4.3 + pz * 3.7);
+  return top * (x < 0.15 ? ease(x, 0, 0.15) : 1 - ease(x, 0.15, 0.72));
+};
+
 // 물에 무엇이 떨어진 자리에서 동그란 물결이 퍼지고 거품이 천천히 꺼진다(water.ts가 그린다)
 export const plopAt = ({ x, z }: { x: number; z: number }, power: number) => void shared.uPlop.value.set(x, z, shared.uTime.value, power);
 

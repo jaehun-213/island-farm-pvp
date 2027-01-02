@@ -1,34 +1,35 @@
 import * as THREE from 'three';
 import { LITE } from './lite';
 import look from '../../../data/look.json';
-import { cloudGLSL, now, shared, skyGLSL } from './common';
+import { cloudGLSL, now, shared, skyGLSL, swash, swashGLSL } from './common';
 
-// 큰 물결 5개: 방향 xy, 파장, 높이. 셰이더와 배(rise)가 같은 표를 쓴다
-const WAVES = [[0.30, 0.95, 31.0, 0.52], [-0.45, 0.89, 19.0, 0.27], [0.82, 0.57, 10.5, 0.12], [-0.90, 0.43, 6.3, 0.055], [0.10, -0.99, 3.9, 0.03]];
+// 큰 물결 6개: 방향 xy, 파장, 높이. 셰이더와 배(rise)가 같은 표를 쓴다. 방향과 길이를 고루 섞고, 물마루마다 옆으로 휘고 끊겨(BEND) 긴 줄이 되풀이되지 않는다
+const WAVES = [[0.42, 0.91, 34.0, 0.40], [-0.64, 0.77, 21.0, 0.26], [0.93, 0.36, 13.5, 0.15], [-0.97, 0.22, 8.3, 0.085], [0.18, -0.98, 5.3, 0.045], [0.71, 0.70, 3.4, 0.024]], BEND = [1.15, 0.37, 0.45];
 const waves = /* glsl */ `
 // x=높이, yz=기울기
 vec3 swell(vec2 p, float t, float amp){
   vec3 o = vec3(0.0);
-  vec4 w[5];
+  vec4 w[6];
   ${WAVES.map((w, i) => `w[${i}] = vec4(${w.map((x) => x.toFixed(3))});`).join(' ')}
-  for (int i = 0; i < 5; i++){
-    float k = 6.2831853 / w[i].z;
-    float ph = dot(w[i].xy, p) * k - t * sqrt(9.8 * k) * 0.75;
-    float s = max(0.5 + 0.5 * sin(ph), 0.0);
-    float s2 = pow(s, 1.8);
-    o.x += w[i].w * (s2 * 2.0 - 0.9);
-    o.yz += w[i].xy * w[i].w * k * 1.8 * pow(s, 0.8) * cos(ph);
+  for (int i = 0; i < 6; i++){
+    float k = 6.2831853 / w[i].z, f = float(i);
+    vec2 side = vec2(-w[i].y, w[i].x);
+    float across = dot(side, p) * k * ${BEND[1]} + f * 2.1 + t * 0.11, bend = sin(across);
+    float ph = dot(w[i].xy, p) * k - t * sqrt(9.8 * k) * 0.75 + bend * ${BEND[0]};
+    float s = 0.5 + 0.5 * sin(ph), high = w[i].w * (1.0 - ${BEND[2]} + ${BEND[2]} * sin(across * 1.73 + 1.3));
+    o.x += high * (s * s * 2.0 - 0.75);
+    o.yz += (w[i].xy + side * cos(across) * ${(BEND[0] * BEND[1]).toFixed(4)}) * high * k * 2.0 * s * cos(ph);
   }
   return o * amp;
 }
 // 해안으로 밀려오는 파도: 해안까지 거리 d를 따라 다가오며 앞면이 가팔라진다
-float breaker(float d, vec2 p, float t){
+vec3 breaker(float d, vec2 p, float t){ // x: 높이, y: 물마루에 얼마나 가까운가, z: 물마루가 지나간 뒤의 시간
   float set = 0.62 + 0.38 * sin(p.x * 0.21 + p.y * 0.17 + t * 0.13);
   float ph = d / 8.5 + t * 0.105 + sin(p.x * 0.16) * 0.10 + sin(p.y * 0.19 + 1.0) * 0.10;
   float x = fract(ph);
   float c = x < 0.30 ? smoothstep(0.0, 0.30, x) : 1.0 - smoothstep(0.30, 1.0, x);
   c = c * c;
-  return c * set * 0.62 * smoothstep(1.2, 5.0, d) * (1.0 - smoothstep(9.0, 24.0, d));
+  return vec3(c * set * 0.62 * smoothstep(1.2, 5.0, d) * (1.0 - smoothstep(9.0, 24.0, d)), c * set, x);
 }
 float shore(sampler2D m, vec2 p, float size){
   vec2 q = clamp(p, -0.5 * size, 0.5 * size); // 그림 밖은 가장자리 값에 더 나간 거리를 더한다. 뚝 끊기면 바다에 접힌 줄이 생긴다
@@ -38,13 +39,13 @@ float shore(sampler2D m, vec2 p, float size){
 const rise = (x: number, z: number, t: number, edge: (x: number, z: number) => number, size: number) => {
   const [a, b] = [x, z].map((v) => THREE.MathUtils.clamp(v, -size / 2, size / 2)), d = Math.max(edge(a, b) + Math.hypot(x - a, z - b), Math.hypot(x, z) - size / 2), step = THREE.MathUtils.smoothstep;
   let y = 0;
-  for (const [a, b, long, high] of WAVES) {
-    const k = (Math.PI * 2) / long;
-    y += high * ((0.5 + 0.5 * Math.sin((a * x + b * z) * k - t * Math.sqrt(9.8 * k) * 0.75)) ** 1.8 * 2 - 0.9);
-  }
+  WAVES.forEach(([a, b, long, high], i) => {
+    const k = (Math.PI * 2) / long, across = (a * z - b * x) * k * BEND[1] + i * 2.1 + t * 0.11;
+    y += high * (1 - BEND[2] + BEND[2] * Math.sin(across * 1.73 + 1.3)) * ((0.5 + 0.5 * Math.sin((a * x + b * z) * k - t * Math.sqrt(9.8 * k) * 0.75 + Math.sin(across) * BEND[0])) ** 2 * 2 - 0.75);
+  });
   const ph = d / 8.5 + t * 0.105 + Math.sin(x * 0.16) * 0.1 + Math.sin(z * 0.19 + 1) * 0.1, u = ph - Math.floor(ph);
   const crest = (u < 0.3 ? step(u, 0, 0.3) : 1 - step(u, 0.3, 1)) ** 2 * (0.62 + 0.38 * Math.sin(x * 0.21 + z * 0.17 + t * 0.13));
-  return y * (0.03 + 0.97 * step(d, 2, 26)) + crest * 0.62 * step(d, 1.2, 5) * (1 - step(d, 9, 24)) + Math.sin(t * 0.9) * 0.018;
+  return y * (0.03 + 0.97 * step(d, 2, 26)) + crest * 0.62 * step(d, 1.2, 5) * (1 - step(d, 9, 24)) + swash(x, z, t) * (1 - step(d, 1.5, 3.2));
 };
 
 export const createWater = (level: number, clouds: Record<string, THREE.IUniform>, pattern: THREE.Texture, detail: number) => {
@@ -68,38 +69,44 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
     blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, // 색은 보통처럼 섞고, "앞의 물건" 표시는 지운다
     vertexShader: /* glsl */ `
       uniform float uTime; uniform sampler2D uLand; uniform float uLandSize; uniform mat4 uMirrorMat; varying vec4 vM; varying vec3 vW; varying vec2 vP; varying float vH; varying float vAmp;
-      ${waves}
+      ${waves} ${swashGLSL}
       void main(){
         vec2 p = position.xz;
         float d = shore(uLand, p, uLandSize);
         vAmp = mix(0.03, 1.0, smoothstep(2.0, 26.0, d));
         vec3 s = swell(p, uTime, vAmp);
-        s.x += breaker(d, p, uTime);
+        s.x += breaker(d, p, uTime).x + swash(p, uTime).x * (1.0 - smoothstep(1.5, 3.2, d));
         vH = s.x; vP = p;
-        vec4 w = modelMatrix * vec4(p.x, s.x + sin(uTime * 0.9) * 0.018, p.y, 1.0);
+        vec4 w = modelMatrix * vec4(p.x, s.x, p.y, 1.0);
         vW = w.xyz; vM = uMirrorMat * w;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime, uLandSize, uLevel, uSpin; uniform vec4 uWake, uPlop; uniform sampler2D uLand, uPattern; uniform vec3 uSun, uSunColor, uTint, uShallow, uWaterMid, uDeep, uCap, uFoam; uniform vec2 uTight; uniform float uSpark, uRipples; uniform float uStorm; uniform sampler2D uMirror; uniform float uMirrorOn; varying vec4 vM;
       varying vec3 vW; varying vec2 vP; varying float vH; varying float vAmp;
-      ${waves} ${skyGLSL} ${cloudGLSL}
+      ${waves} ${swashGLSL} ${skyGLSL} ${cloudGLSL}
       vec2 ripple(vec2 p, float s, vec2 v){ return texture2D(uPattern, p * s + v * uTime).rg * 2.0 - 1.0; }
       void main(){
         vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam / dist;
         vec2 inside = clamp(vP, -0.5 * uLandSize, 0.5 * uLandSize);
         float depth = max(vW.y - texture2D(uLand, inside / uLandSize + 0.5).r + length(vP - inside), 0.0);
         vec3 sw = swell(vP, uTime, vAmp);
-        float d0 = shore(uLand, vP, uLandSize), b0 = 0.0;
+        float d0 = shore(uLand, vP, uLandSize), b0 = 0.0; vec3 br = vec3(0.0);
         if (d0 < 25.0) {
-          b0 = breaker(d0, vP, uTime);
+          br = breaker(d0, vP, uTime); b0 = br.x;
           #ifndef LITE
-          sw.y += (breaker(shore(uLand, vP + vec2(0.3, 0.0), uLandSize), vP + vec2(0.3, 0.0), uTime) - b0) / 0.3;
-          sw.z += (breaker(shore(uLand, vP + vec2(0.0, 0.3), uLandSize), vP + vec2(0.0, 0.3), uTime) - b0) / 0.3;
+          sw.y += (breaker(shore(uLand, vP + vec2(0.3, 0.0), uLandSize), vP + vec2(0.3, 0.0), uTime).x - b0) / 0.3;
+          sw.z += (breaker(shore(uLand, vP + vec2(0.0, 0.3), uLandSize), vP + vec2(0.0, 0.3), uTime).x - b0) / 0.3;
           #endif
         }
         // 잔물결 세 겹
         vec2 g = ripple(vP, 0.035, vec2(0.006, 0.010)) * 0.34 + ripple(vP.yx, 0.09, vec2(-0.017, 0.013)) * 0.30 + ripple(vP, 0.31, vec2(0.035, -0.05)) * 0.20;
+        // 바람이 훑는 자리: 잔물결이 이는 곳과 잔잔한 곳이 크고 작은 얼룩으로 섞인다. 먼바다가 한 가지 줄무늬로 되풀이되지 않는다
+        vec2 far2 = mat2(0.86, 0.51, -0.51, 0.86) * vP;
+        float gust = texture2D(uPattern, far2 * vec2(0.0031, 0.0052) + uTime * 0.0006).a * 0.6 + texture2D(uPattern, far2.yx * vec2(0.0113, 0.0079) - uTime * 0.0011).a * 0.4;
+        gust = smoothstep(0.36, 0.64, gust);
+        g *= mix(1.0, 0.45 + 1.0 * gust, vAmp);
+        sw.yz *= mix(1.0, mix(0.55, 1.1, gust), smoothstep(30.0, 160.0, dist));
         g *= uRipples * mix(0.42, 0.72, vAmp) * smoothstep(0.0, 0.5, depth + 0.12);
         // 물에 떨어진 자리에서 퍼지는 동그란 물결
         float age = uTime - uPlop.z, stir = 0.0;
@@ -139,26 +146,32 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         float rl = max(dot(R, uSun), 0.0);
         float tight = mix(uTight.x, uTight.y, farK);
         vec3 spec = uSunColor * (min(pow(rl, tight) * 6.0, 3.2) + pow(rl, 40.0) * 0.12) * uSpark * vec3(1.0, 0.92, 0.80);
-        // 거품: 해안에 밀려오는 띠 + 물마루
+        // 거품: 레이스처럼 얽힌 그물을 세 크기로 겹친다
         float soft = texture2D(uPattern, vP * 0.06 + uTime * 0.004).a;
         float net = texture2D(uPattern, vP * 0.16 + g * 0.05 + vec2(uTime * 0.012, 0.0)).b;
         float net2 = texture2D(uPattern, vP * 0.43 - g * 0.04 - vec2(0.0, uTime * 0.02)).b;
-        float lace = net * 0.6 + net2 * 0.4;
-        float edge = 1.0 - smoothstep(0.0, 0.05 + soft * 0.07, depth);
-        float ph = fract(uTime * 0.11 + soft * 0.9);
-        float at = mix(1.15, 0.03, ph);
-        float band = smoothstep(0.24, 0.0, abs(depth - at)) * smoothstep(0.0, 0.25, ph) * (1.0 - smoothstep(0.86, 1.0, ph));
-        float trail = smoothstep(at, at + 0.9, depth) * (1.0 - smoothstep(at + 0.4, at + 1.5, depth)) * smoothstep(0.0, 0.3, ph);
-        float foam = smoothstep(0.55, 1.0, edge * 0.8 + lace * 0.42 * step(0.001, edge)) * 0.9;
-        foam = max(foam, smoothstep(0.55, 0.95, band * 0.55 + lace * 0.62 * band));
-        foam = max(foam, trail * smoothstep(0.62, 0.92, lace) * 0.55);
+        float lace = net * 0.6 + net2 * 0.4, fizz = lace;
+        #ifndef LITE
+        fizz = lace * 0.55 + texture2D(uPattern, vP.yx * 1.21 + g * 0.05).b * 0.45 * (1.0 - smoothstep(8.0, 30.0, dist)) + 0.2 * smoothstep(8.0, 30.0, dist);
+        #endif
+        vec3 run = swash(vP, uTime);
+        float fresh = 1.0 - smoothstep(0.1, 0.62, run.z), near = 1.0 - smoothstep(1.7, 2.7, d0);
+        // 모래를 타고 오르는 물 끝: 오를 때는 도톰한 거품이 앞장서고, 물러나면 얇게 끊기다 사라진다
+        float lip = 1.0 - smoothstep(0.0, (0.012 + 0.05 * fresh) * (0.35 + 1.5 * soft), depth);
+        float foam = smoothstep(0.5, 0.85, lip * (0.45 + 0.4 * fresh) + fizz * 0.62 * step(0.001, lip)) * (0.35 + 0.65 * fresh);
+        // 물러나는 물 위에 남아 그물처럼 흩어지는 거품
+        foam = max(foam, near * smoothstep(0.66 - 0.3 * fresh, 0.95 - 0.22 * fresh, fizz + 0.1 * (soft - 0.5)) * (0.25 + 0.6 * fresh) * (1.0 - smoothstep(0.1, 0.45, depth)));
         float cap = smoothstep(0.50, 0.86, vH + (soft - 0.5) * 0.9) * vAmp;
         foam = max(foam, cap * smoothstep(0.42, 0.85, lace) * 0.8 * farK);
-        // 부서지는 물마루와 뒤로 끌리는 거품
-        float roll = smoothstep(0.22, 0.46, b0 + (soft - 0.5) * 0.22) * (1.0 - smoothstep(4.5, 11.0, d0));
-        foam = max(foam, roll * smoothstep(0.25, 0.62, lace + roll * 0.25));
-        float wash = smoothstep(0.03, 0.2, b0) * (1.0 - smoothstep(3.0, 9.0, d0));
-        foam = max(foam, wash * smoothstep(0.60, 0.9, lace) * 0.6);
+        // 부서지는 물마루와 뒤로 끌리는 거품. 얕은 곳에서는 작은 물결도 부서진다
+        float inshore = smoothstep(0.9, 1.7, d0) * (1.0 - smoothstep(4.5, 11.0, d0));
+        float roll = inshore * smoothstep(0.34, 0.72, br.y + (soft - 0.5) * 0.45 + (lace - 0.5) * 0.25);
+        foam = max(foam, roll * smoothstep(0.3, 0.68, fizz + roll * 0.32));
+        float wash = smoothstep(0.9, 1.7, d0) * (1.0 - smoothstep(3.5, 9.0, d0)) * smoothstep(0.24, 0.32, br.z) * (1.0 - smoothstep(0.35, 0.95, br.z));
+        // 물마루 사이에 늘 떠 있는 옅은 거품 줄기: 흐름을 따라 길게 늘어지고 군데군데만 있다
+        float idle = smoothstep(1.2, 3.0, d0) * (1.0 - smoothstep(10.0, 26.0, d0)) * smoothstep(0.46, 0.66, soft * 0.5 + texture2D(uPattern, vP.yx * 0.021 + 0.3).a * 0.5);
+        foam = max(foam, idle * smoothstep(0.6, 0.9, lace * 0.75 + fizz * 0.25) * 0.42);
+        foam = max(foam, wash * smoothstep(0.78 - 0.26 * wash, 0.98 - 0.16 * wash, lace * 0.7 + fizz * 0.3 + 0.1 * (soft - 0.5)) * 0.75);
         // 배가 지나간 자리: 뒤로 벌어지는 두 줄과 가운데 소용돌이
         float go = length(uWake.zw);
         if (go > 0.02) {
