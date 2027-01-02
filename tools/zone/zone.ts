@@ -1,3 +1,4 @@
+import day from '../../data/day.json';
 // 시험 페이지의 손잡이: 빛 바꾸기, 정해진 카메라 다섯, 멈추기, 한 장면 그리는 시간 재기. 바깥 페이지(index.html)가 window.zone으로 부른다
 type V = [number, number, number];
 export const views: Record<string, { at: V; to: V; hero?: V; face?: number }> = {
@@ -9,6 +10,7 @@ export const views: Record<string, { at: V; to: V; hero?: V; face?: number }> = 
   whole: { at: [1.6, 3.4, 11.6], to: [1.9, 0.7, -2.5] },
 };
 const moods = { sunset: 0.55, night: 0.83, white: 0.24 };
+const lit = day.looks.night.lamp;
 let held = false;
 export const zoneHold = () => held;
 let fixed = true;
@@ -31,6 +33,7 @@ export const zoneStart = (o: { view: { render(): void } }) => {
     mood(id: keyof typeof moods) { g.daytime.stop(moods[id]); while (g.daytime.load() < 1); g.daytime.place?.(null, false); },
     at(id: string | null) { now = id as keyof typeof views; fixed = !!id; if (id) stand(); },
     hold(v: boolean) { held = v; },
+    lamps(on: boolean) { day.looks.night.lamp = on ? lit : 0; }, // 등불을 끄고 비교한다
     stand,
     // 그래픽카드가 다 그릴 때까지 기다려 한 장면의 시간을 잰다
     async measure(n = 40) {

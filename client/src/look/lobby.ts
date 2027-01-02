@@ -3,6 +3,7 @@ import { LITE, seg, std } from './lite';
 import palette from '../../../data/palette.json';
 import { bevel, bulbs, C, join, main, paint, rng, shared, solid, type Bit } from './common';
 import { boatModel } from './props';
+import { lantern } from './timber';
 
 // 로비 섬 건물(상점·대장간·은행·스킨샵), 부두, 분수, PvP 섬 폐허. 앞면이 +z를 본다
 const mast = paint({ side: THREE.DoubleSide }, 0.01); // 카메라 바로 앞에 오면 비워 화면을 가리지 않는다
@@ -250,13 +251,6 @@ export const buildingModel = (id: Building, label: string) => {
   g.add(light);
   return { model: g, smoke };
 };
-
-// 등불: 쇠 갓과 밑받침, 살대 넷에 든 유리알
-const lantern = (x: number, y: number, z: number): Bit[] => [
-  { g: new THREE.LatheGeometry([[0, 0.205], [0.018, 0.2], [0.03, 0.165], [0.085, 0.12], [0.1, 0.1], [0.075, 0.1]].map(([a, b]) => new THREE.Vector2(a, b)).reverse(), seg(18)), c: '#3a2c24', of: 'iron', p: [x, y, z] },
-  { g: cyl(0.06, 0.075, 0.03, 18), c: '#3a2c24', of: 'iron', p: [x, y - 0.115, z] },
-  ...[0, 1, 2, 3].map((i): Bit => ({ g: new THREE.TorusGeometry(0.105, 0.006, 5, seg(14), 2.1).rotateZ(-1.05).scale(0.93, 1.06, 1).rotateY(i * 1.571 + 0.5), c: '#3a2c24', of: 'iron', p: [x, y, z] })),
-];
 
 // 부두: 바다 쪽(+z)으로 뻗은 널빤지 길, 끝에는 등불과 깃발, 옆에는 매어 둔 배
 export const dockModel = (len: number, wide: number, flag: string, label: string) => {

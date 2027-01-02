@@ -49,7 +49,7 @@ const createFinish = (renderer: THREE.WebGLRenderer, samples: number, post: bool
   const last = new THREE.ShaderMaterial({ uniforms, vertexShader: quadVert, depthTest: false, depthWrite: false, fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse, uBeams, uBloom; uniform float uPower, uSat, uCurve, uVignette; uniform vec3 uDark, uLight; uniform vec2 uDot; varying vec2 vUv; ${safe}
     // 밝은 하늘 앞의 모서리는 여러 점으로 나눠 그려도(MSAA) 계단이 남는다. 화면에 보일 밝기로 모서리를 찾아 그 방향으로만 섞는다(FXAA)
-    const float KEEP = 0.25; // 앞의 물건에 남길 번짐. 하늘과 물의 빛이 앞의 물건까지 덮으면 허옇게 녹는다
+    const float KEEP = 0.14; // 앞의 물건에 남길 번짐. 하늘과 물의 빛이 앞의 물건까지 덮으면 허옇게 녹는다
     vec3 tone(vec2 uv){ vec3 c = safe(texture2D(tDiffuse, uv).rgb); return c / (1.0 + max(c.r, max(c.g, c.b))); }
     vec3 shot(){
       const vec3 L = vec3(0.299, 0.587, 0.114); vec3 m = tone(vUv);

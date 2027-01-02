@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LITE, seg, std } from './lite';
 import { ball, cloth, cyl, rbox, strand, turned, type V3 } from './character';
 import { bevel, C, join, noise2, rng, solid, type Bit } from './common';
-import { board, footing } from './timber';
+import { board, flame, footing, lantern } from './timber';
 
 // 자동화 기계(명세 7단계): 타고 다니는 트랙터와 자동 수확기(풍차 달린 창고)
 const red = C('#c8402f'), cream = C('#f1dfb8'), iron = C('#4c5359'), tyre = C('#2b2725'), brass = C('#d9a441'), wood = C('#9a6a3f');
@@ -119,6 +119,8 @@ export const barnModel = () => {
     // 앞 창틀과 꺼내는 홈통
     ...[-0.115, 0.115].map((x) => board(r, [0.055, 0.94, 0.07], [x, 0.9, 0.665], cream, 'painted', 0.3)), ...[0.455, 1.345].map((y) => board(r, [0.31, 0.06, 0.085], [0, y, 0.668], cream, 'painted', 0.3)), { g: rbox(0.19, 0.86, 0.05, 0.02), c: '#2b211a', p: [0, 0.9, 0.652] },
     { g: rbox(0.3, 0.2, 0.36, 0.03), c: iron, of: 'iron', p: [0, 0.3, 0.72], r: [0.45, 0, 0] },
+    // 처마에 매단 등불: 밤에 밭과 널벽을 비춘다
+    { g: strand([[0.42, 1.43, 0.6], [0.45, 1.44, 0.8], [0.45, 1.36, 0.86]], 0.012, 1, 0.8), c: '#3a2c24', of: 'iron' }, ...lantern(0.45, 1.16, 0.86),
     // 풍차 기둥
     { g: cyl(0.05, 0.07, 1.0, 12), c: wood.clone().multiplyScalar(0.8), of: 'plank', p: [0, 2.45, 0] }, { g: ball(14), c: brass, of: 'iron', s: 0.09, p: [0, 2.95, 0.02] },
     { g: strand([[0, 2.95, -0.05], [0, 2.95, -0.4], [0, 2.98, -0.55]], 0.03, 0.8, 0.8), c: wood }, ...[-0.1, 0, 0.1].map((y) => board(r, [0.018, 0.094, 0.32 - Math.abs(y) * 0.5], [0, 2.98 + y, -0.66], red, 'painted', 0.5)),
@@ -139,7 +141,7 @@ export const barnModel = () => {
   fan.position.set(0, 2.95, 0.13);
   const grain = new THREE.Mesh(rbox(0.15, 0.8, 0.04, 0.015).translate(0, 0.4, 0), new THREE.MeshStandardMaterial({ color: '#f2b632', roughness: 0.7, emissive: '#7a4a00', emissiveIntensity: 0.5 }));
   grain.position.set(0, 0.5, 0.685);
-  root.add(fan, grain);
+  root.add(fan, grain, flame(0.45, 1.16, 0.86));
   const update = (dt: number, fill: number) => {
     fan.rotation.z += dt * 1.6;
     grain.scale.y = Math.max(0.001, fill);

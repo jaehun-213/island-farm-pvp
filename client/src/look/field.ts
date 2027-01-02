@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { LITE, std } from './lite';
-import { C, fbm, join, noise2, paint, rng, shared, solid, type Bit } from './common';
+import { C, fbm, join, main, noise2, paint, rng, shared, solid, type Bit } from './common';
 import { between, weave } from './plants';
+import { board, flame, lantern } from './timber';
 
 // 밭의 흙: 이랑, 흙덩이, 그리고 밭 가장자리에서 풀밭으로 이어지는 둔덕
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = vec(0, 1, 0);
@@ -118,6 +119,9 @@ export const fieldEdge = (tiles: [number, number][], weeds: boolean) => {
   const group = new THREE.Group(), soil = new THREE.Mesh(join(bits), edgeMaterial);
   soil.receiveShadow = true;
   group.add(soil);
+  // 앞쪽 모서리의 등불: 밤에 밭의 작물과 길을 비춘다
+  const [lx, lz] = [0, 1].map((a) => Math.max(...tiles.map((t) => t[a])) + 0.82);
+  group.add(solid(join([board(r, [0.07, 1.05, 0.07], [lx, 0.5, lz], '#7b573a', 'plank', 2), board(r, [0.34, 0.05, 0.05], [lx - 0.11, 0.98, lz], '#7b573a', 'deck', 1), ...lantern(lx - 0.22, 0.75, lz)]), main), flame(lx - 0.22, 0.75, lz));
   if (!weeds) return group;
 
   // 경계의 잡풀: 휘어지는 긴 풀, 땅에 퍼진 넓은 잎, 작은 꽃이 핀 것

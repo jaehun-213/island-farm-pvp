@@ -146,6 +146,15 @@ export const createWater = (level: number, clouds: Record<string, THREE.IUniform
         float rl = max(dot(R, uSun), 0.0);
         float tight = mix(uTight.x, uTight.y, farK);
         vec3 spec = uSunColor * (min(pow(rl, tight) * 6.0, 3.2) + pow(rl, 40.0) * 0.12) * uSpark * vec3(1.0, 0.92, 0.80);
+        #ifndef LITE
+        // 먼 물에 비친 해와 달은 한 덩어리로 타지 않고 잔물결마다 잘게 부서진 길이 된다. 조각의 크기는 멀어도 화면에서 비슷하다
+        if (rl > 0.7 && dist > 8.0) {
+          vec2 sd = normalize(uSun.xz), up = vec2(dot(vP, vec2(-sd.y, sd.x)), dot(vP, sd)); float lv = log2(dist), at0 = exp2(floor(lv));
+          vec4 wide = vec4(0.20 * at0, 0.030 * at0 * at0, 0.40 * at0, 0.12 * at0 * at0); vec2 drift = vec2(0.011, 0.03) * uTime;
+          float bits = mix(textureLod(uPattern, up / wide.xy + drift, 0.0).a + textureLod(uPattern, up / wide.xy * 1.7 - drift, 0.0).a, textureLod(uPattern, up / wide.zw + drift, 0.0).a + textureLod(uPattern, up / wide.zw * 1.7 - drift, 0.0).a, fract(lv));
+          spec *= mix(1.0, 1.45 * smoothstep(0.96, 1.22, bits), smoothstep(8.0, 26.0, dist));
+        }
+        #endif
         // 거품: 레이스처럼 얽힌 그물을 세 크기로 겹친다
         float soft = texture2D(uPattern, vP * 0.06 + uTime * 0.004).a;
         float net = texture2D(uPattern, vP * 0.16 + g * 0.05 + vec2(uTime * 0.012, 0.0)).b;

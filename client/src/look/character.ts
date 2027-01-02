@@ -103,13 +103,16 @@ const sack = (w: number, h: number, d: number, seed = 0, edge = 0.34, lump = 0.0
 };
 
 // 역광에서도 윤곽이 살아나게 가장자리에 하늘빛을 얹는다
-const rimmed = (m: THREE.MeshStandardMaterial, power: string) => {
+const rimmed = (m: THREE.MeshStandardMaterial, power: string, soft = '0.0') => { // soft: 그늘진 앞면에도 조금 얹어 얼굴이 묻히지 않게 한다
   const before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim;').replace('#include <opaque_fragment>', `
       { float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
-        outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * uRim * rim * ${power}; }
+        #if NUM_DIR_LIGHTS > 0
+        rim *= 0.35 + 0.65 * smoothstep(-0.5, 0.5, dot(normal, directionalLights[0].direction)); // 해나 달이 있는 쪽 가장자리가 더 밝다
+        #endif
+        outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * uRim * rim * ${power} + diffuseColor.rgb * uRim * ${soft}; }
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `rim${power}${m.metalness}`;
@@ -119,7 +122,7 @@ export const cloth = rimmed(paint({ side: THREE.DoubleSide, roughness: 0.86 }), 
 export const metal = rimmed(paint({ roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide }), '0.8');
 // 캐릭터의 몸은 재질을 둘만 쓴다(양면·앞면). 천·쇠·살갗·머리카락·눈의 차이는 꼭짓점에 싣는다
 const bodyMat = (side: THREE.Side) => {
-  const m = rimmed(paint({ side }), 'vLook.z'), before = m.onBeforeCompile;
+  const m = rimmed(paint({ side }), 'vLook.z', '0.03'), before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 look; varying vec3 vLook;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLook = look;');

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { LITE } from './lite';
-import { bevel, C, noise2, type Bit } from './common';
+import { LITE, seg } from './lite';
+import { bevel, bulbs, C, noise2, type Bit } from './common';
 import { between, weave } from './plants';
 
 // 오래 쓴 나무 집의 부품: 저마다 다른 널빤지, 못, 땅과 만나는 곳의 돌과 풀
@@ -36,4 +36,18 @@ export const footing = (r: Rand, spots: [number, number, number][], weeds: numbe
     }
   }
   return LITE ? bits : [...bits, w.bit()];
+};
+
+// 등불: 쇠 갓과 밑받침, 살대 넷에 든 유리알
+export const lantern = (x: number, y: number, z: number): Bit[] => [
+  { g: new THREE.LatheGeometry([[0, 0.205], [0.018, 0.2], [0.03, 0.165], [0.085, 0.12], [0.1, 0.1], [0.075, 0.1]].map(([a, b]) => new THREE.Vector2(a, b)).reverse(), seg(18)), c: '#3a2c24', of: 'iron', p: [x, y, z] },
+  { g: new THREE.CylinderGeometry(0.06, 0.075, 0.03, seg(18)), c: '#3a2c24', of: 'iron', p: [x, y - 0.115, z] },
+  ...[0, 1, 2, 3].map((i): Bit => ({ g: new THREE.TorusGeometry(0.105, 0.006, 5, seg(14), 2.1).rotateZ(-1.05).scale(0.93, 1.06, 1).rotateY(i * 1.571 + 0.5), c: '#3a2c24', of: 'iron', p: [x, y, z] })),
+];
+// 등불 속의 불빛
+export const flame = (x: number, y: number, z: number) => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, seg(20), seg(14)), bulbs.hung);
+  m.scale.set(0.085, 0.1, 0.085);
+  m.position.set(x, y, z);
+  return m;
 };

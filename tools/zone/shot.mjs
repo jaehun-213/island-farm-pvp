@@ -14,6 +14,7 @@ await p.waitForFunction(() => window.zone?.ready(), null, { timeout: 150000, pol
 await p.addStyleTag({ content: 'body>*:not(canvas){display:none!important}' });
 await p.evaluate(async () => { window.__to = 0; await new Promise((r) => setTimeout(r, 60)); window.__set(40000); window.zone.at('whole'); await window.__run(900); }); // 눈을 깜빡이기(2초) 전에 찍는다
 for (const mood of moods.split(',')) {
+  if (process.env.NOLAMP) await p.evaluate(() => window.zone.lamps(false));
   await p.evaluate(async (m) => { window.zone.mood(m); await window.__run(300); }, mood);
   for (const view of views.split(',')) {
     await p.evaluate(async ({ v, at }) => { window.__set(at); window.zone.at(v); }, { v: view, at: +(process.env.AT ?? 41200) });
