@@ -67,16 +67,17 @@ const cropBits = (crop: string, stage: number): Bit[] => {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.28 + r() * 0.4, d = 0.2 + r() * 0.17, h = 0.1 + r() * 0.12;
       const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
-      const g = new THREE.CircleGeometry(1, 14);
+      const g = new THREE.RingGeometry(0.02, 1, LITE ? 15 : 25, LITE ? 1 : 3);
       const p = g.attributes.position;
-      for (let k = 1; k < p.count; k++) {
-        const t = Math.atan2(p.getY(k), p.getX(k));
-        const w = 0.85 + 0.15 * Math.cos(t * 5);
-        p.setXYZ(k, p.getX(k) * w, p.getY(k) * w, 0.22 * Math.cos(t * 5) + 0.18);
+      for (let k = 0; k < p.count; k++) {
+        const t = Math.atan2(p.getY(k), p.getX(k)), d = Math.hypot(p.getX(k), p.getY(k)), lobe = Math.cos(t * 5);
+        const w = 0.86 + 0.16 * lobe - 0.05 * lobe * lobe;
+        p.setXYZ(k, p.getX(k) * w, p.getY(k) * w, 0.42 * d - 0.34 * d * d * d + 0.1 * lobe * d * d);
       }
       g.rotateX(-Math.PI / 2);
       g.computeVertexNormals();
-      bits.push({ g, c: green(0.1 + r() * 0.35).lerp(C('#6a8a2a'), warm), s: 0.11 + r() * 0.05, p: [x, h, z], r: [(r() - 0.5) * 0.6, r() * 6, (r() - 0.5) * 0.6], sway: 0.012 });
+      const skin = green(0.1 + r() * 0.35).lerp(C('#6a8a2a'), warm), vein = skin.clone().lerp(C('#d6e88a'), 0.5), turn = r() * 6; // 잎맥은 갈래 한가운데로 뻗는다
+      bits.push({ g, c: (px, _y, pz) => skin.clone().lerp(vein, Math.max(0, Math.cos((Math.atan2(pz - z, px - x) + turn) * 5)) ** 8 * 0.8), s: 0.11 + r() * 0.05, p: [x, h, z], r: [(r() - 0.5) * 0.6, turn, (r() - 0.5) * 0.6], sway: 0.012 });
       bits.push({ g: cyl(0.008, 0.012, h, 5), c: stemColor ?? green(0.4), p: [x, h / 2, z] });
     }
   };

@@ -12,22 +12,36 @@ const K = cfg.critters;
 type Kind = 'crab' | 'fox' | 'newt' | 'penguin' | 'turtle';
 const ball = (n = 12) => new THREE.SphereGeometry(1, seg(n), Math.round(seg(n) * 0.7));
 const cone = (r: number, h: number) => new THREE.ConeGeometry(r, h, seg(8));
+// 뿌리가 둥글고 끝이 뾰족한, 옆으로 휜 뿔(집게 손가락과 다리)
+const horn = (r: number, h: number, bend: number) => {
+  const g = new THREE.LatheGeometry([[0, 0], [0.75, 0.04], [1, 0.16], [0.9, 0.42], [0.58, 0.72], [0.22, 0.93], [0, 1]].map(([a, b]) => new THREE.Vector2(a * r, b * h)), seg(12)), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + bend * (p.getY(i) / h) ** 2);
+  g.computeVertexNormals();
+  return g;
+};
+const shellOf = () => { // 등딱지: 앞이 넓고 가장자리에 잔톱니
+  const g = new THREE.SphereGeometry(1, seg(44), seg(20)), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), rim = 1 - Math.abs(p.getY(i)); p.setXYZ(i, p.getX(i) * (1 + 0.16 * p.getZ(i) + 0.035 * rim * Math.cos(a * 18)), p.getY(i) * (p.getY(i) > 0 ? 1 : 0.7), p.getZ(i) * (1 + 0.035 * rim * Math.cos(a * 18))); }
+  g.computeVertexNormals();
+  return g;
+};
 const both = (make: (s: number) => Bit): Bit[] => [make(-1), make(1)];
 const eyes = (x: number, y: number, z: number, r: number) => both((s) => ({ g: ball(8), c: palette.eye, p: [x * s, y, z], s: r }));
 
 const bits: Record<Kind, () => Bit[]> = {
   crab: () => [
-    { g: ball(28), c: (_x, y) => C('#f3a071').lerp(C('#e2532f'), THREE.MathUtils.smoothstep(y, 0.06, 0.1)), p: [0, 0.1, 0], s: [0.15, 0.07, 0.11] },
+    { g: shellOf(), of: 'gloss', c: (x, y, z) => C('#f3a071').lerp(C('#dd4a28'), THREE.MathUtils.smoothstep(y, 0.07, 0.11)).lerp(C('#8f2414'), 0.55 * THREE.MathUtils.smoothstep(y, 0.12, 0.17) * (0.5 + 0.5 * Math.sin(x * 62) * Math.sin(z * 70 + 1))), p: [0, 0.1, 0], s: [0.14, 0.072, 0.1] },
+    ...[-1, 0, 1].flatMap((k) => both((s) => ({ g: ball(7), c: '#f08a5c', p: [(0.035 + 0.032 * (k + 1)) * s, 0.168 - 0.012 * (k + 1) ** 2, 0.02 - k * 0.02], s: 0.008 }))), // 돌기
     ...both((s) => ({ g: new THREE.CylinderGeometry(0.008, 0.01, 0.07, 8), c: '#e2532f', p: [0.045 * s, 0.18, 0.07] })),
     ...eyes(0.045, 0.22, 0.075, 0.02),
-    // 집게: 몸 앞으로 뻗은 팔 끝에 치켜든 둥근 손과, 위로 벌어진 두 손가락
-    ...both((s) => ({ g: ball(12), c: '#c93f22', p: [0.155 * s, 0.11, 0.09], r: [0.5, -0.8 * s, 0], s: [0.022, 0.022, 0.065] })),
-    ...both((s) => ({ g: ball(20), c: '#d8482a', p: [0.195 * s, 0.16, 0.125], r: [0, 0, -0.3 * s], s: [0.044, 0.05, 0.032] })),
-    ...both((s) => ({ g: cone(0.024, 0.1), c: '#e8683f', p: [0.235 * s, 0.225, 0.125], r: [0, 0, 0.12 * s], s: [1, 1, 0.8] })),
-    ...both((s) => ({ g: cone(0.018, 0.075), c: '#e8683f', p: [0.185 * s, 0.22, 0.125], r: [0, 0, 0.12 * s], s: [1, 1, 0.8] })),
+    // 집게: 몸 앞으로 뻗은 팔 끝에 치켜든 도톰한 손과, 서로 마주 휜 두 손가락. 끝은 짙다
+    ...both((s) => ({ g: horn(0.026, 0.12, 0.02 * s), c: '#c93f22', p: [0.1 * s, 0.1, 0.055], r: [1.0, 0, -0.95 * s] })),
+    ...both((s) => ({ g: ball(20), of: 'gloss', c: (_x, y) => C('#f0a27c').lerp(C('#d8482a'), THREE.MathUtils.smoothstep(y, 0.12, 0.16)), p: [0.195 * s, 0.158, 0.125], r: [0, 0, -0.3 * s], s: [0.04, 0.052, 0.03] })),
+    ...both((s) => ({ g: horn(0.03, 0.115, -0.034 * s), of: 'gloss', c: (_x, y) => C('#e2532f').lerp(C('#4a1a14'), THREE.MathUtils.smoothstep(y, 0.25, 0.29)), p: [0.212 * s, 0.178, 0.125], r: [0, 0, -0.28 * s], s: [1, 1, 0.8] })),
+    ...both((s) => ({ g: horn(0.02, 0.085, 0.026 * s), of: 'gloss', c: (_x, y) => C('#e2532f').lerp(C('#4a1a14'), THREE.MathUtils.smoothstep(y, 0.235, 0.265)), p: [0.172 * s, 0.185, 0.128], r: [0, 0, 0.16 * s], s: [1, 1, 0.8] })),
     // 다리: 위로 꺾여 나갔다가 땅을 짚는다
-    ...[-1, 0, 1].flatMap((k) => both((s) => ({ g: new THREE.CylinderGeometry(0.01, 0.013, 0.1, 8), c: '#c93f22', p: [0.165 * s, 0.1, k * 0.055 - 0.02], r: [0, 0, 1.15 * -s] }))),
-    ...[-1, 0, 1].flatMap((k) => both((s) => ({ g: cone(0.011, 0.14), c: '#b93a20', p: [0.235 * s, 0.06, k * 0.065 - 0.02], r: [0, 0, 2.75 * -s] }))),
+    ...[-1, 0, 1].flatMap((k) => both((s) => ({ g: horn(0.016, 0.115, 0), c: '#c93f22', p: [0.115 * s, 0.09, k * 0.05 - 0.02], r: [0, 0, 1.15 * -s] }))),
+    ...[-1, 0, 1].flatMap((k) => both((s) => ({ g: horn(0.014, 0.15, 0.012 * s), c: (_x, y) => C('#4a1a14').lerp(C('#c2401f'), THREE.MathUtils.smoothstep(y, 0.0, 0.05)), p: [0.212 * s, 0.136, k * 0.065 - 0.02], r: [0, 0, 2.75 * -s] }))),
   ],
   fox: () => [
     { g: ball(16), c: '#e8c48c', p: [0, 0.19, -0.02], s: [0.085, 0.085, 0.16] },

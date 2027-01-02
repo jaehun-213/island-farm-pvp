@@ -147,7 +147,11 @@ const beamMat = new THREE.ShaderMaterial({
 export const towerModel = (top: number) => {
   const root = new THREE.Group();
   root.add(solid(join([
-    { g: turned([[1.32, -0.7], [1.3, 0.08], [1.2, 0.15], [0, 0.16]], 0, Math.PI * 2, 32), c: (x, y, z) => C('#9b9488').multiplyScalar(0.78 + 0.2 * Math.abs(Math.sin(Math.floor(Math.atan2(x, z) * 3.2) * 5.1)) + 0.1 * y) },
+    { g: turned([[1.32, -0.7], [1.3, 0.08], [1.2, 0.15], [0, 0.16]], 0, Math.PI * 2, 32), c: '#7d766b', of: 'stone' },
+    ...Array.from({ length: 21 }, (_, i): Bit => { // 바닥돌: 둘레에 열넷, 안쪽에 일곱
+      const out = i < 14, a = out ? (i / 14) * 6.283 : ((i - 14) / 7) * 6.283 + 0.2, d = out ? 0.98 : 0.47;
+      return { g: rbox(out ? 0.4 : 0.38, 0.07, out ? 0.42 : 0.5, 0.025), of: 'stone', c: C('#b0a696').multiplyScalar(0.8 + 0.28 * Math.abs(Math.sin(i * 5.1))), p: [Math.sin(a) * d, 0.145 + 0.008 * Math.sin(i * 3.3), Math.cos(a) * d], r: [0, a, 0] };
+    }),
     ...[0, 1].map((i): Bit => ({ g: rbox(0.9 - i * 0.14, 0.12, 0.34, 0.03), c: '#aaa294', of: 'stone', p: [0, 0.02 + i * 0.08, 1.42 - i * 0.16] })),
   ]), cloth));
   // 쌓는 동안: 벽돌 더미, 사다리, 물통, 모래
@@ -156,11 +160,14 @@ export const towerModel = (top: number) => {
       const row = i < 10 ? 0 : i < 17 ? 1 : 2, n = i - [0, 10, 17][row];
       return { g: rbox(0.22, 0.1, 0.12, 0.012), c: C(i % 3 ? '#b8503a' : '#e6d5ae').multiplyScalar(0.85 + (i % 4) * 0.06), p: [1.5 + (n % 5) * 0.03 + row * 0.03 + Math.floor(n / 5) * 0.25, 0.1 + row * 0.105, 0.35 + (n % 5) * 0.135], r: [0, (i % 5) * 0.05 - 0.1, 0] };
     }),
-    ...[-0.17, 0.17].map((s): Bit => ({ g: cyl(0.024, 0.028, 1.9, 8), c: wood, p: [-0.95 + s, 0.88, 1.02], r: [-0.3, 0, 0] })),
-    ...Array.from({ length: 6 }, (_, i): Bit => ({ g: cyl(0.018, 0.018, 0.34, 8), c: wood, p: [-0.95, 0.22 + i * 0.27, 1.22 - i * 0.083], r: [0, 0, Math.PI / 2] })),
     { g: turned([[0.0, 0.02], [0.15, 0.02], [0.18, 0.3], [0.155, 0.3], [0.14, 0.08]], 0, Math.PI * 2, 18), c: '#7a5230', p: [-1.45, 0, 0.75] }, { g: new THREE.TorusGeometry(0.175, 0.012, seg(6, 4), seg(20)), c: iron, of: 'iron', p: [-1.45, 0.22, 0.75], r: [Math.PI / 2, 0, 0] },
   ]), cloth);
   root.add(work);
+  const ladder = solid(join([
+    ...[-0.17, 0.17].map((s): Bit => ({ g: cyl(0.024, 0.028, 1.9, 8), c: wood, p: [s, 0.95, 0] })),
+    ...Array.from({ length: 6 }, (_, i): Bit => ({ g: cyl(0.018, 0.018, 0.34, 8), c: wood, p: [0, 0.26 + i * 0.27, 0], r: [0, 0, Math.PI / 2] })),
+  ]), cloth);
+  root.add(ladder);
   const floors = Array.from({ length: top }, (_, k) => floorBits(k)), starts = floors.reduce((s, f) => [...s, s[s.length - 1] + join(f).index!.count], [0]);
   const all = join(floors.flat()), next = new THREE.BufferGeometry();
   next.setIndex(all.index);
@@ -205,7 +212,9 @@ export const towerModel = (top: number) => {
       rising.scale.set(1, up, 1);
       rising.position.y = 0.15 + whole * TALL * (1 - up);
     }
-    work.visible = now < top;
+    work.visible = ladder.visible = now < top;
+    ladder.position.set(-0.95, whole ? 0 : 0.21, whole ? 1.3 : 0.1); // 벽이 서기 전에는 기댈 곳이 없으니 터 위에 눕혀 둔다
+    ladder.rotation.set(whole ? -0.3 : Math.PI / 2, 0, whole ? 0 : -1.35);
     head.visible = shown > 0;
     head.position.y = 0.15 + (whole + up) * TALL;
     head.scale.setScalar(Math.max(1, (wide(shown) + 0.12) / 0.84)); // 난간 마루가 늘 벽보다 넓게

@@ -132,30 +132,31 @@ export const beachBits = (kind: number) => solid(once(`beach${kind}`, () => {
   return Array.from({ length: 5 }, (_, i): Bit => ({ g: new THREE.TorusGeometry(0.028 - i * 0.005, 0.013 - i * 0.002, 7, 12), c: C('#fff2e2').lerp(C('#d98f6a'), i / 5), of: 'gloss', p: [i * 0.013, 0.02, 0], r: [0, Math.PI / 2, 0] }));
 }), main);
 
+// 배의 몸통. floor: 바닥 널을 깐 높이. 물에 잠기는 깊이보다 높아야 배 안에 물이 보이지 않는다
+const hull = (scale: number, flip: boolean, floor = 0, from = 0, to = 1) => {
+  const [U, V] = [seg(32), seg(40)];
+  const pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= U; i++) for (let j = 0; j <= V; j++) {
+    const t = (i / U) * 2 - 1, a = (j / V) * Math.PI;
+    const w = 0.42 * Math.pow(1 - Math.abs(t) ** 2.6, 0.7) * scale, rise = 0.16 * t * t;
+    pos.push(t * 1.15 * scale, Math.max(floor, 0.36 + rise - Math.pow(Math.sin(a), 0.7) * 0.36 * (1 - 0.35 * t * t) * scale), Math.cos(a) * w);
+  }
+  for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
+    const a = i * (V + 1) + j, b = a + V + 1;
+    idx.push(...(flip ? [a, a + 1, b, b, a + 1, b + 1] : [a, b, a + 1, b, b + 1, a + 1]));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // from~to: 뱃전(0)에서 배 밑(1)까지 가운데 이만큼만. 칠한 띠의 경계가 배의 선을 따라 곧게 나뉜다
+  const [lo, hi] = [from, to].map((k) => Math.round((k * V) / 2));
+  g.setIndex(idx.filter((_, n) => { const j = Math.floor(n / 6) % V, k = Math.min(j, V - 1 - j); return k >= lo && k < hi; }));
+  return g;
+};
 // 모래사장에 올려 둔 나무배
 export const boatModel = () => solid(once('boat', () => {
   const bits: Bit[] = [];
-  const hull = (scale: number, flip: boolean, floor = 0, from = 0, to = 1) => { // floor: 바닥 널을 깐 높이. 물에 잠기는 깊이보다 높아야 배 안에 물이 보이지 않는다
-    const [U, V] = [seg(32), seg(40)];
-    const pos: number[] = [], idx: number[] = [];
-    for (let i = 0; i <= U; i++) for (let j = 0; j <= V; j++) {
-      const t = (i / U) * 2 - 1, a = (j / V) * Math.PI;
-      const w = 0.42 * Math.pow(1 - Math.abs(t) ** 2.6, 0.7) * scale, rise = 0.16 * t * t;
-      pos.push(t * 1.15 * scale, Math.max(floor, 0.36 + rise - Math.pow(Math.sin(a), 0.7) * 0.36 * (1 - 0.35 * t * t) * scale), Math.cos(a) * w);
-    }
-    for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
-      const a = i * (V + 1) + j, b = a + V + 1;
-      idx.push(...(flip ? [a, a + 1, b, b, a + 1, b + 1] : [a, b, a + 1, b, b + 1, a + 1]));
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    // from~to: 뱃전(0)에서 배 밑(1)까지 가운데 이만큼만. 칠한 띠의 경계가 배의 선을 따라 곧게 나뉜다
-    const [lo, hi] = [from, to].map((k) => Math.round((k * V) / 2));
-    g.setIndex(idx.filter((_, n) => { const j = Math.floor(n / 6) % V, k = Math.min(j, V - 1 - j); return k >= lo && k < hi; }));
-    return g;
-  };
   for (const [c, from, to] of [['#fff0d2', 0, 0.15], ['#ff7f6e', 0.15, 0.25], ['#2f8f93', 0.25, 1]] as const) bits.push({ g: hull(1, true, 0, from, to), of: 'gloss', c });
   bits.push({ g: hull(0.94, false, 0.2), c: '#a8784a', p: [0, 0.02, 0] });
   for (const x of [-0.45, 0.1, 0.6]) bits.push({ g: box(0.17, 0.03, 0.7 - Math.abs(x) * 0.25), c: '#c4935c', p: [x, 0.31, 0] });
@@ -178,7 +179,10 @@ export const createSail = (scene: THREE.Scene) => {
   const ship = solid(join([
     { g: sail(3.4, 7), c: '#fff3dc', of: 'cloth', p: [0.15, 1.3, 0] }, { g: sail(-2.4, 5.6), c: '#ffd9c0', of: 'cloth', p: [-0.15, 1.3, 0] },
     { g: cyl(0.06, 0.08, 8), c: '#5f4029', p: [0, 4.4, 0] },
-    { g: new THREE.SphereGeometry(1, 20, 10), c: '#a34a3a', s: [3.6, 0.95, 0.9], p: [0.2, 0.45, 0] },
+    { g: cyl(0.05, 0.05, 3.5, 7), c: '#6d5340', p: [1.85, 1.28, 0], r: [0, 0, Math.PI / 2] },
+    // 먼 배라 공기에 색이 옅어진다: 크림색 몸통에 바랜 붉은 띠, 갑판과 선실
+    ...([['#f0e6d6', 0, 0.35], ['#bd8478', 0.35, 0.6], ['#e6dccd', 0.6, 1]] as const).map(([c, from, to]): Bit => ({ g: hull(3.1, true, 0, from, to), c, p: [0.2, -0.05, 0] })),
+    { g: hull(2.95, false, 0.72), c: '#c9a882', p: [0.2, -0.05, 0] }, { g: box(1.5, 0.5, 0.95), c: '#efe6d8', p: [0.7, 0.95, 0] }, { g: box(1.7, 0.08, 1.1), c: '#bd8478', p: [0.7, 1.22, 0] },
   ]), main);
   ship.castShadow = false;
   ship.layers.enable(1);
