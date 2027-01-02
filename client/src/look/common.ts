@@ -290,7 +290,7 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
         if (keep < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= keep) discard;
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 2.0);
-          vec3 through = diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * uLeaf * ${glow.toFixed(2)} * step(0.0001, vSway);
+          vec3 through = diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * uLeaf * ${glow.toFixed(2)} * step(0.0001, vSway) * (abs(vStuff - 2.0) < 0.5 ? 0.3 : 1.0);
           outgoingLight = (outgoingLight + through) / (1.0 + max(0.0, outgoingLight.r + through.r - 0.55) * 0.75); } // 빛을 등진 이삭과 잎이 하얗게 타지 않게 눌러 결이 남게 한다
         #include <opaque_fragment>`);
   };

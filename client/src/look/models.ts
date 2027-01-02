@@ -33,32 +33,6 @@ const leaf = (len: number, w: number, droop: number) => {
   return g;
 };
 
-// 흙칸: 고랑과 이랑
-export const soilGeometry = () => {
-  const g = new THREE.PlaneGeometry(1, 1, seg(28), seg(28)).rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  const c = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) {
-    const [x, z] = [p.getX(i), p.getZ(i)];
-    const e = Math.min(1, (0.5 - Math.max(Math.abs(x), Math.abs(z))) / 0.07);
-    const ridge = 0.5 + 0.5 * Math.cos(x * Math.PI * 2 * 3.06);
-    const n = fbm(x * 9 + 20, z * 9 + 20, 4), n2 = fbm(x * 28, z * 28 + 7, 2);
-    p.setY(i, -0.004 + e * (0.035 + ridge * 0.038 + (n - 0.45) * 0.04 + (n2 - 0.4) * 0.022));
-    const k = C('#4b2c18').lerp(C('#8a5a36'), ridge * 0.6 + (n - 0.4) * 0.8).multiplyScalar(0.75 + 0.35 * ridge);
-    c.set([k.r, k.g, k.b], i * 3);
-  }
-  g.computeVertexNormals();
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  return g;
-};
-export const soilMaterial = std({ vertexColors: true, roughness: 0.95 });
-// 밭 가장자리가 자로 그은 듯 곧지 않게 조금 구불거린다. 섬의 자리로 정하므로 이웃한 칸끼리 벌어지지 않는다
-soilMaterial.onBeforeCompile = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-    { vec2 w = position.xz + instanceMatrix[3].xz;
-      transformed.xz += 0.03 * sin(w.yx * 6.3 + 2.0 * sin(w.xy * 2.1 + w.yx * 1.3)) + 0.014 * sin(w.yx * 19.0 + 4.0 * w.xy); }`);
-};
-
 // 작물: 새싹, 자라는 중, 다 자람
 const cropGeos = new Map<string, THREE.BufferGeometry>();
 const rise = (k: number) => (_x: number, y: number) => Math.max(0, y) * k;
@@ -303,19 +277,24 @@ const cropBits = (crop: string, stage: number, kind = 0, far = false): Bit[] => 
   return bits;
 };
 // 밭의 작물: 모양이 같은 것은 한 번에 그린다. 바뀐 것이 있을 때만 draw를 부른다
-export type Crop = { crop: string; stage: number; x: number; z: number; wide: number; tall: number };
+export type Crop = { crop: string; stage: number; x: number; z: number; wide: number; tall: number; edge?: number }; // edge: 밭이 끝나는 쪽(남, 동, 북, 서를 한 자리씩)
 export const createCropField = () => {
   const group = new THREE.Group(), meshes = new Map<string, Crowd>(), m = new THREE.Matrix4();
   const draw = (crops: Crop[]) => {
-    const kinds = new Map<string, Crop[]>();
+    const kinds = new Map<string, { c: Crop; turn: number }[]>();
+    const add = (c: Crop, key: string, turn: number, both: boolean) => {
+      for (const k of both && !LITE ? [`${key}|near`, `${key}|far`] : [key]) kinds.has(k) ? kinds.get(k)!.push({ c, turn }) : kinds.set(k, [{ c, turn }]);
+    };
     for (const c of crops) {
-      const name = c.stage === 0 ? 'sprout' : c.crop + c.stage, n = KINDS[name], key = n ? `${name}|${pick(c.x, c.z) % n}` : name;
-      for (const k of n && !LITE ? [`${key}|near`, `${key}|far`] : [key]) kinds.has(k) ? kinds.get(k)!.push(c) : kinds.set(k, [c]);
+      const name = c.stage === 0 ? 'sprout' : c.crop + c.stage, n = KINDS[name], some = pick(c.x, c.z);
+      // 모양이 여러 벌인 것은 칸마다 네 방향 가운데 하나로 돌려 놓는다
+      add(c, n ? `${name}|${some % n}` : name, n ? pick(c.z, c.x) % 4 : 0, !!n);
+      if (name === 'wheat2') for (let k = 0; k < 4; k++) if ((c.edge ?? 0) & (1 << k)) add(c, `low|${(some + k) % 2}`, k, true);
     }
     for (const [key, o] of meshes) o.visible = kinds.has(key);
     for (const [key, list] of kinds) {
-      const [, kind, range] = key.split('|');
-      if (!cropGeos.has(key)) cropGeos.set(key, join(cropBits(list[0].crop, list[0].stage, Number(kind ?? 0), range === 'far')));
+      const [name, kind, range] = key.split('|');
+      if (!cropGeos.has(key)) cropGeos.set(key, join(name === 'low' ? wheatBits(Number(kind), range === 'far', true) : cropBits(list[0].c.crop, list[0].c.stage, Number(kind ?? 0), range === 'far')));
       let o = meshes.get(key);
       if (!o || o.instanceMatrix.count < list.length) { // 자리가 모자랄 때만 새로 만든다
         if (o) group.remove(o), o.dispose();
@@ -324,8 +303,7 @@ export const createCropField = () => {
         group.add(o);
       }
       o.total = list.length;
-      // 모양이 여러 벌인 것은 칸마다 네 방향 가운데 하나로 돌려 놓는다
-      list.forEach((c, i) => o.setMatrixAt(i, m.makeRotationY(kind ? (pick(c.z, c.x) % 4) * (Math.PI / 2) : 0).scale(size.set(c.wide, c.tall, c.wide)).setPosition(c.x, 0, c.z)));
+      list.forEach(({ c, turn }, i) => o.setMatrixAt(i, m.makeRotationY(turn * (Math.PI / 2)).scale(size.set(c.wide, c.tall, c.wide)).setPosition(c.x, 0, c.z)));
     }
   };
   return { group, draw, cull: (camera: THREE.Camera, sun: THREE.DirectionalLight) => meshes.forEach((o) => o.cull(camera, sun)) };

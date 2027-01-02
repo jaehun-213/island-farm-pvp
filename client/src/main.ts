@@ -38,7 +38,8 @@ import { itemIcon } from './look/icons';
 import { goalOf } from '../../shared/goal';
 import { deliver, nextOrders, ordersOf } from '../../shared/orders';
 import { arenaDecor, lobbyClear, lobbyDecor } from './look/places';
-import { type Crop, createCropField, createGulls, cropPrize, soilGeometry, soilMaterial, stallModel } from './look/models';
+import { type Crop, createCropField, createGulls, cropPrize, stallModel } from './look/models';
+import { fieldEdge, fray, soilGeometry, soilMaterial } from './look/field';
 import { boatModel, createSail } from './look/props';
 import { createMotes, createPuffs } from './look/fx';
 import { createSound } from './look/sound';
@@ -270,9 +271,11 @@ let blocks: Block[] = [], docks: Dock[] = [], boats: THREE.Object3D[] = [], smok
 let explorer: Dock = { to: 'home', x: 0, z: 0, ox: 1, oz: 0 };
 let doors: { id: string; x: number; z: number }[] = [];
 const lobby = lobbyLayout(cfg.player.radius), arena = arenaLayout(cfg.player.radius);
-let soil: Crowd | null = null, cover: THREE.InstancedMesh | null = null;
+let soil: Crowd | null = null, cover: THREE.InstancedMesh | null = null, edge: THREE.Group | null = null;
 const coverGeo = new THREE.BoxGeometry(0.98, 0.2, 0.98).translate(0, 0.1, 0);
 const soilGeo = soilGeometry();
+// 칸마다 반 바퀴씩 돌려 놓아 같은 흙이 줄지어 보이지 않게 한다(이랑 방향은 그대로)
+const soilAt = ([x, z]: [number, number], y = 0) => new THREE.Matrix4().makeRotationY(((x * 3 + z * 5) & 1) * Math.PI).setPosition(x, y, z);
 let landSize = 1, landTex: THREE.Texture;
 const setLand = (made: ReturnType<typeof land.rebuild>) => {
   shape = made.shape;
@@ -313,7 +316,7 @@ function* laying() {
   const decor = here === 'home' ? homeDecor : biomeDecor(here, green);
   // 섬 왼쪽 나룻배, 오른쪽 탐험선 앞
   const right: Dock = { to: here, x: walk, z: wide * 0.25 + 0.3, ox: 1, oz: 0 }, piers: Dock[] = [{ to: places.home.boatTo as PlaceId, x: -walk, z: wide * 0.01 - 0.3, ox: -1, oz: 0 }, right];
-  const made = yield* land.build(wide, (x, z) => farmSet.has(spot(x, z)) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34) || sparse(green, x, z), (k) => {
+  const made = yield* land.build(wide, (x, z) => farmSet.has(spot(...fray(x, z))) || (Math.abs(x - sx) < 0.5 && Math.abs(z - sz - 0.05) < 0.34) || sparse(green, x, z), (k) => {
     const boats = farmBoats(k, piers, [ko.places.lobby, ko.lands]), made = decor(k) || {};
     return { ...made, boats, blockers: [...(made.blockers ?? []), ...boats.map((b) => b.parent!.getObjectByName('sign')!)] }; // 표지판이 찌를 가리면 비쳐 보이게 한다
   });
@@ -327,9 +330,12 @@ function* laying() {
   doors = [];
   if (soil) scene.remove(soil), soil.dispose();
   soil = new Crowd(soilGeo, soilMaterial, coords.length);
-  coords.forEach(([x, z], i) => soil!.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, z)));
+  coords.forEach((c, i) => soil!.setMatrixAt(i, soilAt(c)));
   soil.receiveShadow = true;
   scene.add(soil);
+  if (edge) scene.remove(edge), discard(edge);
+  edge = green ? fieldEdge(coords, grassOf[here] > 0.5) : null;
+  if (edge) scene.add(edge);
   // 개간 중인 밭을 덮은 것(마른 흙·굳은 용암·얼음). 개간이 끝나 가며 얇아진다
   if (cover) scene.remove(cover), cover.dispose();
   cover = here === 'home' ? null : new THREE.InstancedMesh(coverGeo, coverOf[here] ??= coverMaterial(here), coords.length);
@@ -342,6 +348,7 @@ function* laying() {
     const [x, z] = coords[cropModels.length];
     cropModels.push({ crop: '', stage: 0, x, z, wide: 1, tall: 1, pop: 1 });
   }
+  for (const c of cropModels) c.edge = [[0, 1], [1, 0], [0, -1], [-1, 0]].reduce((sum, [a, b], k) => sum + (farmSet.has(spot(c.x + a, c.z + b)) ? 0 : 1 << k), 0);
   showCritters();
 }
 // 나눠 짓는 중인 섬. 한 장면에 build초까지만 짓고, 다 지으면 then을 부른다
@@ -400,6 +407,7 @@ const enter = (to: PlaceId, from: PlaceId) => {
     [blocks, docks, doors, limit] = [arena.blocks, [arena.dock], [], arena.size / 2 - cfg.player.radius];
   }
   for (const o of [stall, site, soil!, cropField.group]) o.visible = home;
+  if (edge) edge.visible = home;
   if (cover) cover.visible = home;
   // PvP 섬에는 봇이 들어온다. 다른 곳은 싸움이 없다
   document.body.classList.toggle('arena', isArena(to));
@@ -602,11 +610,11 @@ const showGrow = (dt: number) => {
   land.stretch(k);
   water.setLand(landTex, landSize * k);
   stall.position.lerpVectors(growing.stall, new THREE.Vector3(-(n - 1) / 2, 0, -(n - 1) / 2), swell);
-  const m = new THREE.Matrix4();
+  if (edge) edge.position.y = -0.25 * (1 - smooth(at, 0.8, 0.95)); // 둔덕은 새 칸이 다 솟은 뒤에 올라온다
   for (let i = old; i < coords.length; i++) {
     const up = THREE.MathUtils.clamp((at - g.tileFrom - (i - old) * g.tileStep) / g.tileRise, 0, 1);
     const y = up < 1 ? -g.depth * (1 - up) + Math.sin(up * Math.PI) * 0.35 : 0;
-    soil!.setMatrixAt(i, m.makeTranslation(coords[i][0], up > 0 ? y : -g.depth * 3, coords[i][1]));
+    soil!.setMatrixAt(i, soilAt(coords[i], up > 0 ? y : -g.depth * 3));
     if (up === 1 && growing.done <= i) {
       growing.done = i + 1;
       sound.tile();

@@ -10,8 +10,8 @@ export const between = (r: () => number, a: number, b: number) => a + (b - a) * 
 
 // 점을 모으는 베틀: 관(줄기), 날(잎), 알갱이(낟알)를 더하고 마지막에 조각 하나로 내놓는다
 export const weave = () => {
-  const pos: number[] = [], nor: number[] = [], col: THREE.Color[] = [], sway: number[] = [], idx: number[] = [], n = vec(), a = vec(), b = vec();
-  const dot = (p: V, normal: V, c: THREE.Color, s: number) => (pos.push(p.x, p.y, p.z), nor.push(normal.x, normal.y, normal.z), col.push(c), sway.push(s), col.length - 1);
+  const pos: number[] = [], nor: number[] = [], col: THREE.Color[] = [], sway: number[] = [], solid: boolean[] = [], idx: number[] = [], n = vec(), a = vec(), b = vec();
+  const dot = (p: V, normal: V, c: THREE.Color, s: number, thick = false) => (solid.push(thick), pos.push(p.x, p.y, p.z), nor.push(normal.x, normal.y, normal.z), col.push(c), sway.push(s), col.length - 1);
   return {
     // 길을 따라가는 가는 관. 굵기와 색은 길의 자리(0~1)로 정한다
     tube(path: V[], sides: number, wide: (t: number) => number, color: (t: number) => THREE.Color, move: (p: V) => number) {
@@ -36,9 +36,9 @@ export const weave = () => {
     // 양끝이 뾰족한 낟알
     grain(at: V, along: V, out: V, long: number, wide: number, c: THREE.Color, s: number) {
       const from = col.length, x = vec().crossVectors(along, out).normalize(), low = c.clone().multiplyScalar(0.72), tip = c.clone().lerp(C('#fff0c0'), 0.25);
-      dot(vec().copy(at).addScaledVector(along, -long), n.copy(along).negate().add(out).normalize(), low, s);
-      for (const [k, d] of [[1, out], [1, x], [-1, out], [-1, x]] as const) dot(vec().copy(at).addScaledVector(d, k * wide).addScaledVector(along, -long * 0.15), n.copy(d).multiplyScalar(k), c, s);
-      dot(vec().copy(at).addScaledVector(along, long), n.copy(along).add(out).normalize(), tip, s);
+      dot(vec().copy(at).addScaledVector(along, -long), n.copy(along).negate().add(out).normalize(), low, s, true);
+      for (const [k, d] of [[1, out], [1, x], [-1, out], [-1, x]] as const) dot(vec().copy(at).addScaledVector(d, k * wide).addScaledVector(along, -long * 0.15), n.copy(d).multiplyScalar(k), c, s, true);
+      dot(vec().copy(at).addScaledVector(along, long), n.copy(along).add(out).normalize(), tip, s, true);
       for (let k = 0; k < 4; k++) { const p = from + 1 + k, q = from + 1 + ((k + 1) % 4); idx.push(from, p, q, p, from + 5, q); }
     },
     spike(at: V, to: V, side: V, wide: number, c: THREE.Color, s: number) { // 까끄라기 한 올
@@ -50,8 +50,8 @@ export const weave = () => {
     bit(): Bit {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
-      let i = 0, j = 0;
-      return { g, c: () => col[i++], sway: () => sway[j++] };
+      let i = 0, j = 0, k = 0;
+      return { g, c: () => col[i++], sway: () => sway[j++], of: () => (solid[k++] ? 'stone' : 'wood') }; // 낟알은 속이 차 있어 잎처럼 빛이 비치지 않는다
     },
   };
 };
@@ -60,11 +60,12 @@ export const weave = () => {
 //            줄기 색     이삭 색     키    굽음  이삭 길이 굵기  까끄라기
 const WHEAT = [['#d9a63a', '#ffc53d', 0.62, 0.4, 0.17, 1.95, 0.07], ['#cf9433', '#f0a42c', 0.66, 1.35, 0.2, 2.2, 0], ['#a9b146', '#d6cc4e', 0.52, 0.2, 0.14, 1.7, 0.04], ['#e6c77c', '#ffe08f', 0.58, 0.8, 0.155, 1.8, 0.06]] as const;
 const MIX = [0, 1, 0, 2, 1, 3, 0, 1, 0, 3, 1, 2, 0, 1, 0, 0]; // 한 칸 열여섯 포기에 섞는 비율
-export const wheatBits = (kind: number, far: boolean): Bit[] => {
+// low: 밭 둘레에 낮게 흩어져 난 밀. 칸의 남쪽 바깥에 한 줄로 놓는다
+export const wheatBits = (kind: number, far: boolean, low = false): Bit[] => {
   const r = rng(91 + kind * 13), w = weave(), green = C(palette.grassDark), pale = C('#f3dca0'), move = (p: V) => 0.17 * Math.min(1, Math.max(0, p.y) / 0.75) ** 2;
-  for (let i = 0; i < 16; i++) {
-    const at = vec(((i % 4) - 1.5) * 0.25 + between(r, -0.1, 0.1), 0, (Math.floor(i / 4) - 1.5) * 0.25 + between(r, -0.1, 0.1)), type = WHEAT[MIX[(i * 5 + kind * 7) % 16]], clump = between(r, 0.82, 1.14), shade = between(r, 0.82, 1.12), lean = r() * 6.28;
-    const many = 3 + Math.floor(r() * 2.5);
+  for (let i = 0; i < (low ? 7 : 16); i++) {
+    const at = low ? vec((i - 3) * 0.15 + between(r, -0.08, 0.08), 0.02, 0.46 + 0.3 * r() ** 1.4) : vec(((i % 4) - 1.5) * 0.25 + between(r, -0.1, 0.1), 0, (Math.floor(i / 4) - 1.5) * 0.25 + between(r, -0.1, 0.1)), type = WHEAT[MIX[(i * 5 + kind * 7) % 16]], clump = low ? between(r, 0.34, 0.72) : between(r, 0.82, 1.14), shade = between(r, 0.82, 1.12), lean = r() * 6.28;
+    const many = low ? 1 + Math.floor(r() * 2.6) : 3 + Math.floor(r() * 2.5);
     for (let k = 0; k < many; k++) {
       // 한 포기의 줄기들은 밑동에서 갈라져 바깥으로 벌어지고, 이삭 무게로 목이 휜다
       const away = lean + (k / many) * 6.28 + r() * 0.9, out = vec(Math.cos(away), 0, Math.sin(away)), side = vec(-out.z, 0, out.x), H = type[2] * clump * between(r, 0.86, 1.1), bend = type[3] * between(r, 0.7, 1.25), open = between(r, 0.02, 0.13), steps = far ? 3 : 6;
