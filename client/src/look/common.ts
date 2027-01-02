@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { std } from './lite';
 import look from '../../../data/look.json';
-import { labRoot, labSky } from './lab';
+import { lab, labRoot, labSky } from './lab';
 import { rand as rng } from '../../../shared/place';
 
 // 모든 셰이더가 같이 쓰는 값(시간, 해, 플레이어 위치)
@@ -248,7 +248,7 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
         if (vViewPosition.z < uClear.y && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= smoothstep(uClear.x, uClear.y, vViewPosition.z)) discard;
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 2.0);
-          outgoingLight += diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * ${glow.toFixed(2)} * step(0.0001, vSway); }
+          outgoingLight += diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * ${(glow * (lab?.leaf ?? 1)).toFixed(2)} * step(0.0001, vSway); }
         #include <opaque_fragment>`);
   };
   m.onBeforeCompile = hook(glow > 0);

@@ -4,7 +4,7 @@ import look from '../../../data/look.json';
 import looks from '../../../data/looks.json';
 
 type V = number[];
-export type Lab = typeof looks.a & { lamp?: number; clear?: number; grass?: V; stars?: number };
+export type Lab = typeof looks.a & { lamp?: number; clear?: number; grass?: V; stars?: number; leaf?: number };
 const id = new URLSearchParams(location.search).get('look') ?? location.hash.slice(1);
 export const lab = (looks as Record<string, Lab>)[id] ?? null, labOn = !!lab || id === 'now'; // now: 비교용 지금 모습
 const v = (a: V) => `vec3(${a.map((n) => n.toFixed(4)).join(', ')})`, f = (n: number) => n.toFixed(4);
