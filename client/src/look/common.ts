@@ -243,10 +243,14 @@ const weld = (from: Map<string, number[]>, idx: number[]) => {
 
 // 바람: 정점을 물결치듯 민다
 export const windGLSL = /* glsl */ `
+float gustAt(vec2 p, float t){ // 들판을 가로지르며 지나가는 바람 물결
+  float a = dot(p, vec2(0.94, 0.34)) * 2.1 + sin(dot(p, vec2(-0.34, 0.94)) * 1.1 + t * 0.35) * 0.8 - t * 2.6, g = 0.5 + 0.5 * sin(a);
+  return g * g * (0.6 + 0.4 * sin(a * 0.31 + 1.7));
+}
 vec3 windAt(vec3 w, float t){
   float g = sin(w.x * 0.55 + w.z * 0.35 + t * 1.5) * 0.6 + sin(w.x * 1.7 - w.z * 1.1 + t * 2.7) * 0.25;
   float f = sin(w.x * 7.0 + w.z * 9.0 + t * 6.0) * 0.12;
-  return vec3(g + f + 0.35, 0.0, (g - f) * 0.5);
+  return vec3(g + f + 0.35, 0.0, (g - f) * 0.5) * 0.75 + vec3(0.94, 0.0, 0.34) * gustAt(w.xz, t) * 1.1;
 }`;
 // 물체용 재질 하나: 색은 정점에서, 잎은 빛이 살짝 비쳐 보인다
 export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0) => {
@@ -254,24 +258,29 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
   const hook = (withGlow: boolean, drawn: boolean) => (s: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float sway, stuff; varying float vStuff; uniform float uTime; varying float vSway; varying float vRoot; ${windGLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute float sway, stuff; varying float vStuff; uniform float uTime; varying float vSway; varying float vRoot, vGust; ${windGLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vSway = sway; vRoot = 1.0; vStuff = stuff;
+        vSway = sway; vRoot = 1.0; vStuff = stuff; vGust = 0.0;
         #ifdef USE_INSTANCING
           vRoot = position.y;
           vec3 ww = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+          vGust = (gustAt(ww.xz, uTime) - 0.3) * min(sway * 9.0, 1.0) + 0.22 * (sin(ww.x * 1.7 + 2.0 * sin(ww.z * 1.3)) * sin(ww.z * 2.1 + ww.x * 0.7)); // 누운 이삭은 밝고, 밭 군데군데 빛깔이 다르다
         #else
           vec3 ww = (modelMatrix * vec4(position, 1.0)).xyz;
         #endif
-        transformed += windAt(ww, uTime) * sway * vec3(1.0, 0.0, 1.0);`);
+        vec3 blow = windAt(ww, uTime) * sway * vec3(1.0, 0.0, 1.0);
+        #ifdef USE_INSTANCING
+          blow = (vec4(blow, 0.0) * instanceMatrix).xyz; // 돌려 놓은 칸도 같은 쪽으로 눕는다
+        #endif
+        transformed += blow;`);
     if (drawn) s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vStuff;')
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         ${Object.values(stuff).slice(1).map(([n, rough, metal]) => `if (abs(vStuff - ${n}.0) < 0.5) roughnessFactor += ${rough!.toFixed(2)} - roughness, metalnessFactor = ${metal!.toFixed(2)};`).join('\n        ')}
         roughnessFactor = clamp(roughnessFactor, 0.05, 1.0);`);
     if (withGlow) s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; uniform vec2 uClear; uniform vec3 uBody; uniform float uLeaf; varying float vSway; varying float vRoot;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.38, 1.06, smoothstep(0.0, 0.6, vRoot));') // 작물 아래쪽은 서로 가려 어둡다
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec3 uSunColor; uniform vec2 uClear; uniform vec3 uBody; uniform float uLeaf; varying float vSway; varying float vRoot, vGust;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.38, 1.06, smoothstep(0.0, 0.6, vRoot)) * (1.0 + vGust * 0.5);') // 작물 아래쪽은 서로 가려 어둡다
       .replace('#include <opaque_fragment>', `
         // 카메라 바로 앞을 가리는 잎과 깃대는 고르게 솎아 비운다
         float keep = smoothstep(uClear.x, uClear.y, vViewPosition.z);
@@ -281,7 +290,8 @@ export const paint = (opts: THREE.MeshStandardMaterialParameters = {}, glow = 0)
         if (keep < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= keep) discard;
         { vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 2.0);
-          outgoingLight += diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * uLeaf * ${glow.toFixed(2)} * step(0.0001, vSway); }
+          vec3 through = diffuseColor.rgb * uSunColor * (0.25 + 1.6 * back) * uLeaf * ${glow.toFixed(2)} * step(0.0001, vSway);
+          outgoingLight = (outgoingLight + through) / (1.0 + max(0.0, outgoingLight.r + through.r - 0.55) * 0.75); } // 빛을 등진 이삭과 잎이 하얗게 타지 않게 눌러 결이 남게 한다
         #include <opaque_fragment>`);
   };
   m.onBeforeCompile = hook(glow > 0, true);

@@ -24,6 +24,7 @@
     "cell": 28
   },
   "wind": 1.0,
+  "cropNear": 5.5,
   "blob": {
     "size": 0.9,
     "opacity": 0.4,
