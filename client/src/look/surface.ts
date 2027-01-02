@@ -85,13 +85,22 @@ C.shadowmap_pars_fragment += `
 // 4. 나뭇결·흙·천의 잔무늬. 물건에 붙어 함께 움직이고, 화소보다 작아지면 사라져 자글거리지 않는다
 const grain = '\n#ifdef STANDARD\n  varying vec3 vGrain;\n#endif\n';
 C.uv_pars_vertex += grain;
-C.roughnessmap_pars_fragment += grain;
+C.roughnessmap_pars_fragment += `${grain}
+#ifdef STANDARD
+  float mottle(vec3 p) { // 부드러운 얼룩 0~1
+    vec3 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f);
+    vec4 n = i.x + vec4(0.0, 157.0, 113.0, 270.0) + dot(i.yz, vec2(157.0, 113.0));
+    n = mix(fract(sin(n) * 43758.5453), fract(sin(n + 1.0) * 43758.5453), f.x);
+    n.xy = mix(n.xz, n.yw, f.y); return mix(n.x, n.y, f.z);
+  }
+#endif
+`;
 C.begin_vertex += '\n#ifdef STANDARD\n  vGrain = position * 90.0;\n#endif\n';
 C.roughnessmap_fragment += `
 #ifdef STANDARD
   { vec3 w = fwidth(vGrain); float some = 1.0 - smoothstep(0.35, 0.9, max(w.x, max(w.y, w.z)));
     if (some > 0.0) {
-      float n = fract(sin(dot(floor(vGrain), vec3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5;
+      float n = mottle(vGrain) - 0.5;
       diffuseColor.rgb *= 1.0 + n * 0.16 * some;
       roughnessFactor = clamp(roughnessFactor + n * 0.25 * some, 0.05, 1.0);
     } }

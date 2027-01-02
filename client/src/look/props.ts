@@ -122,7 +122,11 @@ export const beachBits = (kind: number) => solid(once(`beach${kind}`, () => {
     g.computeVertexNormals();
     return [{ g, of: 'gloss', c: (x: number, _y: number, z: number) => C('#ffe9dc').lerp(C('#f0a98e'), 0.5 + 0.5 * Math.sin(Math.hypot(x, z) * 190)), s: [0.055, 0.026, 0.048] }];
   }
-  if (kind === 1) return Array.from({ length: 5 }, (_, i): Bit => ({ g: new THREE.ConeGeometry(0.024, 0.09, 7).rotateZ(-Math.PI / 2).translate(0.04, 0, 0).scale(1, 0.55, 1).rotateY(i * 1.2566), c: '#ff8a5c', p: [0, 0.012, 0] }));
+  if (kind === 1) return [ // 가운데가 도톰하고 팔 끝이 둥근 별. 등에는 옅은 돌기
+    { g: new THREE.SphereGeometry(1, 14, 8), c: '#ff7f50', of: 'stone', s: [0.034, 0.024, 0.034], p: [0, 0.012, 0] },
+    ...Array.from({ length: 5 }, (_, i): Bit => ({ g: new THREE.SphereGeometry(1, 14, 8).scale(0.046, 0.019, 0.019).translate(0.044, 0, 0).rotateY(i * 1.2566), c: '#ff8a5c', of: 'stone', p: [0, 0.009, 0] })),
+    ...Array.from({ length: 15 }, (_, i): Bit => ({ g: new THREE.SphereGeometry(0.0042, 6, 4).translate(0.022 + (i % 3) * 0.021, 0.029 - (i % 3) * 0.003, 0).rotateY(Math.floor(i / 3) * 1.2566), c: '#ffd2b0', of: 'stone' })),
+  ];
   if (kind === 2) return Array.from({ length: 6 }, (): Bit => ({ g: new THREE.SphereGeometry(1, 10, 8), c: C('#a79a8b').lerp(C('#6d655e'), r()), of: 'stone', s: [0.02 + r() * 0.03, 0.015 + r() * 0.015, 0.02 + r() * 0.025], p: [(r() - 0.5) * 0.22, 0.01, (r() - 0.5) * 0.22] }));
   if (kind === 3) return [{ g: cyl(0.026, 0.035, 0.6, 9), c: '#a98f72', p: [0, 0.028, 0], r: [0, 0, Math.PI / 2 - 0.05] }, { g: cyl(0.01, 0.02, 0.24, 7), c: '#97795a', p: [0.1, 0.1, 0.03], r: [0.4, 0, -0.7] }];
   return Array.from({ length: 5 }, (_, i): Bit => ({ g: new THREE.TorusGeometry(0.028 - i * 0.005, 0.013 - i * 0.002, 7, 12), c: C('#fff2e2').lerp(C('#d98f6a'), i / 5), of: 'gloss', p: [i * 0.013, 0.02, 0], r: [0, Math.PI / 2, 0] }));
@@ -131,7 +135,7 @@ export const beachBits = (kind: number) => solid(once(`beach${kind}`, () => {
 // 모래사장에 올려 둔 나무배
 export const boatModel = () => solid(once('boat', () => {
   const bits: Bit[] = [];
-  const hull = (scale: number, flip: boolean, floor = 0) => { // floor: 바닥 널을 깐 높이. 물에 잠기는 깊이보다 높아야 배 안에 물이 보이지 않는다
+  const hull = (scale: number, flip: boolean, floor = 0, from = 0, to = 1) => { // floor: 바닥 널을 깐 높이. 물에 잠기는 깊이보다 높아야 배 안에 물이 보이지 않는다
     const [U, V] = [seg(32), seg(40)];
     const pos: number[] = [], idx: number[] = [];
     for (let i = 0; i <= U; i++) for (let j = 0; j <= V; j++) {
@@ -147,9 +151,13 @@ export const boatModel = () => solid(once('boat', () => {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
+    // from~to: 뱃전(0)에서 배 밑(1)까지 가운데 이만큼만. 칠한 띠의 경계가 배의 선을 따라 곧게 나뉜다
+    const [lo, hi] = [from, to].map((k) => Math.round((k * V) / 2));
+    g.setIndex(idx.filter((_, n) => { const j = Math.floor(n / 6) % V, k = Math.min(j, V - 1 - j); return k >= lo && k < hi; }));
     return g;
   };
-  bits.push({ g: hull(1, true), of: 'gloss', c: (_x, y) => (y > 0.3 ? C('#fff0d2') : y > 0.24 ? C('#ff7f6e') : C('#2f8f93')) }, { g: hull(0.94, false, 0.2), c: '#a8784a', p: [0, 0.02, 0] });
+  for (const [c, from, to] of [['#fff0d2', 0, 0.15], ['#ff7f6e', 0.15, 0.25], ['#2f8f93', 0.25, 1]] as const) bits.push({ g: hull(1, true, 0, from, to), of: 'gloss', c });
+  bits.push({ g: hull(0.94, false, 0.2), c: '#a8784a', p: [0, 0.02, 0] });
   for (const x of [-0.45, 0.1, 0.6]) bits.push({ g: box(0.17, 0.03, 0.7 - Math.abs(x) * 0.25), c: '#c4935c', p: [x, 0.31, 0] });
   bits.push({ g: cyl(0.014, 0.014, 1.5, 7), c: '#d8b27a', p: [0, 0.42, 0.16], r: [0, 0.12, Math.PI / 2 - 0.05] }, { g: box(0.3, 0.015, 0.11), c: '#d8b27a', p: [0.82, 0.46, 0.06], r: [0, 0.12, 0.05] });
   return bits;

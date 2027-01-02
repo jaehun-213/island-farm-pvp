@@ -208,7 +208,7 @@ export const buildingModel = (id: Building, label: string) => {
     // 앞에서 보면 세모인 지붕(앞뒤로 길게)
     const tri = new THREE.Shape([new THREE.Vector2(-(W + 1.0) / 2, 0), new THREE.Vector2((W + 1.0) / 2, 0), new THREE.Vector2(0, 1.05)]);
     const roof = new THREE.ExtrudeGeometry(tri, { depth: D + 2.1, bevelEnabled: false }).translate(0, 0, -(D + 2.1) / 2);
-    bits.push({ g: roof, c: (_x, _y, z) => C(z > (D + 2.1) / 2 - 0.02 ? '#e9dfca' : '#3f8f8a'), p: [0, 3.61, 0.4] });
+    bits.push({ g: roof, flat: true, c: (_x, _y, z) => C(z > (D + 2.1) / 2 - 0.02 ? '#e9dfca' : '#3f8f8a'), p: [0, 3.61, 0.4] });
     bits.push({ g: new THREE.CylinderGeometry(0.42, 0.42, 0.08, seg(28)).rotateX(Math.PI / 2), c: '#f2c14e', of: 'gloss', p: [0, 3.95, D / 2 + 1.47] }, { g: new THREE.CylinderGeometry(0.3, 0.3, 0.1, seg(28)).rotateX(Math.PI / 2), c: '#d9a536', of: 'gloss', p: [0, 3.95, D / 2 + 1.49] });
     for (const x of [-2.8, 2.8]) bits.push({ g: new THREE.LatheGeometry([[0, 0], [0.28, 0], [0.34, 0.25], [0.3, 0.55], [0.36, 0.6], [0, 0.6]].map(([a, b]) => new THREE.Vector2(a, b)), seg(16)), c: '#b4553e', of: 'gloss', p: [x, 0, D / 2 + 1.1] });
     addSign(label, 1.5, 0.45, 0, 2.95, D / 2 + 0.2, '#3a2a1e', '#f2c14e');
@@ -260,14 +260,15 @@ export const dockModel = (len: number, wide: number, flag: string, label: string
   // 깃대와 깃발(목적지 색). 깃발은 카메라 높이(2.75)보다 훨씬 위라 화면을 가리지 않는다
   const fy = 3.9, flagBits: Bit[] = [{ g: cyl(0.035, 0.045, fy + 0.9, 8), c: '#e8dcc0', p: [-wide / 2 - 0.2, fy / 2 - 0.15, 0.4] }]; // 밑동은 모래 속까지 박는다
   // 끝이 갈라진 뱃사람 깃발: 바람에 물결치고, 가운데에 흰 줄
-  const flagG = new THREE.PlaneGeometry(0.8, 0.42, 12, 6).translate(0.4, 0, 0);
+  const flagG = new THREE.PlaneGeometry(0.8, 0.42, 12, 9).translate(0.4, 0, 0);
   const fp = flagG.attributes.position;
   for (let i = 0; i < fp.count; i++) {
     const t = fp.getX(i) / 0.8, y = fp.getY(i) / 0.21;
     fp.setXYZ(i, t * (0.8 - 0.24 * (1 - Math.abs(y)) * t), fp.getY(i) * (1 - 0.25 * t) - 0.05 * t * t, Math.sin(t * 7) * 0.06 * t);
   }
   flagG.computeVertexNormals();
-  flagBits.push({ g: flagG, c: (_x, y) => (Math.abs(y - fy + 0.02) < 0.045 ? new THREE.Color('#fff3dc') : new THREE.Color(flag)), p: [-wide / 2 - 0.2, fy, 0.4], r: [0, Math.PI / 2, 0], sway: (x, _y, z) => 0.05 * Math.min(1, Math.hypot(x + wide / 2 + 0.2, z - 0.4) * 1.5) });
+  const rows = Array.from(flagG.index!.array);
+  for (const white of [true, false]) flagBits.push({ g: flagG.clone().setIndex(rows.filter((_, i) => (Math.floor(Math.floor(i / 72) / 3) === 1) === white)), c: white ? '#fff3dc' : flag, p: [-wide / 2 - 0.2, fy, 0.4], r: [0, Math.PI / 2, 0], sway: (x, _y, z) => 0.05 * Math.min(1, Math.hypot(x + wide / 2 + 0.2, z - 0.4) * 1.5) });
   g.add(solid(join(bits), main), solid(join(flagBits), mast));
   const light = new THREE.Mesh(ball(10), lamp);
   light.scale.set(0.09, 0.12, 0.09);

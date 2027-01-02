@@ -24,6 +24,7 @@ export const shared = {
   uSat: live('sat'), uCurve: live('curve'), uDark: live('dark'), uLight: live('light'), uVignette: live('vignette'),
   uPlayer: { value: new THREE.Vector3() },
   uTint: { value: new THREE.Color(1, 1, 1) }, // 장소 분위기: PvP 섬은 하늘과 바다를 어둡고 붉게
+  uPattern: { value: null as THREE.Texture | null }, // 이어 붙이는 무늬 그림(patternTexture)
   uDry: { value: 0 }, // 풀이 마른 정도(하드로 갈수록)
   // 땅 색: 모래(바깥)와 풀밭 자리(안쪽). 사막·화산섬·남극은 장소 분위기에서 바꾼다
   uSandLo: { value: new THREE.Color().fromArray(look.ground.sand[0]) },
@@ -179,7 +180,7 @@ export const bevel = (x: number, y: number, z: number, r: number) => {
 // 조각들을 색 입혀 하나로 합친다(그리는 횟수를 줄이려고). sway: 바람에 흔들리는 정도
 type V3 = [number, number, number];
 // 무엇으로 만들었나: 번호, 거칠기, 쇠인 정도. 적지 않으면 재질에 적힌 값(나무)이다
-export const stuff = { wood: [0], iron: [1, 0.42, 0.6], stone: [2, 0.94, 0], gloss: [3, 0.34, 0], cloth: [4, 1, 0] } as const;
+export const stuff = { wood: [0], iron: [1, 0.42, 0.6], stone: [2, 0.94, 0], gloss: [3, 0.34, 0], cloth: [4, 1, 0], leather: [5, 0.5, 0] } as const;
 export type Bit = { g: THREE.BufferGeometry; c: THREE.ColorRepresentation | ((x: number, y: number, z: number) => THREE.Color); p?: V3; r?: V3; s?: V3 | number; sway?: number | ((x: number, y: number, z: number) => number); flat?: boolean; of?: keyof typeof stuff | ((x: number, y: number, z: number) => keyof typeof stuff) }; // flat: 삼각형마다 한 가지 색(줄무늬가 번지지 않게)
 export const join = (bits: Bit[]) => {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], sw: number[] = [], of: number[] = [], idx: number[] = [];

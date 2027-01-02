@@ -100,7 +100,7 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(cfg.camera.fov, innerWidth / innerHeight, 0.1, 2000);
 
-const pattern = patternTexture();
+const pattern = (shared.uPattern.value = patternTexture());
 const sky = createSky(renderer, scene, first);
 const water = createWater(cfg.waterLevel, sky.uniforms, pattern, first.detail);
 scene.add(water.mesh);

@@ -77,14 +77,14 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
         soilG = mix(soilG, vec3(0.16, 0.12, 0.05) * (0.8 + 0.4 * n1.a), uDry);
         float gm = 1.0 - smoothstep(0.35, 0.72, dEdge + (n2.a - 0.5) * 0.7);
         vec3 c = mix(sand, soilG, gm);
-        wet = 1.0 - smoothstep(0.02, 0.11, vWP.y - uLevel + (n1.a - 0.5) * 0.08);
-        c *= mix(1.0, 0.62, wet);
+        wet = 1.0 - smoothstep(0.03, 0.15, vWP.y - uLevel + (n1.a - 0.5) * 0.08);
+        c *= mix(vec3(1.0), vec3(0.5, 0.47, 0.42), wet);
         float under = max(uLevel - vWP.y, 0.0);
         float ca = texture2D(uPattern, q * 0.17 + vec2(uTime * 0.013, uTime * 0.008)).b * texture2D(uPattern, q * 0.21 - vec2(uTime * 0.011, -uTime * 0.012)).b;
         c += sand * ca * 2.4 * smoothstep(0.0, 0.25, under) * exp(-under * 0.7);
         c *= exp(-under * vec3(0.95, 0.12, 0.16));
         diffuseColor.rgb = c;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, wet);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, wet);')
       .replace('#include <normal_fragment_maps>', `
         { vec2 r1 = texture2D(uPattern, (vWP.xz + bent) * 0.42).rg - 0.5, r2 = texture2D(uPattern, (mat2(0.8, 0.6, -0.6, 0.8) * vWP.xz + bent) * 1.3).rg - 0.5;
           vec2 b = ((r1 * 0.55 + r2 * 0.4) * (1.0 - uRipple * 0.5) + ripple(vWP.xz, length(vViewPosition)) * uRipple * (1.0 - smoothstep(0.0, 0.3, -vWP.y))) * (1.0 - wet * 0.8);
@@ -94,7 +94,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
 
   // 풀: 잎 한 장을 수천 번 찍어 그린다
   const blade = new THREE.BufferGeometry();
-  blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, -0.42, 0.4, 0.05, 0.42, 0.4, 0.05, -0.25, 0.75, 0.17, 0.25, 0.75, 0.17, 0, 1, 0.34], 3));
+  blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.22, -0.1, 0, 0.22, -0.1, 0, -0.42, 0.4, 0.05, 0.42, 0.4, 0.05, -0.25, 0.75, 0.17, 0.25, 0.75, 0.17, 0, 1, 0.34], 3));
   blade.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 7 }, () => [0, 1, 0.25]).flat(), 3));
   blade.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
   const grassMat = std({ roughness: 0.85, side: THREE.DoubleSide });
@@ -129,7 +129,7 @@ export const createLand = (scene: THREE.Scene, pattern: THREE.Texture, level: nu
   let grass: THREE.InstancedMesh[] = [], flowers: THREE.InstancedMesh | null = null;
 
   const leafMat = paint({ roughness: 0.6, side: THREE.DoubleSide }, 0.55);
-  const paintMat = paint(), flowerMat = paint(); // 한 번에 찍어 그리는 들꽃이 재질을 나눠 쓰면 매 장면 다시 준비하느라 느리다
+  const paintMat = rockMat(level), flowerMat = paint(); // 한 번에 찍어 그리는 들꽃이 재질을 나눠 쓰면 매 장면 다시 준비하느라 느리다
   const rockGeo = makeRock(true), bareGeo = makeRock(false);
   for (const g of [rockGeo, bareGeo]) g.computeBoundingBox();
   const palmGeos = [makePalm(3, 4.4, 1.3), makePalm(8, 3.6, -1.0), makePalm(12, 5.0, 0.8)];
@@ -374,6 +374,26 @@ const merge = (group: THREE.Object3D, from: THREE.Object3D[], keep: Set<THREE.Ob
   return made;
 };
 
+// 바위: 세 방향에서 무늬를 비추어 울퉁불퉁한 결과 금을 새긴다. 물가에는 젖은 띠
+const rockMat = (level: number) => {
+  const m = paint({ roughness: 0.94 }), before = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uPattern;').replace('#include <normal_fragment_maps>', `
+      { vec3 up = normalize((vec4(normal, 0.0) * viewMatrix).xyz), at = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, k = pow(abs(up), vec3(4.0)), bump = vec3(0.0); k /= k.x + k.y + k.z;
+        float tone = 0.0, crack = 0.0;
+        for (int i = 0; i < 2; i++) { float size = i == 0 ? 0.37 : 1.3, much = i == 0 ? 0.6 : 0.4;
+          vec4 a = texture2D(uPattern, at.zy * size), b = texture2D(uPattern, at.xz * size), c = texture2D(uPattern, at.xy * size);
+          bump += much * (k.x * vec3(0.0, a.g - 0.5, a.r - 0.5) + k.y * vec3(b.r - 0.5, 0.0, b.g - 0.5) + k.z * vec3(c.r - 0.5, c.g - 0.5, 0.0));
+          tone += much * dot(k, vec3(a.a, b.a, c.a)); if (i == 0) crack = dot(k, vec3(a.b, b.b, c.b)); }
+        float wet = 1.0 - smoothstep(0.04, 0.16, at.y - ${level.toFixed(3)} + (tone - 0.5) * 0.12);
+        diffuseColor.rgb *= (0.62 + 0.76 * tone) * (1.0 - 0.45 * smoothstep(0.72, 0.98, crack)) * mix(1.0, 0.5, wet);
+        roughnessFactor = mix(roughnessFactor, 0.35, wet);
+        normal = normalize(normal - (viewMatrix * vec4(bump, 0.0)).xyz * 1.5); }`);
+  };
+  m.customProgramCacheKey = () => 'rock';
+  return m;
+};
 const makeRock = (mossy: boolean) => {
   const g = new THREE.IcosahedronGeometry(1, LITE ? 3 : 7);
   const p = g.attributes.position;
@@ -418,7 +438,7 @@ const makePalm = (seed: number, H: number, lean: number) => {
     const dir = b.clone().sub(a).normalize();
     seg.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
     const mid = a.add(b).multiplyScalar(0.5);
-    bits.push({ g: seg, c: bark.clone().lerp(barkDark, (i % 2) * 0.45 + r() * 0.25), p: [mid.x, mid.y, mid.z], sway: (_x, y) => 0.012 * (Math.max(0, y) / H) ** 2 });
+    bits.push({ g: seg, c: bark.clone().lerp(barkDark, (i % 2) * 0.12 + r() * 0.4), p: [mid.x, mid.y, mid.z], sway: (_x, y) => 0.012 * (Math.max(0, y) / H) ** 2 });
   }
   const top = at(1);
   // 잎: 휘어진 줄기 양쪽으로 가는 잎 조각

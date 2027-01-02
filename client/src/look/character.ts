@@ -82,7 +82,13 @@ const bodyMat = (side: THREE.Side) => {
     before.call(m, s, r);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 look; varying vec3 vLook;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLook = look;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLook;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLook.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLook.y;');
+      // 재질마다 다른 결: 머리카락은 가닥을 따라, 가죽은 닳은 얼룩, 천은 반짝임 없는 올. 화소보다 작아지면 사라진다
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = vLook.x;
+        { vec3 q = vGrain / 90.0, w = fwidth(q); float px = max(w.x, max(w.y, w.z)), n = 0.0;
+          if (vLook.z > 1.0) n = mottle(vec3(normalize(q.xz + 0.0001) * 26.0, q.y * 7.0)) - 0.5, n *= 1.0 - smoothstep(0.004, 0.011, px), roughnessFactor += n * 0.5;
+          else if (abs(vStuff - 5.0) < 0.5) n = mottle(q * 46.0) * 0.6 + mottle(q * 130.0) * 0.4 - 0.5, n *= 1.0 - smoothstep(0.006, 0.014, px), roughnessFactor -= n * 0.7;
+          else if (vLook.x > 0.8 && vStuff < 0.5) n = (mottle(q * 210.0) * 0.5 + mottle(q * 26.0) * 0.5 - 0.5) * 0.6, n *= 1.0 - smoothstep(0.003, 0.009, px), roughnessFactor = 1.0;
+          diffuseColor.rgb *= 1.0 + n * 0.55; }`).replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLook.y;');
   };
   return m;
 };
@@ -162,15 +168,15 @@ const torsoBits = (shirt: THREE.Color, skin: THREE.Color): Bit[] => {
     { g: strand([[-0.02, 0.36, 0.16], [-0.055, 0.44, 0.125], [-0.10, 0.49, 0.03]], 0.036, 0.35, 0.4), c: shirt },
     { g: strand([[0.02, 0.36, 0.16], [0.055, 0.44, 0.125], [0.10, 0.49, 0.03]], 0.036, 0.35, 0.4), c: shirt },
     // 허리띠와 가방
-    { g: cyl(0.187, 0.187, 0.055, 32), c: dark, s: S, p: [0, 0.045, 0] },
-    { g: rbox(0.07, 0.065, 0.02, 0.012), c: brass, p: [0, 0.045, 0.152] },
+    { g: cyl(0.187, 0.187, 0.055, 32), c: dark, of: 'leather', s: S, p: [0, 0.045, 0] },
+    { g: rbox(0.07, 0.065, 0.02, 0.012), c: brass, of: 'iron', p: [0, 0.045, 0.152] },
     { g: rbox(0.04, 0.035, 0.024, 0.006), c: dark, p: [0, 0.045, 0.153] },
-    { g: rbox(0.10, 0.11, 0.065, 0.025), c: leather, p: [-0.165, 0.015, 0.06], r: [0, -0.9, 0] },
-    { g: rbox(0.106, 0.05, 0.072, 0.02), c: leather.clone().multiplyScalar(1.3), p: [-0.168, 0.05, 0.062], r: [0, -0.9, 0] },
-    { g: ball(8), c: brass, s: 0.011, p: [-0.195, 0.03, 0.09] },
+    { g: rbox(0.10, 0.11, 0.065, 0.025), c: leather, of: 'leather', p: [-0.165, 0.015, 0.06], r: [0, -0.9, 0] },
+    { g: rbox(0.106, 0.05, 0.072, 0.02), c: leather.clone().multiplyScalar(1.3), of: 'leather', p: [-0.168, 0.05, 0.062], r: [0, -0.9, 0] },
+    { g: ball(8), c: brass, of: 'iron', s: 0.011, p: [-0.195, 0.03, 0.09] },
     // 나침반
-    { g: cyl(0.042, 0.042, 0.018, 24), c: brass, p: [0.14, -0.005, 0.12], r: [Math.PI / 2, 0, -0.5] },
-    { g: cyl(0.033, 0.033, 0.02, 24), c: '#f6efdc', p: [0.142, -0.005, 0.123], r: [Math.PI / 2, 0, -0.5] },
+    { g: cyl(0.042, 0.042, 0.018, 24), c: brass, of: 'iron', p: [0.14, -0.005, 0.12], r: [Math.PI / 2, 0, -0.5] },
+    { g: cyl(0.033, 0.033, 0.02, 24), c: '#f6efdc', of: 'gloss', p: [0.142, -0.005, 0.123], r: [Math.PI / 2, 0, -0.5] },
     { g: rbox(0.006, 0.045, 0.004, 0.001), c: palette.shirt, p: [0.147, -0.005, 0.134], r: [0, 0.6, 0.6] },
   ];
   return bits;
@@ -179,10 +185,10 @@ const vestBits = (dark = '#6b3f25', light = '#9a6238'): Bit[] => {
   const S: V3 = [1, 1, Z];
   const open = 0.5;
   return [
-    { g: turned(grow(0.014, 0.05, 0.42), open, Math.PI * 2 - open * 2, 36), c: tone(C(dark), C(light), 0.05, 0.4), s: S },
+    { g: turned(grow(0.014, 0.05, 0.42), open, Math.PI * 2 - open * 2, 36), c: tone(C(dark), C(light), 0.05, 0.4), of: 'leather', s: S },
     ...[-1, 1].map((s): Bit => ({ g: strand([[s * 0.092, 0.07, 0.141], [s * 0.096, 0.2, 0.146], [s * 0.095, 0.32, 0.141], [s * 0.088, 0.41, 0.12]], 0.013, 0.8, 0.7), c: '#c08a4e' })),
-    ...[0.13, 0.22, 0.31].map((y): Bit => ({ g: ball(8), c: brass, s: [0.012, 0.012, 0.007], p: [-0.118, y, 0.138] })),
-    { g: rbox(0.075, 0.055, 0.016, 0.01), c: '#7d4c2c', p: [0.128, 0.17, 0.118], r: [0, 0.75, 0] },
+    ...[0.13, 0.22, 0.31].map((y): Bit => ({ g: ball(8), c: brass, of: 'iron', s: [0.012, 0.012, 0.007], p: [-0.118, y, 0.138] })),
+    { g: rbox(0.075, 0.055, 0.016, 0.01), c: '#7d4c2c', of: 'leather', p: [0.128, 0.17, 0.118], r: [0, 0.75, 0] },
   ];
 };
 // 등짐: 뒤에서 가장 먼저 보이는 물건. 여행자라는 걸 한눈에 알린다
@@ -190,18 +196,18 @@ const packBits = (): Bit[] => {
   const canvas = C('#c9a468'), z = -0.235;
   const bits: Bit[] = [
     { g: rbox(0.29, 0.30, 0.15, 0.055), c: tone(C('#9c7a48'), canvas, 0.1, 0.4), p: [0, 0.25, z] },
-    { g: rbox(0.305, 0.13, 0.17, 0.05), c: leather, p: [0, 0.36, z - 0.002] },
+    { g: rbox(0.305, 0.13, 0.17, 0.05), c: leather, of: 'leather', p: [0, 0.36, z - 0.002] },
     { g: rbox(0.17, 0.115, 0.05, 0.025), c: C('#a98350'), p: [0, 0.19, z - 0.085] },
-    { g: rbox(0.18, 0.045, 0.058, 0.018), c: leather.clone().multiplyScalar(1.2), p: [0, 0.235, z - 0.086] },
+    { g: rbox(0.18, 0.045, 0.058, 0.018), c: leather.clone().multiplyScalar(1.2), of: 'leather', p: [0, 0.235, z - 0.086] },
     // 돌돌 만 담요
     { g: cyl(0.068, 0.068, 0.40, 22), c: (x) => (Math.abs(Math.abs(x) - 0.12) < 0.022 ? linen.clone() : C('#2f7f86')), p: [0, 0.475, z - 0.005], r: [0, 0, Math.PI / 2] },
   ];
   for (const s of [-1, 1]) bits.push(
     { g: new THREE.TorusGeometry(0.036, 0.013, seg(8, 4), seg(22)), c: '#26676d', p: [s * 0.2, 0.475, z - 0.005], r: [0, Math.PI / 2, 0] },
     { g: new THREE.TorusGeometry(0.072, 0.011, seg(8, 4), seg(22)), c: dark, p: [s * 0.075, 0.475, z - 0.005], r: [0, Math.PI / 2, 0] },
-    { g: rbox(0.024, 0.13, 0.012, 0.005), c: dark, p: [s * 0.075, 0.34, z - 0.09] },
-    { g: rbox(0.03, 0.024, 0.014, 0.005), c: brass, p: [s * 0.075, 0.295, z - 0.092] },
-    { g: strand([[s * 0.105, 0.10, -0.15], [s * 0.18, 0.13, 0.0], [s * 0.165, 0.27, 0.118], [s * 0.125, 0.40, 0.09], [s * 0.115, 0.46, -0.02], [s * 0.11, 0.40, -0.16]], 0.021, 0.5, 0.9), c: C('#8f5a34') },
+    { g: rbox(0.024, 0.13, 0.012, 0.005), c: dark, of: 'leather', p: [s * 0.075, 0.34, z - 0.09] },
+    { g: rbox(0.03, 0.024, 0.014, 0.005), c: brass, of: 'iron', p: [s * 0.075, 0.295, z - 0.092] },
+    { g: strand([[s * 0.105, 0.10, -0.15], [s * 0.18, 0.13, 0.0], [s * 0.165, 0.27, 0.118], [s * 0.125, 0.40, 0.09], [s * 0.115, 0.46, -0.02], [s * 0.11, 0.40, -0.16]], 0.021, 0.5, 0.9), c: C('#8f5a34'), of: 'leather' },
   );
   // 밧줄 한 사리와 조개 부적
   for (let i = 0; i < 3; i++) bits.push({ g: new THREE.TorusGeometry(0.055, 0.012, seg(7, 4), seg(20)), c: C('#dcc08a', 1 - i * 0.08), p: [-0.165 - i * 0.012, 0.19, z], r: [0, Math.PI / 2 + i * 0.08, 0] });
@@ -212,12 +218,12 @@ const legBits = (s: number, cloth: THREE.Color, boot: THREE.Color): Bit[] => [
   { g: turned([[0.105, 0.03], [0.108, -0.06], [0.098, -0.17], [0.092, -0.23]], 0, Math.PI * 2, 20), c: tone(cloth.clone().multiplyScalar(0.75), cloth.clone().multiplyScalar(1.1), -0.2, 0) },
   { g: ball(14), c: cloth.clone().multiplyScalar(0.9), s: 0.086, p: [0, -0.215, 0] }, // 무릎: 굽혀도 틈이 없게
   { g: new THREE.TorusGeometry(0.088, 0.021, seg(10, 4), seg(24)), c: cloth.clone().multiplyScalar(1.45), p: [0, -0.23, 0], r: [Math.PI / 2, 0, 0] },
-  { g: turned([[0.072, -0.22], [0.078, -0.30], [0.074, -0.40]], 0, Math.PI * 2, 18), c: boot },
-  { g: new THREE.TorusGeometry(0.075, 0.020, seg(10, 4), seg(22)), c: C('#8b5a37'), p: [0, -0.285, 0], r: [Math.PI / 2, 0, 0] },
-  { g: rbox(0.155, 0.02, 0.02, 0.006), c: dark, p: [0, -0.345, 0.072] },
-  { g: rbox(0.03, 0.03, 0.014, 0.005), c: brass, p: [s * 0.055, -0.345, 0.07] },
-  { g: ball(20), c: tone(boot.clone().multiplyScalar(0.8), boot.clone().multiplyScalar(1.25), -0.46, -0.36), s: [0.088, 0.068, 0.135], p: [0, -0.425, 0.045] },
-  { g: rbox(0.165, 0.035, 0.265, 0.016), c: '#2e1c12', p: [0, -0.482, 0.04] },
+  { g: turned([[0.072, -0.22], [0.078, -0.30], [0.074, -0.40]], 0, Math.PI * 2, 18), c: boot, of: 'leather' },
+  { g: new THREE.TorusGeometry(0.075, 0.020, seg(10, 4), seg(22)), c: C('#8b5a37'), of: 'leather', p: [0, -0.285, 0], r: [Math.PI / 2, 0, 0] },
+  { g: rbox(0.155, 0.02, 0.02, 0.006), c: dark, of: 'leather', p: [0, -0.345, 0.072] },
+  { g: rbox(0.03, 0.03, 0.014, 0.005), c: brass, of: 'iron', p: [s * 0.055, -0.345, 0.07] },
+  { g: ball(20), c: tone(boot.clone().multiplyScalar(0.8), boot.clone().multiplyScalar(1.25), -0.46, -0.36), of: 'leather', s: [0.088, 0.068, 0.135], p: [0, -0.425, 0.045] },
+  { g: cyl(1, 0.96, 0.035, 26), c: '#2e1c12', s: [0.086, 1, 0.134], p: [0, -0.482, 0.045] }, // 밑창은 장화 모양대로 둥글다
 ];
 const armBits = (s: number, shirt: THREE.Color, hand: THREE.Color, skin: THREE.Color): Bit[] => [
   { g: ball(18), c: shirt, s: [0.082, 0.088, 0.082] },

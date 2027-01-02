@@ -17,11 +17,17 @@ const eyes = (x: number, y: number, z: number, r: number) => both((s) => ({ g: b
 
 const bits: Record<Kind, () => Bit[]> = {
   crab: () => [
-    { g: ball(16), c: (_x, y) => C(y > 0.08 ? '#e2532f' : '#f3a071'), p: [0, 0.1, 0], s: [0.15, 0.075, 0.11] },
-    ...both((s) => ({ g: new THREE.CylinderGeometry(0.008, 0.01, 0.07, 5), c: '#e2532f', p: [0.045 * s, 0.18, 0.07] })),
+    { g: ball(28), c: (_x, y) => C('#f3a071').lerp(C('#e2532f'), THREE.MathUtils.smoothstep(y, 0.06, 0.1)), p: [0, 0.1, 0], s: [0.15, 0.07, 0.11] },
+    ...both((s) => ({ g: new THREE.CylinderGeometry(0.008, 0.01, 0.07, 8), c: '#e2532f', p: [0.045 * s, 0.18, 0.07] })),
     ...eyes(0.045, 0.22, 0.075, 0.02),
-    ...both((s) => ({ g: ball(10), c: '#c93f22', p: [0.17 * s, 0.12, 0.12], r: [0, -0.5 * s, 0.3 * s], s: [0.045, 0.04, 0.075] })),
-    ...[-1, 0, 1].flatMap((k) => both((s) => ({ g: cone(0.014, 0.15), c: '#c93f22', p: [0.17 * s, 0.05, k * 0.06 - 0.02], r: [0, 0, 2.3 * -s] }))),
+    // 집게: 몸 앞으로 뻗은 팔 끝에 치켜든 둥근 손과, 위로 벌어진 두 손가락
+    ...both((s) => ({ g: ball(12), c: '#c93f22', p: [0.155 * s, 0.11, 0.09], r: [0.5, -0.8 * s, 0], s: [0.022, 0.022, 0.065] })),
+    ...both((s) => ({ g: ball(20), c: '#d8482a', p: [0.195 * s, 0.16, 0.125], r: [0, 0, -0.3 * s], s: [0.044, 0.05, 0.032] })),
+    ...both((s) => ({ g: cone(0.024, 0.1), c: '#e8683f', p: [0.235 * s, 0.225, 0.125], r: [0, 0, 0.12 * s], s: [1, 1, 0.8] })),
+    ...both((s) => ({ g: cone(0.018, 0.075), c: '#e8683f', p: [0.185 * s, 0.22, 0.125], r: [0, 0, 0.12 * s], s: [1, 1, 0.8] })),
+    // 다리: 위로 꺾여 나갔다가 땅을 짚는다
+    ...[-1, 0, 1].flatMap((k) => both((s) => ({ g: new THREE.CylinderGeometry(0.01, 0.013, 0.1, 8), c: '#c93f22', p: [0.165 * s, 0.1, k * 0.055 - 0.02], r: [0, 0, 1.15 * -s] }))),
+    ...[-1, 0, 1].flatMap((k) => both((s) => ({ g: cone(0.011, 0.14), c: '#b93a20', p: [0.235 * s, 0.06, k * 0.065 - 0.02], r: [0, 0, 2.75 * -s] }))),
   ],
   fox: () => [
     { g: ball(16), c: '#e8c48c', p: [0, 0.19, -0.02], s: [0.085, 0.085, 0.16] },
@@ -74,10 +80,10 @@ export const createCritters = (scene: THREE.Scene) => {
   let ground: (x: number, z: number) => number | null = () => null; // 동물이 설 수 있는 곳의 높이, 아니면 null
   const any = (a: number, b: number) => a + Math.random() * (b - a);
   // 둘레에서 갈 만한 곳. far를 주면 그곳에서 가장 먼 곳을 고른다
-  const spot = (x: number, z: number, reach: number, far?: THREE.Vector3) => {
+  const spot = (x: number, z: number, reach: number, far?: THREE.Vector3, self?: object) => {
     const list = Array.from({ length: 24 }, () => {
       const a = any(0, 7), r = any(reach * 0.3, reach), px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, y = ground(px, pz);
-      return y === null ? [] : [new THREE.Vector3(px, y, pz)];
+      return y === null || all.some((o) => o !== self && Math.hypot(o.to.x - px, o.to.z - pz) < K.apart) ? [] : [new THREE.Vector3(px, y, pz)]; // 서로 겹쳐 서지 않는다
     }).flat();
     return far ? list.sort((a, b) => b.distanceTo(far) - a.distanceTo(far))[0] : list[0];
   };
@@ -103,7 +109,7 @@ export const createCritters = (scene: THREE.Scene) => {
       let [dx, dz] = [a.to.x - p.x, a.to.z - p.z], left = Math.hypot(dx, dz);
       if (near && !a.run || left < 0.05 && (a.rest -= dt) <= 0) {
         a.run = near;
-        a.to = spot(p.x, p.z, near ? K.stray * 1.6 : K.stray, foe) ?? a.to;
+        a.to = spot(p.x, p.z, near ? K.stray * 1.6 : K.stray, foe, a) ?? a.to;
         a.rest = any(K.rest[0], K.rest[1]);
         [dx, dz] = [a.to.x - p.x, a.to.z - p.z], left = Math.hypot(dx, dz);
       }

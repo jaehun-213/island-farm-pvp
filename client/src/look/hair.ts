@@ -4,7 +4,7 @@ import { C, rng, type Bit } from './common';
 
 // 머리 모양 16가지(남자 8, 여자 8). low: 모자나 투구 아래로 보이는 머리, bangs: 앞머리, top: 모자를 쓰면 빼는 머리(윗머리와, 모자를 뚫고 나올 높이 묶은 머리)
 export type Hair = { low: Bit[]; bangs: Bit[]; top: Bit[] };
-const PI = Math.PI, MID: V3 = [0, 0.29, 0];
+const PI = Math.PI, MID: V3 = [0, 0.29, 0], MID_V = new THREE.Vector3(...MID);
 // 머리 겉면의 한 점. th 0 = 정수리, az 0 = 앞·PI = 뒤, k = 머리통에서 뜬 정도
 const at = (th: number, az: number, k: number): V3 => [Math.sin(th) * Math.sin(az) * 0.335 * k, 0.295 + Math.cos(th) * 0.32 * k, -0.012 + Math.sin(th) * Math.cos(az) * 0.32 * k];
 
@@ -16,9 +16,19 @@ const tools = (from: THREE.Color, to: THREE.Color, seed: number) => {
     return (x: number, y: number, z: number) => from.clone().lerp(to, Math.min(1, Math.hypot(x - pa.x, y - pa.y, z - pa.z) / len) ** 1.5 * light).multiplyScalar(k0);
   };
   const lock = (pts: V3[], w: number, flat = 0.5, tip = 0.04, light = 0.85): Bit => ({ g: strand(pts, w, flat, tip, MID), c: shade(pts[0], pts[pts.length - 1], light) });
-  const cap = (k = 1, down = 0.62): Bit => ({ g: new THREE.SphereGeometry(1, 30, 20, 0, PI * 2, 0, PI * down), c: from, s: [0.338 * k, 0.325 * k, 0.325 * k], p: [0, 0.295, -0.022], r: [-0.42, 0, 0] });
+  const cap = (k = 1, down = 0.62): Bit => {
+    const g = new THREE.SphereGeometry(1, 36, 24, 0, PI * 2, 0, PI * down).scale(0.338 * k, 0.325 * k, 0.325 * k).rotateX(-0.42).translate(0, 0.295, -0.022), p = g.attributes.position, d = new THREE.Vector3();
+    // 이마선: 얼굴과 나란히 겹치면 깎인 면대로 톱니가 진다. 앞쪽은 선 위에서는 얼굴 밖으로, 아래에서는 안으로 지나게 한다
+    for (let i = 0; i < p.count; i++) {
+      d.fromBufferAttribute(p, i);
+      const w = THREE.MathUtils.smoothstep(d.z, 0.02, 0.12), over = THREE.MathUtils.clamp(d.y - 0.405 + 1.1 * d.x * d.x, -0.06, 0.03);
+      d.sub(MID_V); d.multiplyScalar(1 + w * ((1 + over) / Math.hypot(d.x / 0.325, d.y / 0.305, d.z / 0.305) - 1)).add(MID_V);
+      p.setXYZ(i, d.x, d.y, d.z);
+    }
+    return { g, c: from };
+  };
   // 모자를 써도 뒤통수와 옆이 맨살로 보이지 않게 남기는 아랫부분
-  const nape = (k = 0.996): Bit => ({ ...cap(k), g: new THREE.SphereGeometry(1, 30, 12, 0, PI * 2, 0.6, PI * 0.62 - 0.6) });
+  const nape = (k = 0.996): Bit => ({ g: new THREE.SphereGeometry(1, 30, 12, 0, PI * 2, 0.6, PI * 0.62 - 0.6), c: from, s: [0.338 * k, 0.325 * k, 0.325 * k], p: [0, 0.295, -0.022], r: [-0.42, 0, 0] });
   // 뒤통수를 빗어 넘긴 결: 이마선에서 한 점(묶은 자리)으로 모인다
   const slick = (to3: V3, count = 17, w = 0.075): Bit[] => Array.from({ length: count }, (_, i) => {
     const az = (i / count) * PI * 2, front = Math.cos(az), th = front > 0.2 ? 1.02 + 0.12 * (1 - front) : 1.62 + 0.25 * -front;
